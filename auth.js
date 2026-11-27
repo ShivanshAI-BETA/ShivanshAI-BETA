@@ -89,7 +89,6 @@ function toggleTheme() {
   document.documentElement.dataset.theme = next;
   localStorage.setItem("shivanshai.theme", next);
 }
-$("authThemeBtn").addEventListener("click", toggleTheme);
 $("mobileThemeBtn").addEventListener("click", toggleTheme);
 
 /* ------------------------- Google Identity Services ------------------------- */
