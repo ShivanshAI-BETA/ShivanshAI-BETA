@@ -64,12 +64,12 @@ I've saved the exact code in `supabase-schema.sql`. Do this:
 1. In Supabase, click **SQL Editor** in the left sidebar.
 2. Click **New query**.
 3. Delete anything already in the query box.
-4. Open this clean link in your browser and copy everything from it:
-   <https://raw.githubusercontent.com/ShivanshAI-BETA/ShivanshAI-BETA/main/supabase-schema.sql>
-5. Paste it into the query box and click **Run**.
-6. You should see a green **Success** message.
+4. On your Mac, open this file in TextEdit or VS Code:
+   `/Users/Shivansh/Desktop/ShivanshAI-BETA/supabase-schema.sql`
+5. Select all (`Cmd + A`), copy (`Cmd + C`), then paste into the Supabase query box.
+6. Click **Run**. You should see a green **Success** message.
 
-> Important: copy from the **Raw** link above, not from a chat message or a numbered list. Extra text like `10:` or `line 10` will cause a syntax error.
+> Important: copy from the actual `.sql` file, not from a chat message or a numbered list. Extra text like `10:` or `line 10` will cause a syntax error.
 
 If the SQL Editor shows any error, copy the error message and send it to me.
 
