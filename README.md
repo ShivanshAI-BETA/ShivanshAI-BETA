@@ -43,6 +43,10 @@ This folder is a Git repo pushed to <https://github.com/ShivanshAI-BETA/Shivansh
 4. Click **Deploy**. Vercel will redeploy automatically on every push to `main`.
 5. After deployment, add the Vercel URL (e.g. `https://shivanshai-beta.vercel.app`) to **Authorized JavaScript origins** in Google Cloud, otherwise Google sign-in will fail on the live site.
 
+## Database setup
+
+See [setup.md](setup.md) for the free Supabase setup and the exact SQL schema for storing users, chats, and messages.
+
 ## Where the AI goes next
 
 `app.js` currently generates a **demo placeholder reply** in `demoReply()`. Replace that with a call to your backend/LLM API and stream tokens into the assistant message. All the UI plumbing (message state, scrolling, formatting, persistence) is already in place.
