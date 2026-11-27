@@ -75,24 +75,18 @@ If the SQL Editor shows any error, copy the error message and send it to me.
 
 ---
 
-## What I will do after you send me the details
+## What is connected
 
-1. Create `db-config.js` with your **Project URL** and **anon key**.
-2. Add the Supabase JS SDK to the pages.
-3. When the Google button returns an ID token, exchange it with
+1. `db-config.js` holds the **Project URL** and **publishable key**.
+2. Both pages load the Supabase JS SDK and `db.js`.
+3. The Google button's ID token is exchanged with
    `supabase.auth.signInWithIdToken({ provider: 'google', token })`.
-4. Save chats and messages to `public.chats` / `public.messages` instead of only `localStorage`.
-5. Load a signed-in user's history from the database, with a local fallback while signed out.
-6. Add sign-out that clears both the Supabase session and local UI state.
+4. Chats and messages are saved to `public.chats` / `public.messages` for signed-in users.
+5. On load, a signed-in user's history is pulled from the database; existing browser chats are migrated once.
+6. Sign-out clears both the Supabase session and local UI state, but keeps saved chats.
 
-## What I need from you
+## Remaining step
 
-Please reply with:
+Enable **Google** in Supabase → **Authentication → Providers → Google**, paste the **same Client ID** from `auth-config.js` there, and save. If Supabase asks for the Client Secret, use the one from Google Cloud — it belongs only in Supabase, never in this repo.
 
-1. **Supabase Project URL**
-2. **anon / public key** (not the service_role key)
-3. Confirmation that the **Google provider is enabled** in Supabase
-4. Whether you want existing `localStorage` chats migrated into the database for signed-in users (I recommend **yes**)
-5. Whether the database should be **private per user** (I recommend **yes** — that's what the SQL above enforces)
-
-Once I have those, I'll wire it up, commit, and push so Vercel redeploys automatically.
+After that, sign in on the site, send a message, reload, and confirm your chat reappears.

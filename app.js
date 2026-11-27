@@ -50,6 +50,7 @@ const state = {
 
 /* ------------------------- utilities ------------------------- */
 function uid() {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
   return "chat_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
@@ -68,6 +69,47 @@ function loadChats() {
 
 function saveChats() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.chats)); } catch { /* storage unavailable */ }
+}
+
+/* Supabase mirror: debounce writes so streaming text doesn't spam the database. */
+let dbSyncTimer = null;
+function scheduleDbSync() {
+  const db = window.SHIVANSHAI_DB;
+  if (!db?.isSignedIn?.()) return;
+  clearTimeout(dbSyncTimer);
+  dbSyncTimer = setTimeout(() => {
+    db.saveAllChats(state.chats).catch((err) =>
+      console.warn("ShivanshAI DB: chat sync failed", err)
+    );
+  }, 700);
+}
+
+function persist() {
+  saveChats();
+  scheduleDbSync();
+}
+
+async function syncFromDb() {
+  const db = window.SHIVANSHAI_DB;
+  if (!db?.isReady?.()) return;
+  try {
+    await db.ready();
+    if (!db.isSignedIn()) return;
+    const remote = await db.loadChats();
+    if (remote && remote.length) {
+      state.chats = remote;
+      state.currentId = remote[0].id;
+    } else {
+      state.chats = await db.migrateLocalChats(state.chats);
+      state.currentId = state.chats[0]?.id || null;
+    }
+    saveChats();
+    renderChatList();
+    renderMessages();
+    applySessionToChat();
+  } catch (err) {
+    console.warn("ShivanshAI DB: could not load chats", err);
+  }
 }
 
 function currentChat() {
@@ -267,7 +309,7 @@ function sendPrompt(text) {
     chat.title = prompt.length > 42 ? prompt.slice(0, 40).trim() + "…" : prompt;
   }
   chat.updatedAt = Date.now();
-  saveChats();
+  persist();
   renderMessages();
   renderChatList();
   els.promptInput.value = "";
@@ -311,7 +353,7 @@ function sendPrompt(text) {
         const actions = buildMessage(assistantMsg).querySelector(".msg-actions");
         if (actions) el.querySelector(".msg-body").appendChild(actions);
         chat.updatedAt = Date.now();
-        saveChats();
+        persist();
         state.streaming = false;
         updateSendBtn();
         els.promptInput.focus();
@@ -361,7 +403,10 @@ els.chatList.addEventListener("click", (e) => {
     const id = del.closest(".chat-item").dataset.chatId;
     state.chats = state.chats.filter((c) => c.id !== id);
     if (state.currentId === id) state.currentId = null;
-    saveChats();
+    persist();
+    window.SHIVANSHAI_DB?.deleteChat?.(id).catch((err) =>
+      console.warn("ShivanshAI DB: delete failed", err)
+    );
     renderChatList();
     renderMessages();
     toast("Chat deleted");
@@ -392,7 +437,7 @@ els.modelMenu.addEventListener("click", (e) => {
   state.model = option.dataset.model;
   const chat = currentChat();
   if (chat && chat.messages.length) chat.model = state.model;
-  saveChats();
+  persist();
   document.querySelectorAll(".model-option[data-model]").forEach((o) => o.classList.toggle("active", o === option));
   els.modelPickerBtn.querySelector(".model-name").innerHTML = state.model.replace("ShivanshAI-", "ShivanshAI <strong>") + "</strong>";
   els.modelMenu.hidden = true;
@@ -423,7 +468,7 @@ els.messages.addEventListener("click", (e) => {
     if (!lastUser) return;
     chat.messages = chat.messages.filter((m) => m.role !== "assistant");
     chat.updatedAt = Date.now();
-    saveChats();
+    persist();
     renderMessages();
     els.promptInput.value = lastUser.content;
     updateSendBtn();
@@ -517,4 +562,6 @@ function applySessionToChat() {
   renderChatList();
   renderMessages();
   applySessionToChat();
+  window.addEventListener("shivanshai:session", applySessionToChat);
+  syncFromDb();
 })();

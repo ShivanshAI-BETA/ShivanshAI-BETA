@@ -125,6 +125,13 @@ function handleGoogleCredential(response) {
 
   updateSessionUI();
   toast("Signed in as " + (profile.name || profile.email || "Google user"));
+
+  const db = window.SHIVANSHAI_DB;
+  if (db?.isReady) {
+    db.ready()
+      .then(() => db.signInWithGoogleToken(response.credential))
+      .catch((err) => console.warn("ShivanshAI DB: Google sign-in failed", err));
+  }
 }
 
 function renderGoogleButton() {
@@ -168,6 +175,9 @@ function renderGoogleButton() {
 els.signOutBtn.addEventListener("click", () => {
   localStorage.removeItem(SESSION_KEY);
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
+  window.SHIVANSHAI_DB?.signOut?.().catch((err) =>
+    console.warn("ShivanshAI DB: sign out failed", err)
+  );
   updateSessionUI();
   renderGoogleButton();
   toast("Signed out");
@@ -297,6 +307,7 @@ els.form.addEventListener("submit", (e) => {
 
   els.strength.setAttribute("aria-hidden", "false");
   updateSessionUI();
+  window.addEventListener("shivanshai:session", updateSessionUI);
   renderGoogleButton();
 
   // The GIS script is loaded with async/defer; retry until it is available.

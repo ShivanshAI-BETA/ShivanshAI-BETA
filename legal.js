@@ -35,7 +35,7 @@ window.SHIVANSHAI_LEGAL = {
     </ul>
 
     <h3>5. Your content</h3>
-    <p>You keep ownership of what you type into the Service. In this preview, your chat history is stored locally in your browser and is not sent to a server by the interface. When AI features are connected in the future, your messages may be transmitted to a model provider to generate a reply; we will update these Terms and the Privacy Policy at that time.</p>
+    <p>You keep ownership of what you type into the Service. When you sign in with Google, your profile, chats, and messages are saved to our database (Supabase) and linked to your account so you can continue conversations when you log back in. When AI features are connected in the future, your messages may be transmitted to a model provider to generate a reply; we will update these Terms and the Privacy Policy at that time.</p>
 
     <h3>6. Third-party services</h3>
     <p>The Service uses Google Identity Services for sign-in. Google's own terms and privacy policy apply to that interaction. Hosting is provided by Vercel. We are not responsible for the practices of third-party services we do not control.</p>
@@ -65,8 +65,8 @@ window.SHIVANSHAI_LEGAL = {
     <h3>1. Information we receive</h3>
     <ul>
       <li><strong>Google sign-in:</strong> if you choose Google, we receive your name, email address, profile picture, and Google's unique account identifier from Google Identity Services. We do not receive or store your Google password.</li>
-      <li><strong>Chat content:</strong> messages you type are saved in your browser's <code>localStorage</code> so you can return to them. In this preview they are not uploaded to a server.</li>
-      <li><strong>Preferences:</strong> your theme choice (light or dark) is saved in <code>localStorage</code>.</li>
+      <li><strong>Chat content:</strong> when you are signed in, messages you type are saved in Supabase under your account. Security rules ensure only you can read or change them.</li>
+      <li><strong>Preferences:</strong> your theme choice (light or dark) is saved in your browser's <code>localStorage</code>.</li>
       <li><strong>Technical data:</strong> our hosting provider may automatically log basic request information such as IP address, browser type, and pages visited.</li>
     </ul>
 
@@ -74,30 +74,31 @@ window.SHIVANSHAI_LEGAL = {
     <p>We use the information only to:</p>
     <ul>
       <li>sign you in and display your profile in the interface;</li>
-      <li>keep your chat history and theme preference in your browser;</li>
+      <li>save your chat history to your account so it is available when you sign back in;</li>
       <li>operate, secure, and improve the Service.</li>
     </ul>
     <p>We do not sell your personal information, and we do not use it for advertising.</p>
 
     <h3>3. How information is stored</h3>
-    <p>Sign-in profile information and chat history are stored locally in your browser using <code>localStorage</code>. Clearing your browser data or using "Sign out" removes the sign-in profile; clearing site data removes saved chats. Because the data stays on your device, it is not synced across browsers or devices in this preview.</p>
+    <p>Sign-in profile information and chat history are stored in Supabase, linked to your Google account. Database security rules limit access to your own rows. A local copy is also kept in your browser's <code>localStorage</code> so the interface works offline. Clearing site data removes only that local copy — your saved chats remain in the database and reappear when you sign back in. Signing out also leaves your saved chats intact.</p>
 
     <h3>4. Sharing</h3>
     <p>We do not share your personal information with other people. Service providers that help us run the site may process limited technical data:</p>
     <ul>
       <li><strong>Google</strong> handles the sign-in flow under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>.</li>
       <li><strong>Vercel</strong> hosts the site and may process request logs under <a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener">Vercel's Privacy Policy</a>.</li>
+      <li><strong>Supabase</strong> stores account and chat data under <a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase's Privacy Policy</a>.</li>
     </ul>
     <p>When AI features are connected later, your prompts may be sent to a model provider. We will update this policy before that happens.</p>
 
     <h3>5. Your choices and rights</h3>
-    <p>You can sign out, clear your browser's site data, or stop using the Service at any time. Depending on where you live, you may have rights to access, correct, export, or delete personal information. To make a request, contact us using the email below.</p>
+    <p>You can sign out, clear your browser's site data, or stop using the Service at any time. Clearing site data removes the local copy but not the database copy. Depending on where you live, you may have rights to access, correct, export, or delete personal information, including saved chats. To make a request, contact us using the email below.</p>
 
     <h3>6. Children's privacy</h3>
     <p>The Service is not directed at children under 13. We do not knowingly collect personal information from children. If you believe a child has provided information, please contact us so we can address it.</p>
 
     <h3>7. Security</h3>
-    <p>We use reasonable measures to protect the Service, but no system is completely secure. Because preview data is stored in your browser, keeping your device and browser secure is important.</p>
+    <p>We use reasonable measures to protect the Service, including database security rules that restrict chat and profile data to the signed-in owner. No system is completely secure, so keeping your Google account and device secure is important.</p>
 
     <h3>8. Changes</h3>
     <p>We may update this Privacy Policy when the Service changes. The latest version will always be available in this popup, along with the "Last updated" date.</p>

@@ -23,7 +23,7 @@ No build step, frameworks, or dependencies required.
 - Copy, regenerate, and feedback actions on replies
 - Light/dark theme (remembers your choice), responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
-- Chat history saved to `localStorage`
+- Chat history saved to Supabase for signed-in users, with a local `localStorage` copy
 
 ## Signup / login page
 
@@ -45,7 +45,7 @@ This folder is a Git repo pushed to <https://github.com/ShivanshAI-BETA/Shivansh
 
 ## Database setup
 
-See [setup.md](setup.md) for the free Supabase setup and the exact SQL schema for storing users, chats, and messages.
+The free Supabase backend is connected via `db-config.js` and `db.js`. See [setup.md](setup.md) and `supabase-schema.sql` for setup details. Google sign-in is exchanged for a Supabase session, and profiles, chats, and messages are private per user through Row Level Security. Never put the `service_role` key in the repo — only the publishable key belongs in `db-config.js`.
 
 ## Where the AI goes next
 
