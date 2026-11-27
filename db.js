@@ -60,7 +60,8 @@
     const detail = session || sessionFromUser(user);
     currentUser = user;
     publishSession(detail);
-    await ensureProfile(user, detail);
+    try { await ensureProfile(user, detail); }
+    catch (err) { console.warn("ShivanshAI DB: profile save failed", err); }
   }
 
   async function init() {

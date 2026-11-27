@@ -23,7 +23,7 @@ No build step, frameworks, or dependencies required.
 - Copy, regenerate, and feedback actions on replies
 - Light/dark theme (remembers your choice), responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
-- Chat history saved to Supabase for signed-in users, with a temporary local copy that clears on sign-out
+- Chat history saved to Supabase for signed-in users, with a local `localStorage` copy
 
 ## Signup / login page
 

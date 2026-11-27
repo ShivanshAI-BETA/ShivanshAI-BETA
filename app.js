@@ -71,6 +71,11 @@ function saveChats() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.chats)); } catch { /* storage unavailable */ }
 }
 
+function setSyncStatus(text) {
+  const sub = document.querySelector(".user-meta small");
+  if (sub) sub.textContent = text;
+}
+
 /* Supabase mirror: debounce writes so streaming text doesn't spam the database. */
 let dbSyncTimer = null;
 function scheduleDbSync() {
@@ -78,9 +83,12 @@ function scheduleDbSync() {
   if (!db?.isSignedIn?.()) return;
   clearTimeout(dbSyncTimer);
   dbSyncTimer = setTimeout(() => {
-    db.saveAllChats(state.chats).catch((err) =>
-      console.warn("ShivanshAI DB: chat sync failed", err)
-    );
+    db.saveAllChats(state.chats)
+      .then(() => setSyncStatus("Saved to your account"))
+      .catch((err) => {
+        setSyncStatus("Cloud save failed");
+        console.warn("ShivanshAI DB: chat sync failed", err);
+      });
   }, 700);
 }
 
@@ -107,7 +115,9 @@ async function syncFromDb() {
     renderChatList();
     renderMessages();
     applySessionToChat();
+    setSyncStatus("Saved to your account");
   } catch (err) {
+    setSyncStatus("Could not load saved chats");
     console.warn("ShivanshAI DB: could not load chats", err);
   }
 }

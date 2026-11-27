@@ -130,7 +130,11 @@ function handleGoogleCredential(response) {
   if (db?.isReady) {
     db.ready()
       .then(() => db.signInWithGoogleToken(response.credential))
-      .catch((err) => console.warn("ShivanshAI DB: Google sign-in failed", err));
+      .then(() => { els.signedInNote.textContent = "Account connected — chats will sync"; })
+      .catch((err) => {
+        console.warn("ShivanshAI DB: Google sign-in failed", err);
+        toast("Google sign-in worked, but cloud saving failed — check Supabase Google settings");
+      });
   }
 }
 
@@ -172,15 +176,28 @@ function renderGoogleButton() {
   });
 }
 
-els.signOutBtn.addEventListener("click", () => {
+els.signOutBtn.addEventListener("click", async () => {
+  const db = window.SHIVANSHAI_DB;
+
+  // Push any final local changes to the account before removing the local copy.
+  if (db?.isSignedIn?.()) {
+    try {
+      const chats = JSON.parse(localStorage.getItem("shivanshai.chats.v1") || "[]");
+      if (Array.isArray(chats) && chats.length) await db.saveAllChats(chats);
+    } catch (err) {
+      console.warn("ShivanshAI DB: final sync before sign-out failed", err);
+    }
+  }
+
+  try { await db?.signOut?.(); }
+  catch (err) { console.warn("ShivanshAI DB: sign out failed", err); }
+
   localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem("shivanshai.chats.v1");
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
-  window.SHIVANSHAI_DB?.signOut?.().catch((err) =>
-    console.warn("ShivanshAI DB: sign out failed", err)
-  );
   updateSessionUI();
   renderGoogleButton();
-  toast("Signed out");
+  toast("Signed out — your chats stay saved to your account");
 });
 
 /* ------------------------- mode switching ------------------------- */

@@ -80,7 +80,7 @@ window.SHIVANSHAI_LEGAL = {
     <p>We do not sell your personal information, and we do not use it for advertising.</p>
 
     <h3>3. How information is stored</h3>
-    <p>Sign-in profile information and chat history are stored in Supabase, linked to your Google account. Database security rules limit access to your own rows. A temporary local copy is kept in your browser's <code>localStorage</code> while you are signed in. Signing out clears that local copy; your saved chats remain in the database and reappear when you sign back in.</p>
+    <p>Sign-in profile information and chat history are stored in Supabase, linked to your Google account. Database security rules limit access to your own rows. A local copy is also kept in your browser's <code>localStorage</code> so the interface works offline. Clearing site data removes only that local copy — your saved chats remain in the database and reappear when you sign back in. Signing out also leaves your saved chats intact.</p>
 
     <h3>4. Sharing</h3>
     <p>We do not share your personal information with other people. Service providers that help us run the site may process limited technical data:</p>
@@ -92,7 +92,7 @@ window.SHIVANSHAI_LEGAL = {
     <p>When AI features are connected later, your prompts may be sent to a model provider. We will update this policy before that happens.</p>
 
     <h3>5. Your choices and rights</h3>
-    <p>You can sign out, clear your browser's site data, or stop using the Service at any time. Signing out clears the local copy but not the database copy. Depending on where you live, you may have rights to access, correct, export, or delete personal information, including saved chats. To make a request, contact us using the email below.</p>
+    <p>You can sign out, clear your browser's site data, or stop using the Service at any time. Clearing site data removes the local copy but not the database copy. Depending on where you live, you may have rights to access, correct, export, or delete personal information, including saved chats. To make a request, contact us using the email below.</p>
 
     <h3>6. Children's privacy</h3>
     <p>The Service is not directed at children under 13. We do not knowingly collect personal information from children. If you believe a child has provided information, please contact us so we can address it.</p>
