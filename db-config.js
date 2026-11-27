@@ -6,5 +6,5 @@
 
 window.SHIVANSHAI_DB_CONFIG = {
   projectUrl: "https://swzmttwzohfoglnpkfxh.supabase.co",
-  anonKey: "PASTE_YOUR_SUPABASE_ANON_KEY_HERE",
+  anonKey: "sb_publishable_91jCSQa_s-B_kuU_1g5HKg_9x0Pt1GD",
 };
