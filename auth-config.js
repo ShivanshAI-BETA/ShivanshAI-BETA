@@ -5,8 +5,8 @@
    ========================================================= */
 
 window.SHIVANSHAI_AUTH_CONFIG = {
-  // Example: "123456789012-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.com"
-  googleClientId: "PASTE_YOUR_GOOGLE_CLIENT_ID_HERE",
+  // Google OAuth Client ID (safe to include in frontend code)
+  googleClientId: "8950263460-ksteolaf1srlib3d076uoo1s9potakln.apps.googleusercontent.com",
 
   // Optional: where "Continue to chat" sends the user after sign-in.
   chatUrl: "index.html",
