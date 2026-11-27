@@ -172,20 +172,12 @@ function renderGoogleButton() {
   });
 }
 
-els.signOutBtn.addEventListener("click", async () => {
-  try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
-
-  try {
-    await window.SHIVANSHAI_DB?.signOut?.();
-  } catch (err) {
-    console.warn("ShivanshAI DB: sign out failed", err);
-  }
-
+els.signOutBtn.addEventListener("click", () => {
   localStorage.removeItem(SESSION_KEY);
-  localStorage.removeItem("shivanshai.chats.v1");
-  localStorage.removeItem("shivanshai.chats.owner.v1");
-  window.dispatchEvent(new CustomEvent("shivanshai:signedout"));
-
+  try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
+  window.SHIVANSHAI_DB?.signOut?.().catch((err) =>
+    console.warn("ShivanshAI DB: sign out failed", err)
+  );
   updateSessionUI();
   renderGoogleButton();
   toast("Signed out");

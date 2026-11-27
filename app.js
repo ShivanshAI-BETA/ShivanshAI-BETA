@@ -6,8 +6,6 @@
    ========================================================= */
 
 const STORAGE_KEY = "shivanshai.chats.v1";
-const CHAT_OWNER_KEY = "shivanshai.chats.owner.v1";
-const SESSION_KEY = "shivanshai.session.v1";
 const THEME_KEY = "shivanshai.theme";
 
 const $ = (id) => document.getElementById(id);
@@ -64,53 +62,13 @@ function escapeHTML(str = "") {
 
 function loadChats() {
   try {
-    const owner = localStorage.getItem(CHAT_OWNER_KEY);
-    const signedIn = Boolean(localStorage.getItem(SESSION_KEY));
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const chats = Array.isArray(parsed) ? parsed : [];
-
-    // Account chats must never be visible after sign-out.
-    if (owner && owner !== "guest" && !signedIn) {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(CHAT_OWNER_KEY);
-      return [];
-    }
-
-    // Legacy caches had no owner. Account chats use UUIDs from Supabase,
-    // while old guest chats used ids starting with "chat_".
-    if (!owner && !signedIn) {
-      const looksLikeAccount = chats.some((c) =>
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id)
-      );
-      if (looksLikeAccount) {
-        localStorage.removeItem(STORAGE_KEY);
-        return [];
-      }
-      if (chats.length) localStorage.setItem(CHAT_OWNER_KEY, "guest");
-    }
-
-    return chats;
+    return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
 
 function saveChats() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.chats)); } catch { /* storage unavailable */ }
-}
-
-function markChatOwner() {
-  const id = window.SHIVANSHAI_DB?.getUserId?.();
-  localStorage.setItem(CHAT_OWNER_KEY, id || "guest");
-}
-
-function clearAccountChats() {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(CHAT_OWNER_KEY);
-  } catch { /* storage unavailable */ }
-  state.chats = [];
-  state.currentId = null;
-  renderChatList();
-  renderMessages();
 }
 
 /* Supabase mirror: debounce writes so streaming text doesn't spam the database. */
@@ -127,7 +85,6 @@ function scheduleDbSync() {
 }
 
 function persist() {
-  markChatOwner();
   saveChats();
   scheduleDbSync();
 }
@@ -137,11 +94,7 @@ async function syncFromDb() {
   if (!db?.isReady?.()) return;
   try {
     await db.ready();
-    if (!db.isSignedIn()) {
-      const owner = localStorage.getItem(CHAT_OWNER_KEY);
-      if (owner && owner !== "guest") clearAccountChats();
-      return;
-    }
+    if (!db.isSignedIn()) return;
     const remote = await db.loadChats();
     if (remote && remote.length) {
       state.chats = remote;
@@ -150,7 +103,6 @@ async function syncFromDb() {
       state.chats = await db.migrateLocalChats(state.chats);
       state.currentId = state.chats[0]?.id || null;
     }
-    markChatOwner();
     saveChats();
     renderChatList();
     renderMessages();
@@ -611,6 +563,5 @@ function applySessionToChat() {
   renderMessages();
   applySessionToChat();
   window.addEventListener("shivanshai:session", applySessionToChat);
-  window.addEventListener("shivanshai:signedout", clearAccountChats);
   syncFromDb();
 })();

@@ -78,7 +78,6 @@
         );
       } else {
         currentUser = null;
-        window.dispatchEvent(new CustomEvent("shivanshai:signedout"));
       }
     });
   }
@@ -96,7 +95,6 @@
     ready: () => ready,
     isReady: () => Boolean(client),
     isSignedIn: () => Boolean(currentUser),
-    getUserId: () => currentUser?.id || null,
 
     async signInWithGoogleToken(token) {
       if (!client) return null;
@@ -117,7 +115,6 @@
       if (!client) return;
       const { error } = await client.auth.signOut();
       currentUser = null;
-      window.dispatchEvent(new CustomEvent("shivanshai:signedout"));
       if (error) throw error;
     },
 
