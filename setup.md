@@ -69,6 +69,8 @@ I've saved the exact code in `supabase-schema.sql`. Do this:
 5. Select all (`Cmd + A`), copy (`Cmd + C`), then paste into the Supabase query box.
 6. Click **Run**. You should see a green **Success** message.
 
+The file also grants the signed-in `authenticated` role access to the tables. Without those grants, the app shows `permission denied for table chats` even when RLS policies are correct.
+
 > Important: copy from the actual `.sql` file, not from a chat message or a numbered list. Extra text like `10:` or `line 10` will cause a syntax error.
 
 If the SQL Editor shows any error, copy the error message and send it to me.
