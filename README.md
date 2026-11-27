@@ -27,9 +27,12 @@ No build step, frameworks, or dependencies required.
 
 ## Signup / login page
 
-`signup.html` includes email + password signup, **working Google sign-in**, an Apple button, password strength, validation, and a toggle to login mode. It shares the same theme as the chat page and carries the Google profile into `index.html`.
+`signup.html` includes email + password signup, **Google sign-in**, **Apple sign-in**, password strength, validation, and a toggle to login mode. It shares the same theme as the chat page and carries the signed-in profile into `index.html`.
 
-**Google setup:** follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md), then paste your Client ID into `auth-config.js`. Email/password and Apple are still UI-only.
+- **Google setup:** follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md), then paste your Client ID into `auth-config.js`.
+- **Apple setup:** follow [APPLE_SETUP.md](APPLE_SETUP.md), then paste your Services ID into `auth-config.js` and replace the domain verification file.
+
+Email/password is still UI-only until a backend is connected.
 
 ## GitHub + Vercel deployment
 

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="auth.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js" defer></script>
 </head>
 <body class="auth-page">
   <div class="auth-layout">
@@ -143,7 +144,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
           </a>
           <button class="sign-out-btn" id="signOutBtn">Sign out</button>
-          <p class="signed-in-note">Signed in securely with Google</p>
+          <p class="signed-in-note" id="signedInNote">Signed in securely</p>
         </div>
 
         <a class="back-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg> Back to chat</a>

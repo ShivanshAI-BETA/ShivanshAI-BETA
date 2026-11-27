@@ -1,9 +1,9 @@
 /* =========================================================
    ShivanshAI — signup / login page logic
 
-   Google sign-in is live via Google Identity Services.
-   Email/password and Apple remain UI-only until their
-   backends are connected (see GOOGLE_SETUP.md).
+   Google and Apple sign-in are wired in for the UI.
+   Email/password remains UI-only until its backend is
+   connected. See GOOGLE_SETUP.md and APPLE_SETUP.md.
    ========================================================= */
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +20,7 @@ const els = {
   googleInitial: $("googleInitial"),
   googleName: $("googleName"),
   googleEmail: $("googleEmail"),
+  signedInNote: $("signedInNote"),
   signOutBtn: $("signOutBtn"),
   title: $("authTitle"),
   subtitle: $("authSubtitle"),
@@ -47,6 +48,7 @@ const els = {
 
 let mode = "signup"; // "signup" | "login"
 let googleInitializedFor = null;
+let appleInitializedFor = null;
 
 function toast(message) {
   els.toast.textContent = message;
@@ -67,18 +69,20 @@ function saveSession(session) {
 
 function updateSessionUI() {
   const session = getSession();
-  const signedIn = Boolean(session && session.provider === "google");
+  const signedIn = Boolean(session && ["google", "apple"].includes(session.provider));
   els.signedOut.hidden = signedIn;
   els.signedIn.hidden = !signedIn;
 
   if (signedIn) {
-    els.googleName.textContent = session.name || "Google user";
+    const providerName = session.provider === "google" ? "Google" : "Apple";
+    els.googleName.textContent = session.name || providerName + " user";
     els.googleEmail.textContent = session.email || "";
+    els.signedInNote.textContent = "Signed in securely with " + providerName;
     const hasPhoto = Boolean(session.picture);
     els.googleAvatar.hidden = !hasPhoto;
     els.googleInitial.hidden = hasPhoto;
     if (hasPhoto) els.googleAvatar.src = session.picture;
-    else els.googleInitial.textContent = (session.name || "G").charAt(0).toUpperCase();
+    else els.googleInitial.textContent = (session.name || providerName.charAt(0)).charAt(0).toUpperCase();
   }
 }
 
@@ -165,6 +169,77 @@ function renderGoogleButton() {
   });
 }
 
+/* ------------------------- Apple sign-in ------------------------- */
+function appleConfigured() {
+  const id = config.appleServiceId || "";
+  return id.length > 3 && !id.includes("PASTE_");
+}
+
+function appleRedirectUri() {
+  return config.appleRedirectUri || window.location.origin + "/signup.html";
+}
+
+async function signInWithApple() {
+  if (!appleConfigured()) {
+    toast("Add your Apple Services ID in auth-config.js");
+    return;
+  }
+  if (!window.AppleID?.auth) {
+    toast("Apple sign-in is still loading — try again in a moment");
+    return;
+  }
+
+  const redirectURI = appleRedirectUri();
+  try {
+    const initKey = config.appleServiceId + "|" + redirectURI;
+    if (appleInitializedFor !== initKey) {
+      window.AppleID.auth.init({
+        clientId: config.appleServiceId,
+        scope: "name email",
+        redirectURI,
+        usePopup: true,
+      });
+      appleInitializedFor = initKey;
+    }
+
+    const response = await window.AppleID.auth.signIn();
+    const authorization = response.authorization || {};
+    if (!authorization.id_token && !authorization.code) {
+      toast("Apple didn't return a valid response");
+      return;
+    }
+
+    let payload = {};
+    if (authorization.id_token) {
+      try { payload = decodeCredential(authorization.id_token); } catch { /* ignore */ }
+    }
+    if (payload.exp && payload.exp * 1000 < Date.now()) {
+      toast("Apple session expired — please try again");
+      return;
+    }
+
+    const nameParts = response.user?.name || {};
+    const name = [nameParts.firstName, nameParts.lastName].filter(Boolean).join(" ").trim()
+      || payload.email || "Apple user";
+
+    saveSession({
+      provider: "apple",
+      sub: payload.sub || response.user?.id || "",
+      name,
+      email: response.user?.email || payload.email || "",
+      picture: "",
+      signedInAt: Date.now(),
+    });
+
+    updateSessionUI();
+    toast("Signed in as " + name);
+  } catch (err) {
+    const code = err && (err.error || err.message || "");
+    if (String(code).includes("cancel") || String(code).includes("closed")) toast("Apple sign-in cancelled");
+    else toast("Apple sign-in failed — check your Services ID and Return URLs");
+  }
+}
+
 els.signOutBtn.addEventListener("click", () => {
   localStorage.removeItem(SESSION_KEY);
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
@@ -206,7 +281,7 @@ function setMode(next) {
 
 els.switchBtn.addEventListener("click", () => setMode("login"));
 els.forgot.addEventListener("click", () => toast("Password reset coming soon"));
-els.apple.addEventListener("click", () => toast("Apple sign-in is next — Google is connected first"));
+els.apple.addEventListener("click", signInWithApple);
 
 /* ------------------------- password strength ------------------------- */
 function scorePassword(value) {
@@ -298,6 +373,10 @@ els.form.addEventListener("submit", (e) => {
   else if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
 
   els.strength.setAttribute("aria-hidden", "false");
+  els.apple.disabled = !appleConfigured();
+  els.apple.title = appleConfigured()
+    ? "Sign in with Apple"
+    : "Add your Apple Services ID in auth-config.js";
   updateSessionUI();
   renderGoogleButton();
 
