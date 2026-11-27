@@ -64,5 +64,4 @@ This client-side flow displays the Google profile in the UI and stores it in `lo
 
 ## What's next
 
-- **Apple sign-in** — needs an Apple Developer account, a Services ID, and a signing key; it can reuse the same signed-in panel.
 - **Email/password** — connect Firebase Auth or Supabase Auth in the `authForm` submit handler.

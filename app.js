@@ -478,16 +478,15 @@ function applySessionToChat() {
   let session;
   try { session = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null"); }
   catch { return; }
-  if (!session || !["google", "apple"].includes(session.provider)) return;
+  if (!session || session.provider !== "google") return;
 
-  const providerName = session.provider === "google" ? "Google" : "Apple";
-  const initial = (session.name || providerName.charAt(0)).charAt(0).toUpperCase();
+  const initial = (session.name || "G").charAt(0).toUpperCase();
   const sidebarAvatar = document.querySelector(".user-profile .avatar");
   const name = document.querySelector(".user-meta strong");
   const sub = document.querySelector(".user-meta small");
 
-  if (name) name.textContent = session.name || providerName + " user";
-  if (sub) sub.textContent = "Signed in with " + providerName;
+  if (name) name.textContent = session.name || "Google user";
+  if (sub) sub.textContent = "Signed in with Google";
 
   [sidebarAvatar, els.topAvatar].forEach((node) => {
     if (!node) return;

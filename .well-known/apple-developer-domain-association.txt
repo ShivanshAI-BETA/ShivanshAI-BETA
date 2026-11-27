@@ -1,9 +1,0 @@
-REPLACE THIS FILE.
-
-Download apple-developer-domain-association.txt from:
-Apple Developer → Certificates, Identifiers & Profiles → Identifiers →
-your Services ID → Configure → Sign in with Apple → Domain verification.
-
-Paste the exact contents Apple gives you here, commit, and push.
-Vercel will then serve it at:
-/.well-known/apple-developer-domain-association.txt

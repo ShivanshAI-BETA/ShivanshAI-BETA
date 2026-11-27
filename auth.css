@@ -54,7 +54,7 @@ body.auth-page { overflow: auto; background: var(--bg); }
 .auth-heading h1 { margin: 0 0 8px; font-size: 27px; font-weight: 600; letter-spacing: -.035em; }
 .auth-heading p { margin: 0; font-size: 14px; color: var(--text-muted); }
 
-.oauth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.oauth-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .google-slot { display: flex; align-items: center; justify-content: center; min-height: 44px; }
 .google-slot > div, .google-slot iframe { max-width: 100%; }
 .oauth-btn {
