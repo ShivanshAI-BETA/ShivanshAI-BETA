@@ -31,7 +31,7 @@ No build step, frameworks, or dependencies required.
 
 **Google setup:** follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md), then paste your Client ID into `auth-config.js`.
 
-Email/password is still UI-only until a backend is connected.
+Email/password is still UI-only until a backend is connected. The Terms of Service and Privacy Policy links open an in-page reader (`legal.js`) — review that template content with a lawyer before launch.
 
 ## GitHub + Vercel deployment
 

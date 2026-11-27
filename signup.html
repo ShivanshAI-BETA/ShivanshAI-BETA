@@ -81,7 +81,7 @@
           <label class="terms" id="termsRow">
             <input type="checkbox" id="termsCheck" />
             <span class="checkmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg></span>
-            <span>I agree to the <a href="#" class="inline-link">Terms of Service</a> and <a href="#" class="inline-link">Privacy Policy</a>.</span>
+            <span>I agree to the <button type="button" class="inline-link" data-legal="terms">Terms of Service</button> and <button type="button" class="inline-link" data-legal="privacy">Privacy Policy</button>.</span>
           </label>
           <p class="field-error" id="termsError"></p>
 
@@ -115,7 +115,28 @@
     </section>
   </div>
 
+  <!-- Legal documents reader -->
+  <dialog class="legal-modal" id="legalModal" aria-label="Legal documents">
+    <div class="legal-inner">
+      <header class="legal-header">
+        <div class="legal-tabs" role="tablist">
+          <button type="button" class="legal-tab active" data-legal-tab="terms" role="tab" aria-selected="true">Terms of Service</button>
+          <button type="button" class="legal-tab" data-legal-tab="privacy" role="tab" aria-selected="false">Privacy Policy</button>
+        </div>
+        <button type="button" class="icon-btn legal-close" data-legal-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="legal-content" id="legalContent" role="tabpanel"></div>
+      <footer class="legal-footer">
+        <span>ShivanshAI-BETA</span>
+        <button type="button" class="legal-done" data-legal-close>Done</button>
+      </footer>
+    </div>
+  </dialog>
+
   <div class="toast" id="authToast" role="status" aria-live="polite"></div>
+  <script src="legal.js"></script>
   <script src="auth-config.js"></script>
   <script src="auth.js"></script>
 </body>
