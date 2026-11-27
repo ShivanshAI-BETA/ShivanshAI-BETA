@@ -59,7 +59,15 @@ Go to **Authentication → URL Configuration**:
 
 ## Step 5 — Create the tables
 
-Open **SQL Editor → New query**, paste the following, and click **Run**:
+I've saved the exact code in `supabase-schema.sql`. Do this:
+
+1. In Supabase, click **SQL Editor** in the left sidebar.
+2. Click **New query**.
+3. Open `supabase-schema.sql` in this project, select everything, and paste it into the query box.
+4. Click **Run** (or press `Cmd/Ctrl + Enter`).
+5. You should see a green **Success** message.
+
+The full code is also below for reference:
 
 ```sql
 create extension if not exists pgcrypto;
