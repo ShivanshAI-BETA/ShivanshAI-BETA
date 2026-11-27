@@ -46,6 +46,7 @@ const els = {
 };
 
 let mode = "signup"; // "signup" | "login"
+let googleInitializedFor = null;
 
 function toast(message) {
   els.toast.textContent = message;
@@ -145,12 +146,14 @@ function renderGoogleButton() {
     return;
   }
 
-  window.google.accounts.id.initialize({
-    client_id: config.googleClientId,
-    callback: handleGoogleCredential,
-    auto_select: false,
-    context: mode === "signup" ? "signup" : "signin",
-  });
+  if (googleInitializedFor !== config.googleClientId) {
+    window.google.accounts.id.initialize({
+      client_id: config.googleClientId,
+      callback: handleGoogleCredential,
+      auto_select: false,
+    });
+    googleInitializedFor = config.googleClientId;
+  }
 
   window.google.accounts.id.renderButton(slot, {
     theme: "outline",
