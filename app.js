@@ -86,7 +86,8 @@ function scheduleDbSync() {
     db.saveAllChats(state.chats)
       .then(() => setSyncStatus("Saved to your account"))
       .catch((err) => {
-        setSyncStatus("Cloud save failed");
+        const detail = err?.message || err?.error_description || String(err);
+        setSyncStatus("Save failed: " + detail);
         console.warn("ShivanshAI DB: chat sync failed", err);
       });
   }, 700);
@@ -117,7 +118,11 @@ async function syncFromDb() {
     applySessionToChat();
     setSyncStatus("Saved to your account");
   } catch (err) {
-    setSyncStatus("Could not load saved chats");
+    const detail = err?.message || err?.error_description || String(err);
+    setSyncStatus("Load failed: " + detail);
+    const sub = document.querySelector(".user-meta small");
+    if (sub) sub.title = detail;
+    toast("Could not load saved chats: " + detail);
     console.warn("ShivanshAI DB: could not load chats", err);
   }
 }
