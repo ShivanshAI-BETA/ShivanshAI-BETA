@@ -140,6 +140,8 @@ function handleGoogleCredential(response) {
 
 function renderGoogleButton() {
   const slot = els.googleSlot;
+  // Google's button is already in place — don't render a second copy on reload/toggles.
+  if (slot.dataset.gsiRendered === "1") return;
   slot.innerHTML = "";
 
   if (!googleConfigured()) {
@@ -174,6 +176,7 @@ function renderGoogleButton() {
     width: 320,
     logo_alignment: "left",
   });
+  slot.dataset.gsiRendered = "1";
 }
 
 els.signOutBtn.addEventListener("click", async () => {
