@@ -44,9 +44,3 @@ create policy "own chats" on public.chats
 drop policy if exists "own messages" on public.messages;
 create policy "own messages" on public.messages
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
--- Signed-in users need table privileges in addition to the RLS policies.
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.profiles to authenticated;
-grant select, insert, update, delete on public.chats to authenticated;
-grant select, insert, update, delete on public.messages to authenticated;
