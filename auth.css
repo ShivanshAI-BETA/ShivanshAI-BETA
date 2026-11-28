@@ -21,12 +21,13 @@ body.auth-page {
 .google-slot > div, .google-slot iframe { max-width: 100%; }
 .oauth-btn {
   display: flex; align-items: center; justify-content: center; gap: 8px;
-  height: 44px; padding: 0 10px; border-radius: 11px;
+  height: 56px; padding: 0 12px; border-radius: 24px;
   border: 1px solid var(--border-strong); background: var(--bg-elevated);
-  font-size: 13px; font-weight: 600; white-space: nowrap;
+  font-size: 14px; font-weight: 600; white-space: nowrap;
   box-shadow: var(--shadow-sm);
   transition: transform .15s ease, border-color .15s ease, background .15s ease;
 }
+.oauth-btn svg { width: 24px; height: 24px; }
 .oauth-btn:hover { transform: translateY(-1px); border-color: var(--purple); background: var(--hover); }
 .oauth-btn svg { width: 17px; height: 17px; }
 .oauth-btn:disabled { opacity: .6; cursor: not-allowed; transform: none; }
