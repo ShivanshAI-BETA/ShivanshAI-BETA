@@ -170,7 +170,7 @@ function renderGoogleButton() {
     theme: "outline",
     size: "large",
     shape: "rect",
-    text: mode === "signup" ? "signup_with" : "signin_with",
+    text: "signin_with",
     width: 320,
     logo_alignment: "left",
   });
