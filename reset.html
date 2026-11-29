@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Reset your ShivanshAI password." />
+  <title>Reset password — ShivanshAI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="auth.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-layout">
+    <section class="auth-form-side">
+      <div class="auth-card">
+        <div class="auth-mobile-brand">
+          <a class="brand" href="index.html">
+            <span class="brand-mark"><svg viewBox="0 0 32 32" fill="none"><path d="M16 2.8 27 9.2v13.6L16 29.2 5 22.8V9.2L16 2.8Z" stroke="url(#rGradient)" stroke-width="2.2"/><path d="M20.5 12.5c-1.2-1.4-2.8-2-4.6-2-2.7 0-4.6 1.4-4.6 3.5 0 2 1.6 3 4.4 3.6 2.9.6 4.6 1.7 4.6 3.8 0 2.2-2 3.7-4.9 3.7-2 0-3.7-.7-5-2" stroke="url(#rGradient)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="rGradient" x1="4" y1="3" x2="28" y2="29"><stop stop-color="#7C6BFF"/><stop offset=".5" stop-color="#A86BFF"/><stop offset="1" stop-color="#FF7AC6"/></linearGradient></defs></svg></span>
+            <span class="brand-name">Shivansh<span>AI</span></span>
+          </a>
+          <button class="icon-btn" id="mobileThemeBtn" title="Toggle theme" aria-label="Toggle theme">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+          </button>
+        </div>
+
+        <div id="resetFormWrap">
+          <header class="auth-heading">
+            <h1 id="resetTitle">Reset your password</h1>
+            <p id="resetSubtitle">Enter your email and we'll send you a 6-digit code.</p>
+          </header>
+
+          <form id="resetForm" novalidate>
+            <div class="field" id="emailField">
+              <label for="resetEmail">Email address</label>
+              <div class="input-wrap">
+                <span class="input-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>
+                <input type="email" id="resetEmail" placeholder="you@example.com" autocomplete="email" required />
+              </div>
+              <p class="field-error" id="emailError"></p>
+            </div>
+
+            <div class="field" id="codeField" hidden>
+              <label for="resetCode">Verification code</label>
+              <div class="input-wrap">
+                <span class="input-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span>
+                <input type="text" id="resetCode" class="code-input" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+              </div>
+              <p class="field-error" id="codeError"></p>
+            </div>
+
+            <div class="field" id="passwordField" hidden>
+              <label for="newPassword">New password</label>
+              <div class="input-wrap">
+                <span class="input-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+                <input type="password" id="newPassword" placeholder="At least 8 characters" autocomplete="new-password" />
+                <button type="button" class="password-toggle" id="passwordToggle" aria-label="Show password" title="Show password">
+                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3 21 21M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-2.6 3.2M6.4 7.9A15.6 15.6 0 0 0 2.5 12S6 18.5 12 18.5a9.7 9.7 0 0 0 3-.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+                </button>
+              </div>
+              <p class="field-error" id="passwordError"></p>
+            </div>
+
+            <div class="field" id="confirmField" hidden>
+              <label for="confirmPassword">Confirm new password</label>
+              <div class="input-wrap">
+                <span class="input-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+                <input type="password" id="confirmPassword" placeholder="Repeat your new password" autocomplete="new-password" />
+              </div>
+              <p class="field-error" id="confirmError"></p>
+            </div>
+
+            <p class="field-error" id="resetError"></p>
+
+            <button type="submit" class="auth-submit" id="resetSubmit">
+              <span id="resetSubmitLabel">Send reset code</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+            </button>
+          </form>
+
+          <p class="auth-switch" id="resendWrap" hidden>
+            Didn't get it? <button type="button" class="text-link" id="resendBtn">Resend code</button>
+          </p>
+        </div>
+
+        <div class="signed-in-panel" id="resetSuccess" hidden>
+          <div class="signed-in-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg></div>
+          <h2>Password updated</h2>
+          <p class="signed-in-note">You can now log in with your new password.</p>
+          <a class="auth-submit continue-btn" href="signup.html">
+            <span>Go to log in</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+          </a>
+        </div>
+
+        <p class="auth-switch">Remembered it? <a class="text-link" href="signup.html">Back to sign in</a></p>
+        <a class="back-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg> Back to chat</a>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="resetToast" role="status" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="db-config.js"></script>
+  <script src="db.js"></script>
+  <script src="reset.js"></script>
+</body>
+</html>

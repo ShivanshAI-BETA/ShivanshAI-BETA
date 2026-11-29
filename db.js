@@ -119,6 +119,31 @@
       if (error) throw error;
     },
 
+    /* Password reset via a 6-digit code from the Recovery email template. */
+    async sendPasswordReset(email) {
+      if (!client) throw new Error("Database is not available");
+      const { error } = await client.auth.resetPasswordForEmail(email);
+      if (error) throw error;
+    },
+
+    async verifyPasswordResetCode(email, token) {
+      if (!client) throw new Error("Database is not available");
+      const { data, error } = await client.auth.verifyOtp({
+        email,
+        token: String(token).trim(),
+        type: "recovery",
+      });
+      if (error) throw error;
+      if (data?.user) currentUser = data.user;
+      return data?.user || null;
+    },
+
+    async setNewPassword(password) {
+      if (!client) throw new Error("Database is not available");
+      const { error } = await client.auth.updateUser({ password });
+      if (error) throw error;
+    },
+
     async loadChats() {
       if (!client || !currentUser) return null;
 

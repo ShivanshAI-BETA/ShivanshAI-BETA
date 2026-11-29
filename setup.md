@@ -90,3 +90,23 @@ If the SQL Editor shows any error, copy the error message and send it to me.
 Enable **Google** in Supabase → **Authentication → Providers → Google**, paste the **same Client ID** from `auth-config.js` there, and save. If Supabase asks for the Client Secret, use the one from Google Cloud — it belongs only in Supabase, never in this repo.
 
 After that, sign in on the site, send a message, reload, and confirm your chat reappears.
+
+## Password reset email (free code flow)
+
+`reset.html` sends a 6-digit code instead of a reset link. Add the code to Supabase's **Recovery** email template:
+
+1. Supabase → **Authentication → Email Templates** → **Recovery**
+2. Replace the body with:
+
+```html
+<h2>Reset your password</h2>
+<p>Your ShivanshAI password reset code is:</p>
+<p style="font-size:32px;font-weight:700;letter-spacing:6px">{{ .Token }}</p>
+<p>Enter this code on the reset page to choose a new password. If you didn't request this, you can ignore this email.</p>
+```
+
+3. Save the template.
+
+The **Forgot password?** link on the signup page opens `reset.html`. The user enters their email, receives the code, enters it plus a new password, and the password is updated through Supabase Auth.
+
+> Supabase's free built-in email service is rate-limited (about 2 emails/hour) and best-effort. For production, configure a custom SMTP provider in Supabase.

@@ -267,7 +267,7 @@ function setMode(next) {
 }
 
 els.switchBtn.addEventListener("click", () => setMode("login"));
-els.forgot.addEventListener("click", () => toast("Password reset coming soon"));
+els.forgot.addEventListener("click", () => { window.location.href = "reset.html"; });
 
 /* ------------------------- password strength ------------------------- */
 function scorePassword(value) {
