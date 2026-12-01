@@ -84,6 +84,9 @@ If the SQL Editor shows any error, copy the error message and send it to me.
 4. Chats and messages are saved to `public.chats` / `public.messages` for signed-in users.
 5. On load, a signed-in user's history is pulled from the database; existing browser chats are migrated once.
 6. Sign-out clears both the Supabase session and local UI state, but keeps saved chats.
+7. Email/password signup and login use `supabase.auth.signUp` and `signInWithPassword`. If **Confirm email** is enabled, the user must click the confirmation email before their first login.
+
+> For quick local testing, you can temporarily disable **Confirm email** in Supabase → Authentication → Providers → Email. Re-enable it before launch.
 
 ## Remaining step
 

@@ -533,20 +533,23 @@ window.addEventListener("resize", () => {
   setSidebar(!isMobile() ? !els.sidebar.classList.contains("collapsed") : false);
 });
 
-/* ------------------------- Google session in chat ------------------------- */
+/* ------------------------- signed-in session in chat ------------------------- */
 function applySessionToChat() {
   let session;
   try { session = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null"); }
   catch { return; }
-  if (!session || session.provider !== "google") return;
+  if (!session || !session.provider) return;
 
-  const initial = (session.name || "G").charAt(0).toUpperCase();
+  const initial = (session.name || session.email || "S").charAt(0).toUpperCase();
   const sidebarAvatar = document.querySelector(".user-profile .avatar");
   const name = document.querySelector(".user-meta strong");
   const sub = document.querySelector(".user-meta small");
 
-  if (name) name.textContent = session.name || "Google user";
-  if (sub) sub.textContent = "Signed in with Google";
+  if (name) name.textContent = session.name || "ShivanshAI user";
+  if (sub) {
+    sub.textContent =
+      session.provider === "google" ? "Signed in with Google" : "Signed in with email";
+  }
 
   [sidebarAvatar, els.topAvatar].forEach((node) => {
     if (!node) return;

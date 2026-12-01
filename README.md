@@ -31,7 +31,7 @@ No build step, frameworks, or dependencies required.
 
 **Google setup:** follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md), then paste your Client ID into `auth-config.js`.
 
-Password reset is live at `reset.html`: enter your email, receive an 8-digit code, then choose a new password. It uses Supabase Auth's Recovery OTP — see [setup.md](setup.md) for the email template. Email/password signup itself is still UI-only. The Terms of Service and Privacy Policy links open an in-page reader (`legal.js`) — review that template content with a lawyer before launch.
+Password reset is live at `reset.html`: enter your email, receive an 8-digit code, then choose a new password. It uses Supabase Auth's Recovery OTP — see [setup.md](setup.md) for the email template. Email/password signup and login are also connected to Supabase Auth. If **Confirm email** is enabled in Supabase, new users must confirm their address before logging in. The Terms of Service and Privacy Policy links open an in-page reader (`legal.js`) — review that template content with a lawyer before launch.
 
 ## GitHub + Vercel deployment
 

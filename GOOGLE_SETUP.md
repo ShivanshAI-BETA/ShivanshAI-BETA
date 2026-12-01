@@ -64,4 +64,4 @@ This client-side flow displays the Google profile in the UI and stores it in `lo
 
 ## What's next
 
-- **Email/password** — connect Firebase Auth or Supabase Auth in the `authForm` submit handler.
+- **Email/password** — connected to Supabase Auth via `signUpWithEmail` / `signInWithEmail` in `db.js`.

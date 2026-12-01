@@ -44,3 +44,10 @@ create policy "own chats" on public.chats
 drop policy if exists "own messages" on public.messages;
 create policy "own messages" on public.messages
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Supabase's authenticator role still needs table privileges; RLS then limits
+-- each signed-in user to their own rows.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.chats to authenticated;
+grant select, insert, update, delete on public.messages to authenticated;

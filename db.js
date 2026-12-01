@@ -28,11 +28,15 @@
   let currentUser = null;
 
   function sessionFromUser(user) {
+    const email = user.email || "";
     return {
-      provider: user.app_metadata?.provider || "google",
+      provider: user.app_metadata?.provider || "email",
       sub: user.id,
-      name: user.user_metadata?.full_name || user.user_metadata?.name || "Google user",
-      email: user.email || "",
+      name:
+        user.user_metadata?.full_name ||
+        user.user_metadata?.name ||
+        (email ? email.split("@")[0] : "ShivanshAI user"),
+      email,
       picture: user.user_metadata?.avatar_url || "",
       signedInAt: Date.now(),
     };
@@ -114,6 +118,37 @@
         const session = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null") ||
           sessionFromUser(data.user);
         await adoptSession(session, data.user);
+      }
+      return data?.user || null;
+    },
+
+    async signUpWithEmail(email, password, name) {
+      if (!client) throw new Error("Account service is not available");
+      const { data, error } = await client.auth.signUp({
+        email: String(email).trim(),
+        password,
+        options: {
+          data: { full_name: String(name).trim() },
+        },
+      });
+      if (error) throw error;
+
+      if (data?.session?.user) {
+        await adoptSession(sessionFromUser(data.session.user), data.session.user);
+      }
+      return { user: data?.user || null, session: data?.session || null };
+    },
+
+    async signInWithEmail(email, password) {
+      if (!client) throw new Error("Account service is not available");
+      const { data, error } = await client.auth.signInWithPassword({
+        email: String(email).trim(),
+        password,
+      });
+      if (error) throw error;
+
+      if (data?.user) {
+        await adoptSession(sessionFromUser(data.user), data.user);
       }
       return data?.user || null;
     },

@@ -1,9 +1,8 @@
 /* =========================================================
    ShivanshAI — signup / login page logic
 
-   Google sign-in is the primary auth method.
-   Email/password remains UI-only until its backend is
-   connected. See GOOGLE_SETUP.md.
+   Google sign-in is the primary auth method. Email/password
+   signup and login are handled by Supabase Auth in db.js.
    ========================================================= */
 
 const $ = (id) => document.getElementById(id);
@@ -67,19 +66,22 @@ function saveSession(session) {
 
 function updateSessionUI() {
   const session = getSession();
-  const signedIn = Boolean(session && session.provider === "google");
+  const signedIn = Boolean(session && session.provider);
   els.signedOut.hidden = signedIn;
   els.signedIn.hidden = !signedIn;
 
   if (signedIn) {
-    els.googleName.textContent = session.name || "Google user";
+    els.googleName.textContent = session.name || "ShivanshAI user";
     els.googleEmail.textContent = session.email || "";
-    els.signedInNote.textContent = "Signed in securely with Google";
+    els.signedInNote.textContent =
+      session.provider === "google"
+        ? "Signed in securely with Google"
+        : "Signed in with email and password";
     const hasPhoto = Boolean(session.picture);
     els.googleAvatar.hidden = !hasPhoto;
     els.googleInitial.hidden = hasPhoto;
     if (hasPhoto) els.googleAvatar.src = session.picture;
-    else els.googleInitial.textContent = (session.name || "G").charAt(0).toUpperCase();
+    else els.googleInitial.textContent = (session.name || session.email || "S").charAt(0).toUpperCase();
   }
 }
 
@@ -336,20 +338,71 @@ function validate() {
 }));
 els.terms.addEventListener("change", () => { els.termsError.textContent = ""; });
 
-els.form.addEventListener("submit", (e) => {
+function authErrorMessage(err) {
+  const message = String(err?.message || err || "").toLowerCase();
+
+  if (message.includes("invalid login credentials")) return "Wrong email or password.";
+  if (message.includes("email not confirmed")) return "Please confirm your email first — check your inbox.";
+  if (message.includes("user already registered")) return "That email already has an account. Log in instead.";
+  if (message.includes("password should be at least")) return "Use a stronger password (at least 8 characters).";
+  if (message.includes("rate limit") || message.includes("too many")) return "Too many attempts — wait a moment and try again.";
+  if (message.includes("unable to validate email")) return "Enter a valid email address.";
+
+  return err?.message || "Something went wrong. Please try again.";
+}
+
+function setSubmitting(busy, label) {
+  els.submit.classList.toggle("busy", busy);
+  els.submit.disabled = busy;
+  els.submitLabel.textContent = busy ? label : mode === "signup" ? "Create account" : "Log in";
+}
+
+els.form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!validate()) return;
 
-  // TODO: email/password auth backend (Firebase or Supabase) goes here.
-  els.submit.classList.add("busy");
-  els.submitLabel.textContent = "Please wait…";
-  setTimeout(() => {
-    els.submit.classList.remove("busy");
-    els.submitLabel.textContent = mode === "signup" ? "Create account" : "Log in";
-    toast(mode === "signup"
-      ? "Details look good — email signup backend isn't connected yet"
-      : "Details look good — email login backend isn't connected yet");
-  }, 700);
+  const db = window.SHIVANSHAI_DB;
+  if (!db?.isReady?.()) {
+    toast("Account service is not available right now");
+    return;
+  }
+
+  const email = els.email.value.trim();
+  const password = els.password.value;
+
+  setSubmitting(true, mode === "signup" ? "Creating account…" : "Logging in…");
+  try {
+    await db.ready();
+
+    if (mode === "signup") {
+      const { session } = await db.signUpWithEmail(email, password, els.name.value.trim());
+      if (session) {
+        updateSessionUI();
+        toast("Account created — you're signed in");
+      } else {
+        els.password.value = "";
+        els.strength.dataset.level = "0";
+        els.strengthLabel.textContent = "";
+        toast("Account created — check your email to confirm, then log in");
+        setMode("login");
+        els.email.value = email;
+      }
+    } else {
+      await db.signInWithEmail(email, password);
+      updateSessionUI();
+      toast("Welcome back!");
+    }
+  } catch (err) {
+    const message = authErrorMessage(err);
+    if (message.toLowerCase().includes("confirm your email") || message.toLowerCase().includes("valid email")) {
+      setError(els.email, els.emailError, message);
+    } else {
+      setError(els.password, els.passwordError, message);
+    }
+    toast(message);
+  } finally {
+    setSubmitting(false);
+  }
 });
 
 /* ------------------------- init ------------------------- */
