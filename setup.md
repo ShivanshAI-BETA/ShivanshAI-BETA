@@ -132,3 +132,24 @@ Resend's free tier includes 3,000 emails/month. A verified domain is required to
 5. Save, then request a new password reset email. The sender should now be **SHIVANSH AI**.
 
 Never put the Resend API key in this repo. Supabase stores it server-side.
+
+### Free no-domain route: Brevo + Gmail
+
+If you do not want to buy a domain yet, Brevo's free plan allows 300 emails/day and can send from a verified Gmail address. The sender will show as **SHIVANSH AI &lt;yourgmail@gmail.com&gt;**, not a custom domain.
+
+1. Create a free Brevo account.
+2. In Brevo → **Settings → Senders, Domains, IPs → Senders**, add a sender:
+   - **From name:** `SHIVANSH AI`
+   - **From email:** your Gmail address
+   - Enter the 6-digit code Brevo emails you to verify the sender.
+3. In Brevo → **SMTP & API → SMTP**, copy the SMTP login and generate an **SMTP key** (not an API key).
+4. In Supabase → **Authentication → Email → SMTP Settings**:
+   - **Host:** `smtp-relay.brevo.com`
+   - **Port:** `587` (or `465` with SSL)
+   - **Username:** the SMTP login from Brevo
+   - **Password:** the Brevo SMTP key
+   - **Sender email:** the verified Gmail address
+   - **Sender name:** `SHIVANSH AI`
+5. Save and send a test reset email.
+
+Brevo will warn that a Gmail sender domain cannot be authenticated. That is expected on the free route; it works for testing, but a custom domain is better for launch.
