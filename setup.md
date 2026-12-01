@@ -51,11 +51,13 @@ This is needed because Supabase verifies the Google ID token that our existing G
 
 Go to **Authentication → URL Configuration**:
 
-- **Site URL:** `http://localhost:8000` for now, then your Vercel URL when live
+- **Site URL:** `https://shivanshai-beta.vercel.app`
 - **Redirect URLs:** add
+  - `https://shivanshai-beta.vercel.app/**`
   - `http://localhost:8000/**`
   - `http://localhost:8123/**`
-  - `https://<your-vercel-app>.vercel.app/**`
+
+The Site URL is what confirmation and recovery links fall back to. If it is still `http://localhost:3000`, confirmation emails will open a dead localhost page instead of the live site.
 
 ## Step 5 — Create the tables
 

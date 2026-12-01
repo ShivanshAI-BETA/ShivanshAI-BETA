@@ -129,6 +129,8 @@
         password,
         options: {
           data: { full_name: String(name).trim() },
+          // Keep confirmation links on the site the user signed up from.
+          emailRedirectTo: new URL("signup.html", window.location.href).href,
         },
       });
       if (error) throw error;
