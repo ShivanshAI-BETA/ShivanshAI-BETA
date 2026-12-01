@@ -112,3 +112,23 @@ The **Forgot password?** link on the signup page opens `reset.html`. The user en
 `reset.html` also accepts the default Recovery **link**: if the email contains a link instead of a code, clicking it returns to the reset page with a recovery session and the user only has to choose a new password.
 
 > Supabase's free built-in email service is rate-limited (about 2 emails/hour), only sends to project team addresses, and always shows Supabase as the sender. For real users and **SHIVANSH AI** branding, configure a custom SMTP provider (Resend, Brevo, etc.) under **Authentication → SMTP Settings**, then set the sender name and From address there.
+
+## Branded email with Resend (recommended)
+
+Resend's free tier includes 3,000 emails/month. A verified domain is required to send to anyone other than your own address.
+
+1. In [Resend → Domains](https://resend.com/domains), add your domain and copy the DNS records it gives you into your registrar (Cloudflare, Namecheap, etc.). Wait for the domain to show **Verified**.
+2. In [Resend → API Keys](https://resend.com/api-keys), create a key with **Sending access**, restricted to that domain. Copy the key — it starts with `re_`.
+3. In Supabase, open **Authentication → Email → SMTP Settings**:
+   - **Host:** `smtp.resend.com`
+   - **Port:** `465`
+   - **Username:** `resend`
+   - **Password:** your Resend API key
+   - **Sender email:** `no-reply@yourdomain.com`
+   - **Sender name:** `SHIVANSH AI`
+4. In Supabase → **Authentication → URL Configuration**, set:
+   - **Site URL:** `https://shivanshai-beta.vercel.app`
+   - **Redirect URLs:** `https://shivanshai-beta.vercel.app/reset.html` and `http://localhost:8000/reset.html`
+5. Save, then request a new password reset email. The sender should now be **SHIVANSH AI**.
+
+Never put the Resend API key in this repo. Supabase stores it server-side.
