@@ -109,4 +109,6 @@ After that, sign in on the site, send a message, reload, and confirm your chat r
 
 The **Forgot password?** link on the signup page opens `reset.html`. The user enters their email, receives the code, enters it plus a new password, and the password is updated through Supabase Auth.
 
-> Supabase's free built-in email service is rate-limited (about 2 emails/hour) and best-effort. For production, configure a custom SMTP provider in Supabase.
+`reset.html` also accepts the default Recovery **link**: if the email contains a link instead of a code, clicking it returns to the reset page with a recovery session and the user only has to choose a new password.
+
+> Supabase's free built-in email service is rate-limited (about 2 emails/hour), only sends to project team addresses, and always shows Supabase as the sender. For real users and **SHIVANSH AI** branding, configure a custom SMTP provider (Resend, Brevo, etc.) under **Authentication → SMTP Settings**, then set the sender name and From address there.

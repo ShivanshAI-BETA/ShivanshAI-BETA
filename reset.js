@@ -11,6 +11,7 @@ const els = {
   wrap: $("resetFormWrap"),
   success: $("resetSuccess"),
   email: $("resetEmail"),
+  emailField: $("emailField"),
   code: $("resetCode"),
   password: $("newPassword"),
   confirm: $("confirmPassword"),
@@ -34,6 +35,13 @@ const els = {
 
 let step = 1;
 let pendingEmail = "";
+let recoveryLink = false;
+
+// Supabase clears the URL hash while it adopts the recovery session, so read
+// it before any async work runs.
+const recoveryLinkAtLoad = /(?:^|[#&?])type=recovery(?:&|$)/.test(
+  window.location.hash + window.location.search
+);
 
 function toast(message) {
   els.toast.textContent = message;
@@ -64,6 +72,7 @@ function showFailure(err) {
 }
 
 function showCodeStep() {
+  recoveryLink = false;
   step = 2;
   els.codeField.hidden = false;
   els.passwordField.hidden = false;
@@ -74,6 +83,22 @@ function showCodeStep() {
   els.subtitle.textContent = "Enter the 6-digit code we sent to " + pendingEmail;
   els.submitLabel.textContent = "Set new password";
   els.code.focus();
+}
+
+/* Fallback for the default "click this link" Recovery email. The link signs
+   the user in with a recovery session, so only a new password is needed. */
+function showLinkPasswordStep() {
+  recoveryLink = true;
+  step = 2;
+  els.emailField.hidden = true;
+  els.codeField.hidden = true;
+  els.passwordField.hidden = false;
+  els.confirmField.hidden = false;
+  els.resendWrap.hidden = true;
+  els.title.textContent = "Choose a new password";
+  els.subtitle.textContent = "You're verified. Set a new password for your account.";
+  els.submitLabel.textContent = "Set new password";
+  els.password.focus();
 }
 
 function showSuccess() {
@@ -109,7 +134,7 @@ async function submitNewPassword() {
   const password = els.password.value;
   const confirm = els.confirm.value;
 
-  if (!/^\d{6}$/.test(code)) {
+  if (!recoveryLink && !/^\d{6}$/.test(code)) {
     setError(els.code, els.codeError, "Enter the 6-digit code from your email.");
     return;
   }
@@ -126,7 +151,9 @@ async function submitNewPassword() {
   els.submitLabel.textContent = "Updating…";
   try {
     await window.SHIVANSHAI_DB?.ready?.();
-    await window.SHIVANSHAI_DB.verifyPasswordResetCode(pendingEmail, code);
+    if (!recoveryLink) {
+      await window.SHIVANSHAI_DB.verifyPasswordResetCode(pendingEmail, code);
+    }
     await window.SHIVANSHAI_DB.setNewPassword(password);
     try { await window.SHIVANSHAI_DB.signOut(); } catch { /* ignore */ }
     showSuccess();
@@ -170,6 +197,20 @@ els.passwordToggle.addEventListener("click", () => {
   els.passwordToggle.classList.toggle("showing", showing);
   els.passwordToggle.setAttribute("aria-label", showing ? "Hide password" : "Show password");
 });
+
+(function initRecoveryLink() {
+  const db = window.SHIVANSHAI_DB;
+  db?.onAuthStateChange?.((event) => {
+    if (event === "PASSWORD_RECOVERY") showLinkPasswordStep();
+  });
+
+  if (!recoveryLinkAtLoad) return;
+  (async () => {
+    await db?.ready?.();
+    if (db?.isSignedIn()) showLinkPasswordStep();
+    else toast("That reset link is invalid or expired. Request a new code.");
+  })();
+})();
 
 (function initTheme() {
   const saved = localStorage.getItem("shivanshai.theme");

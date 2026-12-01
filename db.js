@@ -97,6 +97,12 @@
     isReady: () => Boolean(client),
     isSignedIn: () => Boolean(currentUser),
 
+    onAuthStateChange(callback) {
+      if (!client) return () => {};
+      const { data } = client.auth.onAuthStateChange(callback);
+      return () => data?.subscription?.unsubscribe?.();
+    },
+
     async signInWithGoogleToken(token) {
       if (!client) return null;
       const { data, error } = await client.auth.signInWithIdToken({
@@ -122,7 +128,10 @@
     /* Password reset via a 6-digit code from the Recovery email template. */
     async sendPasswordReset(email) {
       if (!client) throw new Error("Database is not available");
-      const { error } = await client.auth.resetPasswordForEmail(email);
+      // The Recovery template can contain a link, a code, or both. Send link
+      // clicks back to this page so the same form can handle either.
+      const redirectTo = new URL("reset.html", window.location.href).href;
+      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
       if (error) throw error;
     },
 
