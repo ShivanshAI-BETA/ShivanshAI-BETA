@@ -2,9 +2,18 @@
 body.auth-page {
   overflow: auto;
   background:
-    radial-gradient(700px 420px at 50% -10%, color-mix(in srgb, var(--purple) 9%, transparent), transparent 65%),
+    radial-gradient(560px 380px at 18% 4%, color-mix(in srgb, var(--purple) 13%, transparent), transparent 70%),
+    radial-gradient(500px 340px at 84% 8%, color-mix(in srgb, var(--pink) 9%, transparent), transparent 70%),
+    radial-gradient(760px 460px at 50% 108%, color-mix(in srgb, var(--purple) 7%, transparent), transparent 70%),
     var(--bg);
+  background-attachment: fixed;
 }
+
+/* Soft aura orb borrowed from the chat welcome screen. */
+.auth-orb { width: 58px; height: 58px; margin: 0 auto 20px; }
+.auth-orb svg { width: 48px; height: 48px; }
+.auth-orb .orb-ring { border-color: color-mix(in srgb, var(--purple) 20%, transparent); }
+.auth-orb .ring-2 { inset: -8px; border-color: color-mix(in srgb, var(--pink) 12%, transparent); }
 
 .auth-layout { min-height: 100vh; }
 
@@ -65,7 +74,7 @@ body.auth-page {
   transition: border-color .16s ease, box-shadow .16s ease;
 }
 .input-wrap input::placeholder { color: var(--text-muted); }
-.code-input { text-align: center; letter-spacing: .42em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.code-input { text-align: center; letter-spacing: .28em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .input-wrap input:focus {
   border-color: color-mix(in srgb, var(--purple) 65%, var(--border));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--purple) 10%, transparent);

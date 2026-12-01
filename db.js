@@ -125,7 +125,7 @@
       if (error) throw error;
     },
 
-    /* Password reset via a 6-digit code from the Recovery email template. */
+    /* Password reset via an 8-digit code from the Recovery email template. */
     async sendPasswordReset(email) {
       if (!client) throw new Error("Database is not available");
       // The Recovery template can contain a link, a code, or both. Send link

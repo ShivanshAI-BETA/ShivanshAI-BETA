@@ -93,7 +93,7 @@ After that, sign in on the site, send a message, reload, and confirm your chat r
 
 ## Password reset email (free code flow)
 
-`reset.html` sends a 6-digit code instead of a reset link. Add the code to Supabase's **Recovery** email template:
+`reset.html` sends an 8-digit code instead of a reset link. Add the code to Supabase's **Recovery** email template:
 
 1. Supabase → **Authentication → Email Templates** → **Recovery**
 2. Replace the body with:

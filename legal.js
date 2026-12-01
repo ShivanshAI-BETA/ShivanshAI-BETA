@@ -66,7 +66,7 @@ window.SHIVANSHAI_LEGAL = {
     <ul>
       <li><strong>Google sign-in:</strong> if you choose Google, we receive your name, email address, profile picture, and Google's unique account identifier from Google Identity Services. We do not receive or store your Google password.</li>
       <li><strong>Chat content:</strong> when you are signed in, messages you type are saved in Supabase under your account. Security rules ensure only you can read or change them.</li>
-      <li><strong>Password reset:</strong> if you ask to reset your password, Supabase emails a one-time 6-digit code to your address. We do not store that code in our code or repository.</li>
+      <li><strong>Password reset:</strong> if you ask to reset your password, Supabase emails a one-time 8-digit code to your address. We do not store that code in our code or repository.</li>
       <li><strong>Preferences:</strong> your theme choice (light or dark) is saved in your browser's <code>localStorage</code>.</li>
       <li><strong>Technical data:</strong> our hosting provider may automatically log basic request information such as IP address, browser type, and pages visited.</li>
     </ul>

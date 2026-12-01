@@ -1,5 +1,5 @@
 /* =========================================================
-   ShivanshAI — password reset with a 6-digit emailed code
+   ShivanshAI — password reset with an 8-digit emailed code
    Step 1: email -> Supabase sends a Recovery OTP
    Step 2: code + new password -> verify, then update password
    ========================================================= */
@@ -80,7 +80,7 @@ function showCodeStep() {
   els.resendWrap.hidden = false;
   els.email.disabled = true;
   els.title.textContent = "Check your email";
-  els.subtitle.textContent = "Enter the 6-digit code we sent to " + pendingEmail;
+  els.subtitle.textContent = "Enter the 8-digit code we sent to " + pendingEmail;
   els.submitLabel.textContent = "Set new password";
   els.code.focus();
 }
@@ -134,8 +134,8 @@ async function submitNewPassword() {
   const password = els.password.value;
   const confirm = els.confirm.value;
 
-  if (!recoveryLink && !/^\d{6}$/.test(code)) {
-    setError(els.code, els.codeError, "Enter the 6-digit code from your email.");
+  if (!recoveryLink && !/^\d{8}$/.test(code)) {
+    setError(els.code, els.codeError, "Enter the 8-digit code from your email.");
     return;
   }
   if (password.length < 8) {
@@ -187,7 +187,7 @@ els.resendBtn.addEventListener("click", async () => {
 });
 
 els.code.addEventListener("input", () => {
-  els.code.value = els.code.value.replace(/\D/g, "").slice(0, 6);
+  els.code.value = els.code.value.replace(/\D/g, "").slice(0, 8);
 });
 
 els.passwordToggle.addEventListener("click", () => {
