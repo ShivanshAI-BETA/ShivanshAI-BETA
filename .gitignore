@@ -4,3 +4,7 @@
 node_modules/
 .vercel/
 *.log
+.capture/node_modules/
+.capture/frames/
+.capture/out/
+media/
