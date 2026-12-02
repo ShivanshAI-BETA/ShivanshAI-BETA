@@ -54,7 +54,7 @@ googleClientId: "123456789012-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.
 
 2. Visit <http://localhost:8000/signup.html>.
 3. Click the Google button, choose your test account, and approve.
-4. You should see a **You're signed in** panel with your Google name/photo and a **Continue to chat** button. That session carries over to `index.html`.
+4. You should see a **You're signed in** panel with your Google name/photo and a **Continue to chat** button. That session carries over to `app.html`.
 
 If the button says *Add your Client ID in auth-config.js*, the config is still the placeholder. If Google shows *403: origin not allowed*, the origin in step 3 doesn't exactly match the URL in your address bar.
 

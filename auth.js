@@ -413,6 +413,9 @@ els.form.addEventListener("submit", async (e) => {
 
   els.strength.setAttribute("aria-hidden", "false");
   updateSessionUI();
+  if (new URLSearchParams(window.location.search).get("mode") === "login") {
+    setMode("login");
+  }
   window.addEventListener("shivanshai:session", updateSessionUI);
   renderGoogleButton();
 

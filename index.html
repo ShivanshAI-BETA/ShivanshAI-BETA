@@ -1,190 +1,409 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="ShivanshAI-1.1 — a thoughtful, fast AI assistant." />
-  <title>ShivanshAI — Chat</title>
+  <meta name="description" content="ShivanshAI is a calm, private AI workspace for thinking, writing, planning, and building." />
+  <meta name="theme-color" content="#0a0a0c" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ShivanshAI — Think faster. Create bolder." />
+  <meta property="og:description" content="A calm, private AI workspace for the ideas you haven't had yet." />
+  <meta property="og:url" content="https://shivanshai-beta.vercel.app/" />
+  <meta name="twitter:card" content="summary" />
+  <title>ShivanshAI — Think faster. Create bolder.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="auth.css" />
+  <link rel="stylesheet" href="landing.css" />
+  <script>document.documentElement.classList.add("js");</script>
 </head>
-<body>
-  <div class="app-shell">
-    <!-- ============ SIDEBAR ============ -->
-    <aside class="sidebar" id="sidebar" aria-label="Chat navigation">
-      <div class="sidebar-top">
-        <button class="icon-btn sidebar-collapse" id="collapseSidebar" title="Close sidebar" aria-label="Close sidebar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
-        </button>
+<body class="landing-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
 
-        <a class="brand" href="#" aria-label="ShivanshAI home">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none"><path d="M16 2.8 27 9.2v13.6L16 29.2 5 22.8V9.2L16 2.8Z" stroke="url(#brandGradient)" stroke-width="2.2"/><path d="M20.5 12.5c-1.2-1.4-2.8-2-4.6-2-2.7 0-4.6 1.4-4.6 3.5 0 2 1.6 3 4.4 3.6 2.9.6 4.6 1.7 4.6 3.8 0 2.2-2 3.7-4.9 3.7-2 0-3.7-.7-5-2" stroke="url(#brandGradient)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="brandGradient" x1="4" y1="3" x2="28" y2="29"><stop stop-color="#7C6BFF"/><stop offset=".5" stop-color="#A86BFF"/><stop offset="1" stop-color="#FF7AC6"/></linearGradient></defs></svg>
-          </span>
-          <span class="brand-name">Shivansh<span>AI</span></span>
-        </a>
+  <header class="site-head" id="siteHead">
+    <div class="head-inner">
+      <a class="landing-brand" href="index.html" aria-label="ShivanshAI home">
+        <span class="landing-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M16 2.8 27 9.2v13.6L16 29.2 5 22.8V9.2L16 2.8Z" stroke="url(#landingGrad)" stroke-width="2.2"/>
+            <path d="M20.5 12.5c-1.2-1.4-2.8-2-4.6-2-2.7 0-4.6 1.4-4.6 3.5 0 2 1.6 3 4.4 3.6 2.9.6 4.6 1.7 4.6 3.8 0 2.2-2 3.7-4.9 3.7-2 0-3.7-.7-5-2" stroke="url(#landingGrad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="landingGrad" x1="4" y1="3" x2="28" y2="29">
+                <stop stop-color="#8B6BFF"/><stop offset=".55" stop-color="#B77CFF"/><stop offset="1" stop-color="#FF7AC6"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="landing-word">Shivansh<span>AI</span></span>
+      </a>
 
-        <button class="new-chat-btn" id="newChatBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          <span>New chat</span>
-          <kbd>⌘ K</kbd>
-        </button>
-
-        <div class="sidebar-search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-          <input type="search" id="searchChats" placeholder="Search chats" aria-label="Search chats" />
-        </div>
-      </div>
-
-      <nav class="chat-list" id="chatList" aria-label="Chat history">
-        <div class="chat-group">
-          <p class="group-label">Today</p>
-          <button class="chat-item active" data-chat-id="welcome">
-            <svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-3.2-.7L4 20l1.6-4.6A7.5 7.5 0 1 1 20 11.5Z"/></svg>
-            <span class="chat-title">New conversation</span>
-          </button>
-        </div>
+      <nav class="site-nav" id="siteNav" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#demo">See it</a>
+        <a href="#how">How it works</a>
       </nav>
 
-      <div class="sidebar-bottom">
-        <button class="sidebar-link" id="upgradeBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4L12 3Z"/><path d="M19 17.5 20 20l2.5 1-2.5 1-1 2.5-1-2.5L15 21l2.5-1 1-2.5Z"/></svg>
-          <span>Upgrade plan</span>
+      <div class="head-actions">
+        <a class="head-login" href="signup.html?mode=login" data-login-link>Log in</a>
+        <a class="head-cta" href="signup.html" data-primary-link>
+          <span data-primary-label>Start free</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+        </a>
+        <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="siteNav">
+          <span></span><span></span>
         </button>
-        <button class="sidebar-link" id="helpBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></svg>
-          <span>Help &amp; support</span>
-        </button>
-        <a class="user-profile" href="signup.html" id="userProfile">
-          <span class="avatar">S</span>
-          <span class="user-meta"><strong>Shivansh</strong><small>Sign up / Log in</small></span>
-          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-bg" aria-hidden="true">
+        <div class="hero-grid"></div>
+        <div class="aura aura-1"></div>
+        <div class="aura aura-2"></div>
+        <div class="aura aura-3"></div>
+        <div class="hero-particles" id="heroParticles"></div>
+        <div class="hero-noise"></div>
+      </div>
+
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <div class="eyebrow reveal">
+            <span class="eyebrow-dot"></span>
+            ShivanshAI 1.1 is live
+            <span class="eyebrow-pill">BETA</span>
+          </div>
+
+          <h1 class="reveal" style="--delay:.06s">
+            Think faster.<br />
+            <span class="gradient-text">Create bolder.</span>
+          </h1>
+
+          <p class="hero-sub reveal" style="--delay:.12s">
+            A calm, private AI workspace for the ideas you haven't had yet.
+            Ask anything, shape it, and keep the whole thread.
+          </p>
+
+          <div class="hero-actions reveal" style="--delay:.18s">
+            <a class="btn btn-primary" href="signup.html" data-primary-link>
+              <span data-primary-label>Start for free</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+            </a>
+            <a class="btn btn-ghost" href="#demo">
+              <span class="play-dot">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5-10-6.5Z"/></svg>
+              </span>
+              See it in action
+            </a>
+          </div>
+
+          <div class="hero-proof reveal" style="--delay:.24s">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg> Free to start</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6L12 3Z"/></svg> Private chats</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.4 4 5.5 4 9s-1.4 6.6-4 9c-2.6-2.4-4-5.5-4-9s1.4-6.6 4-9Z"/></svg> Google sign-in</span>
+          </div>
+        </div>
+
+        <div class="hero-visual reveal" id="heroVisual" style="--delay:.2s">
+          <div class="visual-glow" aria-hidden="true"></div>
+          <div class="chat-demo-wrap">
+            <div class="chat-demo">
+              <div class="chat-demo-head">
+                <div class="demo-brand">
+                  <span class="mini-logo">S</span>
+                  <span>ShivanshAI <strong>1.1</strong></span>
+                </div>
+                <span class="demo-status"><span></span> Online</span>
+              </div>
+              <div class="chat-demo-body">
+                <div class="demo-row user demo-anim" style="--d:.2s">
+                  <span class="demo-avatar">S</span>
+                  <div class="demo-bubble user-bubble">
+                    Plan a 3-day Tokyo trip with food, culture, and a few hidden gems.
+                  </div>
+                </div>
+                <div class="demo-row ai demo-anim" style="--d:.5s">
+                  <span class="demo-avatar ai-avatar">S</span>
+                  <div class="demo-bubble ai-bubble">
+                    <p class="typing-line" data-type="Absolutely. Here's a tight plan that keeps the days full but not frantic."></p>
+                    <div class="demo-plan">
+                      <span><b>Day 1</b> Tsukiji breakfast → Asakusa → Sumida river walk</span>
+                      <span><b>Day 2</b> Shibuya → Ebisu yokocho → Daikanyama bookstores</span>
+                      <span><b>Day 3</b> Yanaka lanes → Ueno → sunset at Odaiba</span>
+                    </div>
+                    <div class="demo-meta">
+                      <span class="demo-chip">Private</span>
+                      <span class="demo-chip">Context kept</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="demo-composer demo-anim" style="--d:1.2s">
+                  <span>Ask ShivanshAI anything</span>
+                  <span class="fake-send">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <span class="floating-tag tag-private"><span></span> Private by default</span>
+            <span class="floating-tag tag-context"><span></span> Remembers context</span>
+          </div>
+        </div>
+      </div>
+
+      <a class="scroll-cue" href="#features" aria-label="Scroll to features">
+        <span class="scroll-line"></span>
+        <span>Scroll to explore</span>
+      </a>
+    </section>
+
+    <section class="logo-strip" aria-label="What you can do with ShivanshAI">
+      <div class="marquee" aria-hidden="true">
+        <div class="marquee-track">
+          <span>Write</span><i>✦</i><span>Code</span><i>✦</i><span>Learn</span><i>✦</i><span>Plan</span><i>✦</i><span>Brainstorm</span><i>✦</i><span>Research</span><i>✦</i><span>Create</span><i>✦</i><span>Think</span><i>✦</i>
+          <span>Write</span><i>✦</i><span>Code</span><i>✦</i><span>Learn</span><i>✦</i><span>Plan</span><i>✦</i><span>Brainstorm</span><i>✦</i><span>Research</span><i>✦</i><span>Create</span><i>✦</i><span>Think</span><i>✦</i>
+        </div>
+      </div>
+    </section>
+
+    <section class="section features" id="features">
+      <div class="section-head reveal">
+        <p class="kicker">Built for flow</p>
+        <h2>Everything you need.<br /><span class="muted">Nothing in the way.</span></h2>
+        <p class="section-sub">A focused space that remembers your threads, keeps your work private, and gets out of your way.</p>
+      </div>
+
+      <div class="bento">
+        <article class="bento-card bento-large reveal">
+          <div class="bento-top">
+            <span class="bento-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <span class="bento-label">Private by default</span>
+          </div>
+          <h3>Your ideas stay yours.</h3>
+          <p>Every chat is tied to your account and protected by row-level security. No shared feeds, no public history, no noise.</p>
+          <div class="privacy-visual" aria-hidden="true">
+            <span class="privacy-ring ring-a"></span>
+            <span class="privacy-ring ring-b"></span>
+            <span class="privacy-ring ring-c"></span>
+            <span class="privacy-lock">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/><circle cx="12" cy="15" r="1" fill="currentColor" stroke="none"/></svg>
+            </span>
+          </div>
+        </article>
+
+        <article class="bento-card reveal" style="--delay:.05s">
+          <div class="bento-top">
+            <span class="bento-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-3.2-.7L4 20l1.6-4.6A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 12h7M8.5 9h4"/></svg>
+            </span>
+            <span class="bento-label">Keeps the thread</span>
+          </div>
+          <h3>Pick up where you left off.</h3>
+          <p>Your conversations are saved, searchable, and ready when you come back.</p>
+          <div class="thread-visual" aria-hidden="true">
+            <span class="thread-line w-1"></span>
+            <span class="thread-line w-2"></span>
+            <span class="thread-line w-3"></span>
+            <span class="thread-dot"></span>
+          </div>
+        </article>
+
+        <article class="bento-card reveal" style="--delay:.1s">
+          <div class="bento-top">
+            <span class="bento-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-8 12h6l-1 8 9-12h-6l1-8Z"/></svg>
+            </span>
+            <span class="bento-label">Fast when it matters</span>
+          </div>
+          <h3>Less waiting. More making.</h3>
+          <p>A clean interface built to keep your momentum, whether you're drafting or deep in a problem.</p>
+          <div class="speed-visual" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+        </article>
+
+        <article class="bento-card bento-wide reveal" style="--delay:.15s">
+          <div class="bento-top">
+            <span class="bento-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.6M20 4v4.6h-4.6"/><path d="M20 12a8 8 0 0 1-13.7 5.7L4 15.4M4 20v-4.6h4.6"/></svg>
+            </span>
+            <span class="bento-label">Yours across devices</span>
+          </div>
+          <div class="bento-wide-copy">
+            <div>
+              <h3>One account. Every thread.</h3>
+              <p>Sign in with Google or email and your history follows you — securely synced through Supabase.</p>
+            </div>
+            <div class="sync-visual" aria-hidden="true">
+              <span class="sync-orbit"></span>
+              <span class="sync-core">S</span>
+              <span class="sync-dot d1"></span>
+              <span class="sync-dot d2"></span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section demo-section" id="demo">
+      <div class="demo-copy reveal">
+        <p class="kicker">A calmer way to think</p>
+        <h2>From blank page to <span class="gradient-text">big idea</span> in one thread.</h2>
+        <p class="section-sub">Start with a messy thought. Ask a follow-up. Let the conversation build until the shape of the idea is obvious.</p>
+        <ul class="check-list">
+          <li><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg></span> Draft, rewrite, and refine in one place.</li>
+          <li><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg></span> Keep the context without repeating yourself.</li>
+          <li><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg></span> Come back later and continue exactly where you stopped.</li>
+        </ul>
+        <a class="text-cta" href="signup.html" data-primary-link>
+          <span data-primary-label>Try it free</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
         </a>
       </div>
-    </aside>
-    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-    <!-- ============ MAIN ============ -->
-    <main class="main">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button class="icon-btn mobile-menu" id="openSidebar" aria-label="Open sidebar" title="Open sidebar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-          </button>
-          <button class="icon-btn" id="expandSidebar" title="Open sidebar" aria-label="Open sidebar" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
-          </button>
-          <div class="model-picker-wrap">
-            <button class="model-picker" id="modelPickerBtn" aria-haspopup="listbox" aria-expanded="false">
-              <span class="model-name">ShivanshAI <strong>1.1</strong></span>
-              <svg class="chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="model-menu" id="modelMenu" role="listbox" hidden>
-              <p class="menu-label">Models</p>
-              <button class="model-option active" role="option" data-model="ShivanshAI-1.1">
-                <span class="option-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3Z"/></svg></span>
-                <span><strong>ShivanshAI-1.1</strong><small>Balanced intelligence for everyday work</small></span>
-                <svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg>
-              </button>
-              <button class="model-option" role="option" data-model="ShivanshAI-1.1 Fast">
-                <span class="option-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m13 2-8 12h6l-1 8 9-12h-6l1-8Z"/></svg></span>
-                <span><strong>ShivanshAI-1.1 Fast</strong><small>Quick answers, lower latency</small></span>
-                <svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg>
-              </button>
-              <button class="model-option" role="option" data-model="ShivanshAI-1.1 Pro">
-                <span class="option-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 2 3 3 4-.3.5 4 3 3-3 3-.5 4-4-.3-3 3-3-3-4 .3-.5-4-3-3 3-3 .5-4 4 .3 3-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-                <span><strong>ShivanshAI-1.1 Pro</strong><small>Deep reasoning for complex tasks</small></span>
-                <svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg>
-              </button>
-              <div class="menu-divider"></div>
-              <button class="model-option" id="modelInfoBtn">
-                <span class="option-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none"/></svg></span>
-                <span><strong>About these models</strong><small>Learn what each model can do</small></span>
-              </button>
+      <div class="demo-panel reveal" style="--delay:.08s">
+        <div class="demo-panel-head">
+          <div class="demo-brand">
+            <span class="mini-logo">S</span>
+            <span>New conversation</span>
+          </div>
+          <span class="demo-status"><span></span> Saved</span>
+        </div>
+        <div class="demo-panel-body">
+          <div class="panel-row user">
+            <span class="demo-avatar">S</span>
+            <div class="panel-bubble">Give me 5 name ideas for a productivity app that feels calm.</div>
+          </div>
+          <div class="panel-row ai">
+            <span class="demo-avatar ai-avatar">S</span>
+            <div class="panel-bubble">
+              <p>Here are five that feel quiet, focused, and a little memorable:</p>
+              <div class="idea-grid">
+                <span>Flowstate</span>
+                <span>Tempo</span>
+                <span>Kite</span>
+                <span>Nudge</span>
+                <span>Orbit</span>
+              </div>
+              <p class="panel-note">My favorite is <b>Orbit</b> — it suggests a calm center with everything moving around it.</p>
+            </div>
+          </div>
+          <div class="panel-row user">
+            <span class="demo-avatar">S</span>
+            <div class="panel-bubble">Orbit it is. Give me a tagline.</div>
+          </div>
+          <div class="panel-row ai">
+            <span class="demo-avatar ai-avatar">S</span>
+            <div class="panel-bubble typing-bubble">
+              <span class="typing-dots"><i></i><i></i><i></i></span>
+              <span>Thinking through the tone…</span>
             </div>
           </div>
         </div>
-
-        <div class="topbar-right">
-          <span class="status-pill"><span class="status-dot"></span> Online</span>
-          <button class="icon-btn" id="shareBtn" title="Share chat" aria-label="Share chat">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
-          </button>
-          <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
-            <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-            <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
-          </button>
-          <a class="avatar-btn" href="signup.html" id="topAvatar" aria-label="Sign up or log in">S</a>
+        <div class="demo-panel-input">
+          <span>Ask a follow-up…</span>
+          <span class="fake-send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+          </span>
         </div>
-      </header>
-
-      <!-- Welcome / conversation area -->
-      <section class="conversation" id="conversation">
-        <div class="welcome" id="welcome">
-          <div class="welcome-orb" aria-hidden="true">
-            <span class="orb-ring ring-1"></span><span class="orb-ring ring-2"></span>
-            <svg viewBox="0 0 64 64" fill="none"><path d="M32 5 55 18.5v27L32 59 9 45.5v-27L32 5Z" stroke="url(#welcomeGrad)" stroke-width="2.4"/><path d="M41 25c-2.4-2.8-5.6-4-9.2-4-5.4 0-9.2 2.8-9.2 7 0 4 3.2 6 8.8 7.2 5.8 1.2 9.2 3.4 9.2 7.6 0 4.4-4 7.4-9.8 7.4-4 0-7.4-1.4-10-4" stroke="url(#welcomeGrad)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="welcomeGrad" x1="8" y1="6" x2="56" y2="58"><stop stop-color="#7C6BFF"/><stop offset=".5" stop-color="#A86BFF"/><stop offset="1" stop-color="#FF7AC6"/></linearGradient></defs></svg>
-          </div>
-          <h1>What can I help with, Shivansh?</h1>
-          <p class="welcome-sub">Ask anything, draft something, or think through an idea — I'm here for it.</p>
-
-          <div class="suggestions" id="suggestions">
-            <button class="suggestion-card" data-prompt="Write a short, friendly email to introduce myself to a new team.">
-              <span class="suggestion-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>
-              <span><strong>Write an email</strong><small>Introduce myself to a new team</small></span>
-            </button>
-            <button class="suggestion-card" data-prompt="Explain quantum computing in simple terms with a real-world analogy.">
-              <span class="suggestion-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.3 1 2.1h5c0-.8.3-1.6 1-2.1A6 6 0 0 0 12 3Z"/><path d="M9.5 19h5M11 22h2"/></svg></span>
-              <span><strong>Explain a concept</strong><small>Quantum computing, simply</small></span>
-            </button>
-            <button class="suggestion-card" data-prompt="Give me 5 creative name ideas for a productivity app, with short taglines.">
-              <span class="suggestion-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4L12 3Z"/><path d="m19 17 .7 1.8L21.5 19.5l-1.8.7L19 22l-.7-1.8-1.8-.7 1.8-.7L19 17Z"/></svg></span>
-              <span><strong>Brainstorm ideas</strong><small>Names and taglines for an app</small></span>
-            </button>
-            <button class="suggestion-card" data-prompt="Help me plan a 3-day itinerary for Tokyo with a mix of food, culture, and hidden gems.">
-              <span class="suggestion-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.4 4 5.5 4 9s-1.4 6.6-4 9c-2.6-2.4-4-5.5-4-9s1.4-6.6 4-9Z"/></svg></span>
-              <span><strong>Plan a trip</strong><small>3 days in Tokyo</small></span>
-            </button>
-          </div>
-        </div>
-
-        <div class="messages" id="messages" hidden></div>
-      </section>
-
-      <!-- ============ COMPOSER ============ -->
-      <div class="composer-area">
-        <form class="composer" id="composer">
-          <div class="composer-inner">
-            <button type="button" class="composer-icon" id="attachBtn" title="Attach files" aria-label="Attach files">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
-            <textarea id="promptInput" rows="1" placeholder="Ask ShivanshAI anything" aria-label="Message ShivanshAI"></textarea>
-            <div class="composer-actions">
-              <button type="button" class="composer-icon tools-btn" id="toolsBtn" title="Tools" aria-label="Tools">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m14.7 6.3 3 3M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="M13 7 17 11"/></svg>
-              </button>
-              <button type="button" class="composer-icon" id="micBtn" title="Voice input (coming soon)" aria-label="Voice input">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
-              </button>
-              <button type="submit" class="send-btn" id="sendBtn" aria-label="Send message" disabled>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
-              </button>
-            </div>
-          </div>
-        </form>
-        <p class="disclaimer">ShivanshAI-1.1 can make mistakes. Please double-check important information.</p>
       </div>
-    </main>
-  </div>
+    </section>
 
-  <!-- Toast -->
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <section class="section how" id="how">
+      <div class="section-head reveal">
+        <p class="kicker">Three steps</p>
+        <h2>Start in seconds.<br /><span class="muted">Stay for the flow.</span></h2>
+      </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="db-config.js"></script>
-  <script src="db.js"></script>
-  <script src="app.js"></script>
+      <div class="steps">
+        <article class="step reveal">
+          <span class="step-number">01</span>
+          <h3>Create your account</h3>
+          <p>Use Google or email. It takes a few seconds, and your first chat is free.</p>
+          <span class="step-line" aria-hidden="true"></span>
+        </article>
+        <article class="step reveal" style="--delay:.08s">
+          <span class="step-number">02</span>
+          <h3>Ask anything</h3>
+          <p>Draft an email, plan a trip, untangle a problem, or start with a blank page.</p>
+          <span class="step-line" aria-hidden="true"></span>
+        </article>
+        <article class="step reveal" style="--delay:.16s">
+          <span class="step-number">03</span>
+          <h3>Keep the thread</h3>
+          <p>Your conversations are saved to your account, so the next idea starts closer.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="cta-section">
+      <div class="cta-orb" aria-hidden="true"></div>
+      <div class="cta-inner reveal">
+        <p class="kicker">Ready when you are</p>
+        <h2>Your next big idea<br />is one prompt away.</h2>
+        <a class="btn btn-primary btn-large" href="signup.html" data-primary-link>
+          <span data-primary-label>Start for free</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+        </a>
+        <p class="cta-note">Google sign-in · Email sign-up · Private chat history</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="foot-inner">
+      <div class="foot-brand">
+        <a class="landing-brand" href="index.html" aria-label="ShivanshAI home">
+          <span class="landing-logo" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 2.8 27 9.2v13.6L16 29.2 5 22.8V9.2L16 2.8Z" stroke="url(#footGrad)" stroke-width="2.2"/>
+              <path d="M20.5 12.5c-1.2-1.4-2.8-2-4.6-2-2.7 0-4.6 1.4-4.6 3.5 0 2 1.6 3 4.4 3.6 2.9.6 4.6 1.7 4.6 3.8 0 2.2-2 3.7-4.9 3.7-2 0-3.7-.7-5-2" stroke="url(#footGrad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <defs><linearGradient id="footGrad" x1="4" y1="3" x2="28" y2="29"><stop stop-color="#8B6BFF"/><stop offset=".55" stop-color="#B77CFF"/><stop offset="1" stop-color="#FF7AC6"/></linearGradient></defs>
+            </svg>
+          </span>
+          <span class="landing-word">Shivansh<span>AI</span></span>
+        </a>
+        <p>A calmer place to think out loud.</p>
+      </div>
+
+      <nav class="foot-nav" aria-label="Footer">
+        <a href="app.html">Chat</a>
+        <a href="signup.html?mode=login">Sign in</a>
+        <button type="button" data-legal="terms">Terms</button>
+        <button type="button" data-legal="privacy">Privacy</button>
+      </nav>
+
+      <p class="foot-copy">© <span id="year">2026</span> ShivanshAI. Built for the curious.</p>
+    </div>
+  </footer>
+
+  <!-- Legal documents reader -->
+  <dialog class="legal-modal" id="legalModal" aria-label="Legal documents">
+    <div class="legal-inner">
+      <header class="legal-header">
+        <div class="legal-tabs" role="tablist">
+          <button type="button" class="legal-tab active" data-legal-tab="terms" role="tab" aria-selected="true">Terms of Service</button>
+          <button type="button" class="legal-tab" data-legal-tab="privacy" role="tab" aria-selected="false">Privacy Policy</button>
+        </div>
+        <button type="button" class="icon-btn legal-close" data-legal-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="legal-content" id="legalContent" role="tabpanel"></div>
+      <footer class="legal-footer">
+        <span>ShivanshAI-BETA</span>
+        <button type="button" class="legal-done" data-legal-close>Done</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script src="legal.js"></script>
+  <script src="landing.js"></script>
 </body>
 </html>

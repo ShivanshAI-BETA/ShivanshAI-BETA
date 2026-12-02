@@ -9,7 +9,7 @@ window.SHIVANSHAI_LEGAL = {
     <h2>Terms of Service</h2>
     <p class="legal-updated">Last updated: November 27, 2026</p>
 
-    <p>These Terms of Service ("Terms") govern your use of ShivanshAI-BETA (the "Service"), including the chat interface at <code>index.html</code> and the signup page at <code>signup.html</code>. By accessing or using the Service — including by signing in with your Google account — you agree to these Terms. If you do not agree, please do not use the Service.</p>
+    <p>These Terms of Service ("Terms") govern your use of ShivanshAI-BETA (the "Service"), including the chat interface at <code>app.html</code> and the signup page at <code>signup.html</code>. By accessing or using the Service — including by signing in with your Google account — you agree to these Terms. If you do not agree, please do not use the Service.</p>
 
     <h3>1. About the Service</h3>
     <p>ShivanshAI-BETA is currently a preview build. Chat responses shown in the interface are demonstration placeholders. The artificial intelligence model is not yet connected. Features may change, be incomplete, or be unavailable at any time.</p>

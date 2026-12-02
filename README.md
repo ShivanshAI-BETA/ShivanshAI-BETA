@@ -4,7 +4,7 @@ A polished, responsive ChatGPT/Claude-style interface for **ShivanshAI-1.1**, pl
 
 ## Run it
 
-Open `index.html` (chat) or `signup.html` (signup/login) directly in a browser, or serve the folder:
+Open `index.html` (landing), `app.html` (chat), or `signup.html` (signup/login) directly in a browser, or serve the folder:
 
 ```bash
 cd ShivanshAI-BETA
@@ -16,6 +16,7 @@ No build step, frameworks, or dependencies required.
 
 ## What's included
 
+- Animated landing page at the root URL with an aura hero, scroll reveals, a live demo chat, features, and CTA
 - Sidebar with new chat, searchable chat history, and delete chats
 - Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
 - Welcome screen with prompt suggestion cards
@@ -27,7 +28,7 @@ No build step, frameworks, or dependencies required.
 
 ## Signup / login page
 
-`signup.html` includes **Google sign-in** as the primary option, plus an email + password form, password strength, validation, and a toggle to login mode. It shares the same theme as the chat page and carries the Google profile into `index.html`.
+`signup.html` includes **Google sign-in** as the primary option, plus an email + password form, password strength, validation, and a toggle to login mode. It shares the same theme as the chat page and carries the signed-in profile into `app.html`.
 
 **Google setup:** follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md), then paste your Client ID into `auth-config.js`.
 

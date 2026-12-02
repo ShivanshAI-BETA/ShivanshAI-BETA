@@ -9,5 +9,5 @@ window.SHIVANSHAI_AUTH_CONFIG = {
   googleClientId: "8950263460-ksteolaf1srlib3d076uoo1s9potakln.apps.googleusercontent.com",
 
   // Optional: where "Continue to chat" sends the user after sign-in.
-  chatUrl: "index.html",
+  chatUrl: "app.html",
 };
