@@ -16,7 +16,7 @@ No build step, frameworks, or dependencies required.
 
 ## What's included
 
-- Animated landing page at the root URL with an aura hero, scroll reveals, a live demo chat, features, and CTA
+- A landing page at the root URL built around a live example thread, a saved-thread archive, a quiet feature list, and a CTA
 - Sidebar with new chat, searchable chat history, and delete chats
 - Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
 - Welcome screen with prompt suggestion cards
