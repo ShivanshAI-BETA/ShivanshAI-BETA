@@ -707,11 +707,16 @@ body.landing-page {
   display: flex;
   align-items: center;
   width: max-content;
-  gap: 28px;
   animation: marquee 34s linear infinite;
 }
+.marquee-set {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding-right: 28px;
+}
 .logo-strip:hover .marquee-track { animation-play-state: paused; }
-.marquee-track span {
+.marquee-set span {
   color: rgba(255, 255, 255, .52);
   font-size: 12px;
   font-weight: 600;
