@@ -8,3 +8,4 @@ node_modules/
 .capture/frames/
 .capture/out/
 media/
+.capture/

@@ -22,6 +22,13 @@
 <body class="landing-page">
   <a class="skip-link" href="#main">Skip to content</a>
 
+  <div class="scene-bg" aria-hidden="true"></div>
+  <canvas class="scene" id="scene" aria-hidden="true"></canvas>
+  <div class="scene-lamp" id="sceneLamp" aria-hidden="true"></div>
+  <div class="scene-vignette" aria-hidden="true"></div>
+  <div class="scene-grain" aria-hidden="true"></div>
+  <div class="scroll-line" aria-hidden="true"><span id="scrollBar"></span></div>
+
   <header class="site-head" id="siteHead">
     <div class="head-inner">
       <a class="landing-brand" href="index.html" aria-label="ShivanshAI home">
@@ -29,8 +36,8 @@
         <span class="landing-word">ShivanshAI</span>
       </a>
 
-      <nav class="site-nav" id="siteNav" aria-label="Main navigation">
-        <a href="#features">What it does</a>
+      <nav class="site-nav" id="siteNav" aria-label="Sections">
+        <a href="#what">What it does</a>
         <a href="#thread">The thread</a>
         <a href="#how">How it works</a>
       </nav>
@@ -50,17 +57,11 @@
 
   <main id="main">
     <section class="hero" id="top">
-      <div class="hero-bg" aria-hidden="true">
-        <div class="hero-grid"></div>
-        <div class="aura aura-1"></div>
-        <div class="aura aura-2"></div>
-        <div class="aura aura-3"></div>
-        <div class="hero-grain"></div>
-      </div>
-
       <div class="hero-inner">
         <div class="hero-copy">
-          <h1>A private room to think out loud.</h1>
+          <h1 class="hero-title" data-split>
+            A private room to think out loud.
+          </h1>
 
           <p class="hero-sub">
             ShivanshAI is a chat workspace for the thinking you do alone.
@@ -68,17 +69,27 @@
           </p>
 
           <div class="hero-actions">
-            <a class="btn btn-primary" href="signup.html" data-primary-link>
+            <a class="btn btn-primary" href="signup.html" data-primary-link data-magnetic>
               <span data-primary-label>Start a thread</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
             </a>
-            <a class="btn btn-ghost" href="#thread">See a thread</a>
+            <a class="btn btn-ghost" href="#thread" data-magnetic>See a thread</a>
           </div>
 
-          <p class="hero-note">Google or email sign-in. Your first thread is free.</p>
+          <p class="hero-now">
+            <span class="now-dot" aria-hidden="true"></span>
+            <span class="now-label">In the room</span>
+            <span class="now-words" id="nowWords" aria-live="off">
+              <span class="now-word is-on">rewriting the intro to a talk</span>
+              <span class="now-word">untangling a decision</span>
+              <span class="now-word">planning a week that won't collapse</span>
+              <span class="now-word">naming a studio</span>
+              <span class="now-word">writing the message they keep deleting</span>
+            </span>
+          </p>
         </div>
 
-        <div class="hero-thread">
+        <div class="hero-thread" data-tilt>
           <article class="thread" aria-label="Example conversation with ShivanshAI">
             <header class="thread-head">
               <span class="thread-title">Intro for the Thursday talk</span>
@@ -109,41 +120,57 @@
           </article>
         </div>
       </div>
+
+      <a class="scroll-cue" href="#what" aria-label="Scroll to what it does">
+        <span class="scroll-cue-line" aria-hidden="true"></span>
+        Scroll
+      </a>
     </section>
 
-    <section class="section features" id="features">
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track" id="tickerTrack">
+        <span>Drafting the difficult message</span><em>·</em>
+        <span>Untangling a decision</span><em>·</em>
+        <span>Planning a week that won't collapse</span><em>·</em>
+        <span>Naming a studio</span><em>·</em>
+        <span>Rewriting the intro</span><em>·</em>
+        <span>Asking the question twice</span><em>·</em>
+      </div>
+    </div>
+
+    <section class="section features" id="what">
       <div class="features-copy">
-        <h2>Quiet where it counts.</h2>
-        <p class="section-sub">Four things the workspace does, and nothing it doesn't.</p>
+        <h2 data-reveal>Quiet where it counts.</h2>
+        <p class="section-sub" data-reveal style="--d:.08s">Four things the workspace does, and nothing it doesn't.</p>
       </div>
 
       <div class="feature-list">
-        <article class="feature-row">
-          <span class="feature-mark" aria-hidden="true"></span>
+        <article class="feature-row" data-reveal>
+          <span class="feature-index">01</span>
           <div>
             <h3>Private by default</h3>
             <p>Every thread belongs to your account and is closed to everyone else, down to the database row.</p>
           </div>
         </article>
 
-        <article class="feature-row">
-          <span class="feature-mark" aria-hidden="true"></span>
+        <article class="feature-row" data-reveal style="--d:.06s">
+          <span class="feature-index">02</span>
           <div>
             <h3>It keeps the thread</h3>
             <p>Conversations are saved with their context, so tomorrow starts where today stopped.</p>
           </div>
         </article>
 
-        <article class="feature-row">
-          <span class="feature-mark" aria-hidden="true"></span>
+        <article class="feature-row" data-reveal style="--d:.12s">
+          <span class="feature-index">03</span>
           <div>
             <h3>One account, any screen</h3>
             <p>Start on your phone, finish on your laptop. The same thread is waiting when you get there.</p>
           </div>
         </article>
 
-        <article class="feature-row">
-          <span class="feature-mark" aria-hidden="true"></span>
+        <article class="feature-row" data-reveal style="--d:.18s">
+          <span class="feature-index">04</span>
           <div>
             <h3>Nothing else in the room</h3>
             <p>No feed, no prompts from strangers, no notifications pulling you somewhere else.</p>
@@ -154,14 +181,19 @@
 
     <section class="section archive" id="thread">
       <div class="archive-copy">
-        <h2>The thread keeps its place.</h2>
-        <p class="section-sub">
+        <h2 data-reveal>The thread keeps its place.</h2>
+        <p class="section-sub" data-reveal style="--d:.08s">
           Close the tab, switch devices, come back next week. Each conversation keeps its title,
           its context, and the day you last opened it.
         </p>
+        <p class="archive-note" data-reveal style="--d:.16s">Only you can see this list.</p>
       </div>
 
-      <div class="archive-panel">
+      <div class="archive-panel" data-reveal>
+        <div class="archive-head" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <p>Your threads</p>
+        </div>
         <ol class="archive-list">
           <li>
             <span class="archive-date">Mon 30 Nov</span>
@@ -189,31 +221,30 @@
             <span class="archive-meta">14 messages</span>
           </li>
         </ol>
-        <p class="archive-note">Only you can see this list.</p>
       </div>
     </section>
 
     <section class="section how" id="how">
       <div class="how-head">
-        <h2>Three steps, then it's out of the way.</h2>
+        <h2 data-reveal>Three steps, then it's out of the way.</h2>
       </div>
 
       <ol class="steps">
-        <li>
+        <li data-reveal>
           <span class="step-number">01</span>
           <div>
             <h3>Sign in</h3>
             <p>Use Google or your email. It takes a few seconds.</p>
           </div>
         </li>
-        <li>
+        <li data-reveal style="--d:.08s">
           <span class="step-number">02</span>
           <div>
             <h3>Ask</h3>
             <p>Draft the message, plan the week, untangle the decision. Start with the messy version.</p>
           </div>
         </li>
-        <li>
+        <li data-reveal style="--d:.16s">
           <span class="step-number">03</span>
           <div>
             <h3>Come back</h3>
@@ -226,11 +257,11 @@
     <section class="cta-section">
       <div class="cta-inner">
         <div class="cta-copy">
-          <h2>Bring the thought you keep circling.</h2>
-          <p>Start a thread now. It will be here tomorrow.</p>
+          <h2 data-reveal>Bring the thought you keep circling.</h2>
+          <p data-reveal style="--d:.08s">Start a thread now. It will be here tomorrow.</p>
         </div>
-        <div class="cta-action">
-          <a class="btn btn-primary" href="signup.html" data-primary-link>
+        <div class="cta-action" data-reveal style="--d:.14s">
+          <a class="btn btn-primary btn-large" href="signup.html" data-primary-link data-magnetic>
             <span data-primary-label>Start a thread</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
           </a>
@@ -261,7 +292,6 @@
     </div>
   </footer>
 
-  <!-- Legal documents reader -->
   <dialog class="legal-modal" id="legalModal" aria-label="Legal documents">
     <div class="legal-inner">
       <header class="legal-header">
