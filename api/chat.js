@@ -12,11 +12,22 @@
 const GROQ_BASE = (process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
 const GROQ_URL = `${GROQ_BASE}/chat/completions`;
 
-/* Branded model → real Groq model. Override any of them with env vars. */
+/* Branded model → real Groq model + reasoning effort.
+   The defaults are the models this account actually has access to;
+   override any of them with env vars if your plan differs. */
 const MODELS = {
-  "ShivanshAI-1.1": process.env.GROQ_MODEL_BASE || "llama-3.1-8b-instant",
-  "ShivanshAI-1.1 Fast": process.env.GROQ_MODEL_FAST || "llama-3.1-8b-instant",
-  "ShivanshAI-1.1 Pro": process.env.GROQ_MODEL_PRO || "llama-3.3-70b-versatile",
+  "ShivanshAI-1.1": {
+    model: process.env.GROQ_MODEL_BASE || "openai/gpt-oss-120b",
+    effort: "medium",
+  },
+  "ShivanshAI-1.1 Fast": {
+    model: process.env.GROQ_MODEL_FAST || "openai/gpt-oss-20b",
+    effort: "low",
+  },
+  "ShivanshAI-1.1 Pro": {
+    model: process.env.GROQ_MODEL_PRO || "openai/gpt-oss-120b",
+    effort: "high",
+  },
 };
 const DEFAULT_MODEL = "ShivanshAI-1.1";
 
@@ -218,14 +229,16 @@ module.exports = async function handler(req, res) {
     return json(res, 400, { error: "Send a message first." });
   }
 
-  const model = MODELS[body.model] || MODELS[DEFAULT_MODEL];
+  const preset = MODELS[body.model] || MODELS[DEFAULT_MODEL];
   const payload = {
-    model,
+    model: preset.model,
     messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
     stream: true,
     temperature: 0.6,
     top_p: 0.95,
     max_completion_tokens: 2048,
+    reasoning_effort: preset.effort,
+    include_reasoning: false,
   };
 
   const controller = new AbortController();

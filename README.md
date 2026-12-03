@@ -52,11 +52,11 @@ The free Supabase backend is connected via `db-config.js` and `db.js`. See [setu
 
 Answers now stream from **Groq**. The browser calls `/api/chat`; [`api/chat.js`](api/chat.js) adds the key on the server, so it never reaches the client.
 
-| UI model | Groq model |
-| --- | --- |
-| ShivanshAI-1.1 | `llama-3.1-8b-instant` |
-| ShivanshAI-1.1 Fast | `llama-3.1-8b-instant` |
-| ShivanshAI-1.1 Pro | `llama-3.3-70b-versatile` |
+| UI model | Groq model | Reasoning effort |
+| --- | --- | --- |
+| ShivanshAI-1.1 | `openai/gpt-oss-120b` | medium |
+| ShivanshAI-1.1 Fast | `openai/gpt-oss-20b` | low |
+| ShivanshAI-1.1 Pro | `openai/gpt-oss-120b` | high |
 
 **Connect it on Vercel**
 
@@ -79,4 +79,4 @@ node dev-server.mjs            # http://localhost:8000
 
 `dev-server.mjs` serves the static site and mounts the same `/api/chat` handler. `.env.local` is git-ignored.
 
-> Note: Groq's docs currently list `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` as Enterprise models. If your key is on the Free or Developer plan and rejects them, set the overrides above to `openai/gpt-oss-120b` and `openai/gpt-oss-20b`.
+> Note: `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` are Enterprise-only on Groq now, so the defaults use the open `openai/gpt-oss` models. If your key exposes different IDs, list them with `curl https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"` and set the overrides above.
