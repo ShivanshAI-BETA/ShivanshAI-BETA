@@ -15,7 +15,7 @@
 <body class="auth-page">
   <div class="auth-layout">
     <!-- Form panel -->
-    <section class="auth-form-side">
+    <main class="auth-form-side">
       <div class="auth-card">
         <div class="auth-mobile-brand">
           <a class="brand" href="index.html">
@@ -35,6 +35,11 @@
 
         <div class="oauth-row">
           <div class="google-slot" id="googleSlot"></div>
+          <button type="button" class="oauth-btn guest-btn" id="guestBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg>
+            <span>Continue as guest</span>
+          </button>
+          <p class="guest-note">No account needed — guest chats stay on this device.</p>
           <p class="auth-legal-note">
             By signing in, you agree to the
             <button type="button" class="inline-link" data-legal="terms">Terms of Service</button>
@@ -117,7 +122,7 @@
 
         <a class="back-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg> Back to home</a>
       </div>
-    </section>
+    </main>
   </div>
 
   <!-- Legal documents reader -->

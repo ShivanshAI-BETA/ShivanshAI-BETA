@@ -540,6 +540,7 @@ function applySessionToChat() {
   catch { return; }
   if (!session || !session.provider) return;
 
+  const isGuest = session.provider === "guest";
   const initial = (session.name || session.email || "S").charAt(0).toUpperCase();
   const sidebarAvatar = document.querySelector(".user-profile .avatar");
   const name = document.querySelector(".user-meta strong");
@@ -547,8 +548,16 @@ function applySessionToChat() {
 
   if (name) name.textContent = session.name || "ShivanshAI user";
   if (sub) {
-    sub.textContent =
-      session.provider === "google" ? "Signed in with Google" : "Signed in with email";
+    sub.textContent = isGuest
+      ? "Guest mode — chats stay on this device"
+      : session.provider === "google"
+        ? "Signed in with Google"
+        : "Signed in with email";
+  }
+
+  if (isGuest) {
+    if (els.userProfile) els.userProfile.title = "Create an account to save your chats across devices";
+    if (els.topAvatar) els.topAvatar.setAttribute("aria-label", "Create an account to save your chats");
   }
 
   [sidebarAvatar, els.topAvatar].forEach((node) => {

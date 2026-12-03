@@ -15,6 +15,7 @@ const els = {
   signedOut: $("authSignedOut"),
   signedIn: $("authSignedIn"),
   googleSlot: $("googleSlot"),
+  guestBtn: $("guestBtn"),
   googleAvatar: $("googleAvatar"),
   googleInitial: $("googleInitial"),
   googleName: $("googleName"),
@@ -66,9 +67,17 @@ function saveSession(session) {
 
 function updateSessionUI() {
   const session = getSession();
-  const signedIn = Boolean(session && session.provider);
+  const isGuest = session?.provider === "guest";
+  // A guest is a local trial, not an account: keep the signup form in view so
+  // they can create an account whenever they are ready.
+  const signedIn = Boolean(session && session.provider && !isGuest);
   els.signedOut.hidden = signedIn;
   els.signedIn.hidden = !signedIn;
+
+  if (els.guestBtn) {
+    const label = els.guestBtn.querySelector("span");
+    if (label) label.textContent = isGuest ? "Back to guest chat" : "Continue as guest";
+  }
 
   if (signedIn) {
     els.googleName.textContent = session.name || "ShivanshAI user";
@@ -237,6 +246,24 @@ els.signOutBtn.addEventListener("click", async () => {
   renderGoogleButton();
   toast("Signed out — your chats stay saved to your account");
 });
+
+/* ------------------------- guest ------------------------- */
+/* Guest mode is a local session only: chats live in this browser and are
+   never sent to Supabase. Signing up later keeps those chats and moves them
+   to the new account. */
+function startGuest() {
+  saveSession({
+    provider: "guest",
+    sub: "guest",
+    name: "Guest",
+    email: "",
+    picture: "",
+    signedInAt: Date.now(),
+  });
+  window.location.href = "app.html";
+}
+
+if (els.guestBtn) els.guestBtn.addEventListener("click", startGuest);
 
 /* ------------------------- mode switching ------------------------- */
 function setMode(next) {
