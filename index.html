@@ -20,14 +20,15 @@
   <script>document.documentElement.classList.add("js");</script>
 </head>
 <body class="landing-page">
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#stage">Skip to content</a>
 
   <div class="scene-bg" aria-hidden="true"></div>
-  <canvas class="scene" id="scene" aria-hidden="true"></canvas>
+  <canvas id="scene" aria-hidden="true"></canvas>
   <div class="scene-lamp" id="sceneLamp" aria-hidden="true"></div>
   <div class="scene-vignette" aria-hidden="true"></div>
   <div class="scene-grain" aria-hidden="true"></div>
-  <div class="scroll-line" aria-hidden="true"><span id="scrollBar"></span></div>
+  <div class="sweep" id="sweep" aria-hidden="true"></div>
+  <div class="timeline" aria-hidden="true"><span id="timelineBar"></span></div>
 
   <header class="site-head" id="siteHead">
     <div class="head-inner">
@@ -36,10 +37,11 @@
         <span class="landing-word">ShivanshAI</span>
       </a>
 
-      <nav class="site-nav" id="siteNav" aria-label="Sections">
-        <a href="#what">What it does</a>
-        <a href="#thread">The thread</a>
-        <a href="#how">How it works</a>
+      <nav class="site-nav" id="siteNav" aria-label="Scenes">
+        <a href="#what" data-go="what">What it does</a>
+        <a href="#thread" data-go="thread">The thread</a>
+        <a href="#examples" data-go="examples">Examples</a>
+        <a href="#how" data-go="how">How it works</a>
       </nav>
 
       <div class="head-actions">
@@ -55,9 +57,10 @@
     </div>
   </header>
 
-  <main id="main">
-    <section class="hero" id="top">
-      <div class="hero-inner">
+  <main class="stage" id="stage" data-dir="fwd" tabindex="-1">
+    <!-- 01 — THE ROOM -->
+    <section class="scene is-active" id="room" data-scene="room" data-label="The room" aria-label="The room">
+      <div class="scene-inner hero-inner">
         <div class="hero-copy">
           <h1 class="hero-title" data-split>
             A private room to think out loud.
@@ -65,7 +68,7 @@
 
           <p class="hero-sub">
             ShivanshAI is a chat workspace for the thinking you do alone.
-            Ask a question, draft the difficult message, then pick the thread up tomorrow.
+            <span class="hero-sub-more">Ask a question, draft the difficult message, then pick the thread up tomorrow.</span>
           </p>
 
           <div class="hero-actions">
@@ -73,7 +76,7 @@
               <span data-primary-label>Start a thread</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
             </a>
-            <a class="btn btn-ghost" href="#thread" data-magnetic>See a thread</a>
+            <button class="btn btn-ghost" type="button" data-go="thread" data-magnetic>See a thread</button>
           </div>
 
           <p class="hero-now">
@@ -120,177 +123,223 @@
           </article>
         </div>
       </div>
-
-      <a class="scroll-cue" href="#what" aria-label="Scroll to what it does">
-        <span class="scroll-cue-line" aria-hidden="true"></span>
-        Scroll
-      </a>
     </section>
 
-    <div class="ticker" aria-hidden="true">
-      <div class="ticker-track" id="tickerTrack">
-        <span>Drafting the difficult message</span><em>·</em>
-        <span>Untangling a decision</span><em>·</em>
-        <span>Planning a week that won't collapse</span><em>·</em>
-        <span>Naming a studio</span><em>·</em>
-        <span>Rewriting the intro</span><em>·</em>
-        <span>Asking the question twice</span><em>·</em>
-      </div>
-    </div>
-
-    <section class="section features" id="what">
-      <div class="features-copy">
-        <h2 data-reveal>Quiet where it counts.</h2>
-        <p class="section-sub" data-reveal style="--d:.08s">Four things the workspace does, and nothing it doesn't.</p>
-      </div>
-
-      <div class="feature-list">
-        <article class="feature-row" data-reveal>
-          <span class="feature-index">01</span>
-          <div>
-            <h3>Private by default</h3>
-            <p>Every thread belongs to your account and is closed to everyone else, down to the database row.</p>
-          </div>
-        </article>
-
-        <article class="feature-row" data-reveal style="--d:.06s">
-          <span class="feature-index">02</span>
-          <div>
-            <h3>It keeps the thread</h3>
-            <p>Conversations are saved with their context, so tomorrow starts where today stopped.</p>
-          </div>
-        </article>
-
-        <article class="feature-row" data-reveal style="--d:.12s">
-          <span class="feature-index">03</span>
-          <div>
-            <h3>One account, any screen</h3>
-            <p>Start on your phone, finish on your laptop. The same thread is waiting when you get there.</p>
-          </div>
-        </article>
-
-        <article class="feature-row" data-reveal style="--d:.18s">
-          <span class="feature-index">04</span>
-          <div>
-            <h3>Nothing else in the room</h3>
-            <p>No feed, no prompts from strangers, no notifications pulling you somewhere else.</p>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="section archive" id="thread">
-      <div class="archive-copy">
-        <h2 data-reveal>The thread keeps its place.</h2>
-        <p class="section-sub" data-reveal style="--d:.08s">
-          Close the tab, switch devices, come back next week. Each conversation keeps its title,
-          its context, and the day you last opened it.
-        </p>
-        <p class="archive-note" data-reveal style="--d:.16s">Only you can see this list.</p>
-      </div>
-
-      <div class="archive-panel" data-reveal>
-        <div class="archive-head" aria-hidden="true">
-          <span></span><span></span><span></span>
-          <p>Your threads</p>
+    <!-- 02 — WHAT IT DOES -->
+    <section class="scene" id="what" data-scene="what" data-label="What it does" aria-label="What it does" aria-hidden="true" inert>
+      <div class="scene-inner what-inner">
+        <div class="scene-head">
+          <h2 data-enter style="--i:0">Quiet where it counts.</h2>
+          <p class="scene-sub" data-enter style="--i:1">Four things the workspace does, and nothing it doesn't.</p>
         </div>
-        <ol class="archive-list">
-          <li>
-            <span class="archive-date">Mon 30 Nov</span>
-            <span class="archive-title">Intro for the Thursday talk</span>
-            <span class="archive-meta">12 messages</span>
+
+        <div class="what-grid">
+          <article class="feature" data-enter style="--i:2">
+            <span class="feature-index">01</span>
+            <h3>Private by default</h3>
+            <p>Every thread is yours, closed to everyone else down to the database row.</p>
+          </article>
+
+          <article class="feature" data-enter style="--i:3">
+            <span class="feature-index">02</span>
+            <h3>It keeps the thread</h3>
+            <p>Saved with their context, so tomorrow starts where today stopped.</p>
+          </article>
+
+          <article class="feature" data-enter style="--i:4">
+            <span class="feature-index">03</span>
+            <h3>One account, any screen</h3>
+            <p>Start on your phone, finish on your laptop. The same thread is waiting.</p>
+          </article>
+
+          <article class="feature" data-enter style="--i:5">
+            <span class="feature-index">04</span>
+            <h3>Nothing else in the room</h3>
+            <p>No feed, no strangers' prompts, no notifications pulling you away.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 — THE THREAD -->
+    <section class="scene" id="thread" data-scene="thread" data-label="The thread" aria-label="The thread" aria-hidden="true" inert>
+      <div class="scene-inner thread-inner">
+        <div class="scene-head thread-head-copy">
+          <h2 data-enter style="--i:0">The thread keeps its place.</h2>
+          <p class="scene-sub" data-enter style="--i:1">Close the tab, switch devices, come back next week. It's still here, with its title and its context.</p>
+          <p class="archive-note" data-enter style="--i:2">Only you can see this list.</p>
+        </div>
+
+        <div class="app-mock" data-enter style="--i:1" aria-label="Example ShivanshAI workspace">
+          <aside class="app-side" aria-hidden="true">
+            <div class="app-side-head">
+              <span class="side-mark"></span>
+              Threads
+            </div>
+            <ul class="app-side-list">
+              <li class="is-on"><span>Intro for the Thursday talk</span><em>Today</em></li>
+              <li><span>Kitchen budget, honestly</span><em>Sun</em></li>
+              <li><span>A name for the studio</span><em>Fri</em></li>
+              <li><span>Notes from the call with Priya</span><em>Wed</em></li>
+              <li><span>Why the second draft is slower</span><em>Mon</em></li>
+            </ul>
+            <div class="app-side-foot">
+              <span class="side-dot" aria-hidden="true"></span>
+              Signed in · only you
+            </div>
+          </aside>
+
+          <div class="app-main">
+            <header class="app-head">
+              <div>
+                <p class="app-title">Intro for the Thursday talk</p>
+                <p class="app-sub">12 messages · last opened today</p>
+              </div>
+              <span class="thread-state">Only you</span>
+            </header>
+
+            <div class="app-body">
+              <div class="turn turn-user">
+                <p>I'm rewriting the intro to my talk. It keeps sounding like a LinkedIn post.</p>
+              </div>
+
+              <div class="turn turn-ai">
+                <p class="turn-label"><span class="turn-mark" aria-hidden="true"></span>ShivanshAI</p>
+                <p class="type-line app-type" data-type="Open with the part you're afraid to say. Everything after it can be plain.">Open with the part you're afraid to say. Everything after it can be plain.</p>
+                <div class="rewrite">
+                  <p>Most of what I know about shipping software, I learned from the two years it went badly.</p>
+                </div>
+                <p class="turn-note">Then go straight into the three lessons. The first line carries the weight, so the rest doesn't have to.</p>
+              </div>
+            </div>
+
+            <div class="app-composer">
+              <span>Ask a follow-up</span>
+              <span class="thread-send" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 — EXAMPLES -->
+    <section class="scene" id="examples" data-scene="examples" data-label="Examples" aria-label="Examples" aria-hidden="true" inert>
+      <div class="scene-inner examples-inner">
+        <div class="scene-head">
+          <h2 data-enter style="--i:0">The things people bring in.</h2>
+          <p class="scene-sub" data-enter style="--i:1">Not prompts for a demo. The message they keep deleting.</p>
+        </div>
+
+        <div class="example-grid">
+          <article class="example" data-enter style="--i:2">
+            <p class="example-quote">“It keeps sounding like a LinkedIn post.”</p>
+            <div class="example-foot">
+              <span class="example-title">Intro for the Thursday talk</span>
+              <span class="example-meta">12 messages · today</span>
+            </div>
+          </article>
+
+          <article class="example" data-enter style="--i:3">
+            <p class="example-quote">“We have four thousand left for the kitchen.”</p>
+            <div class="example-foot">
+              <span class="example-title">Kitchen budget, honestly</span>
+              <span class="example-meta">8 messages · Sunday</span>
+            </div>
+          </article>
+
+          <article class="example" data-enter style="--i:4">
+            <p class="example-quote">“Nothing we've tried sounds like us.”</p>
+            <div class="example-foot">
+              <span class="example-title">A name for the studio</span>
+              <span class="example-meta">21 messages · last week</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 — HOW IT WORKS -->
+    <section class="scene" id="how" data-scene="how" data-label="How it works" aria-label="How it works" aria-hidden="true" inert>
+      <div class="scene-inner how-inner">
+        <div class="scene-head">
+          <h2 data-enter style="--i:0">Three steps, then it's out of the way.</h2>
+        </div>
+
+        <ol class="steps">
+          <li data-enter style="--i:1">
+            <span class="step-number">01</span>
+            <h3>Sign in</h3>
+            <p>Use Google or your email. It takes a few seconds.</p>
           </li>
-          <li>
-            <span class="archive-date">Sun 29 Nov</span>
-            <span class="archive-title">Kitchen budget, honestly</span>
-            <span class="archive-meta">8 messages</span>
+          <li data-enter style="--i:2">
+            <span class="step-number">02</span>
+            <h3>Ask</h3>
+            <p>Draft the message, plan the week, untangle the decision. Start with the messy version.</p>
           </li>
-          <li>
-            <span class="archive-date">Fri 27 Nov</span>
-            <span class="archive-title">A name for the studio</span>
-            <span class="archive-meta">21 messages</span>
-          </li>
-          <li>
-            <span class="archive-date">Wed 25 Nov</span>
-            <span class="archive-title">Notes from the call with Priya</span>
-            <span class="archive-meta">6 messages</span>
-          </li>
-          <li>
-            <span class="archive-date">Mon 23 Nov</span>
-            <span class="archive-title">Why the second draft is slower</span>
-            <span class="archive-meta">14 messages</span>
+          <li data-enter style="--i:3">
+            <span class="step-number">03</span>
+            <h3>Come back</h3>
+            <p>The thread is saved with its context, ready when you are.</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <section class="section how" id="how">
-      <div class="how-head">
-        <h2 data-reveal>Three steps, then it's out of the way.</h2>
-      </div>
-
-      <ol class="steps">
-        <li data-reveal>
-          <span class="step-number">01</span>
-          <div>
-            <h3>Sign in</h3>
-            <p>Use Google or your email. It takes a few seconds.</p>
-          </div>
-        </li>
-        <li data-reveal style="--d:.08s">
-          <span class="step-number">02</span>
-          <div>
-            <h3>Ask</h3>
-            <p>Draft the message, plan the week, untangle the decision. Start with the messy version.</p>
-          </div>
-        </li>
-        <li data-reveal style="--d:.16s">
-          <span class="step-number">03</span>
-          <div>
-            <h3>Come back</h3>
-            <p>The thread is saved with its context, ready when you are.</p>
-          </div>
-        </li>
-      </ol>
-    </section>
-
-    <section class="cta-section">
-      <div class="cta-inner">
-        <div class="cta-copy">
-          <h2 data-reveal>Bring the thought you keep circling.</h2>
-          <p data-reveal style="--d:.08s">Start a thread now. It will be here tomorrow.</p>
-        </div>
-        <div class="cta-action" data-reveal style="--d:.14s">
+    <!-- 06 — START -->
+    <section class="scene" id="start" data-scene="start" data-label="Start" aria-label="Start a thread" aria-hidden="true" inert>
+      <div class="scene-inner start-inner">
+        <h2 data-enter style="--i:0">Bring the thought you keep circling.</h2>
+        <p class="start-sub" data-enter style="--i:1">Start a thread now. It will be here tomorrow.</p>
+        <div class="start-action" data-enter style="--i:2">
           <a class="btn btn-primary btn-large" href="signup.html" data-primary-link data-magnetic>
             <span data-primary-label>Start a thread</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
           </a>
           <p class="cta-note">Google or email sign-in. Private by default.</p>
         </div>
+
+        <div class="start-legal" data-enter style="--i:3">
+          <button type="button" data-legal="terms">Terms</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" data-legal="privacy">Privacy</button>
+          <span class="legal-copy">© <span id="year">2026</span> ShivanshAI</span>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="site-foot">
-    <div class="foot-inner">
-      <div class="foot-brand">
-        <a class="landing-brand" href="index.html" aria-label="ShivanshAI home">
-          <span class="landing-mark" aria-hidden="true"></span>
-          <span class="landing-word">ShivanshAI</span>
-        </a>
-        <p>A private place to think out loud.</p>
-      </div>
-
-      <nav class="foot-nav" aria-label="Footer">
-        <a href="app.html">Chat</a>
-        <a href="signup.html?mode=login">Sign in</a>
-        <button type="button" data-legal="terms">Terms</button>
-        <button type="button" data-legal="privacy">Privacy</button>
-      </nav>
-
-      <p class="foot-copy">© <span id="year">2026</span> ShivanshAI</p>
+  <div class="scene-ui">
+    <div class="scene-meta" aria-hidden="true">
+      <span class="meta-count"><span id="sceneNum">01</span><span class="meta-sep">/</span>06</span>
+      <span class="meta-label" id="sceneLabel">The room</span>
     </div>
-  </footer>
+
+    <nav class="scene-dots" aria-label="Scenes">
+      <button class="scene-dot is-active" type="button" data-go="room" aria-label="The room" aria-current="true"></button>
+      <button class="scene-dot" type="button" data-go="what" aria-label="What it does"></button>
+      <button class="scene-dot" type="button" data-go="thread" aria-label="The thread"></button>
+      <button class="scene-dot" type="button" data-go="examples" aria-label="Examples"></button>
+      <button class="scene-dot" type="button" data-go="how" aria-label="How it works"></button>
+      <button class="scene-dot" type="button" data-go="start" aria-label="Start a thread"></button>
+    </nav>
+
+    <div class="scene-arrows">
+      <button class="scene-btn" id="scenePause" type="button" aria-label="Pause auto-advance" aria-pressed="false">
+        <svg class="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9.5 7v10M14.5 7v10"/></svg>
+        <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M9 6.5v11l9-5.5-9-5.5Z"/></svg>
+      </button>
+      <button class="scene-btn" id="prevScene" type="button" aria-label="Previous scene">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg>
+      </button>
+      <button class="scene-btn" id="nextScene" type="button" aria-label="Next scene">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <p class="sr-only" id="sceneStatus" aria-live="polite"></p>
 
   <dialog class="legal-modal" id="legalModal" aria-label="Legal documents">
     <div class="legal-inner">

@@ -1,6 +1,6 @@
 /* =========================================================
    ShivanshAI — landing page
-   The page is the scene: a warm grid room that moves with you.
+   One room, six scenes, no scrolling. The page is the film.
    ========================================================= */
 
 (function () {
@@ -52,12 +52,6 @@
     }
   }
 
-  if (head) {
-    const onScroll = () => head.classList.toggle("scrolled", window.scrollY > 12);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-  }
-
   if (menuBtn && head && nav) {
     menuBtn.addEventListener("click", () => {
       const open = head.classList.toggle("menu-open");
@@ -73,41 +67,121 @@
     });
   }
 
-  /* ------------------------- scroll progress ------------------------- */
-  const scrollBar = document.getElementById("scrollBar");
-  const hero = document.querySelector(".hero");
-  let parallaxQueued = false;
+  /* ------------------------- headline words ------------------------- */
+  const title = document.querySelector("[data-split]");
+  const titleWords = [];
+  if (title) {
+    const words = title.textContent.trim().split(/\s+/);
+    title.textContent = "";
+    // A deliberate two-line lockup on desktop; on narrow screens the
+    // headline wraps on its own.
+    const breakAfter = words.indexOf("to");
+    words.forEach((word, index) => {
+      const span = document.createElement("span");
+      span.className = "w";
+      span.textContent = word;
+      span.style.setProperty("--w", String(index));
+      title.appendChild(span);
+      titleWords.push(span);
+      if (index === breakAfter) {
+        const br = document.createElement("br");
+        br.className = "hero-break";
+        br.setAttribute("aria-hidden", "true");
+        title.appendChild(br);
+      }
+      if (index < words.length - 1) title.appendChild(document.createTextNode(" "));
+    });
+  }
 
-  const setProgress = () => {
-    if (scrollBar) {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      const value = max > 0 ? window.scrollY / max : 0;
-      scrollBar.style.width = (Math.min(1, Math.max(0, value)) * 100).toFixed(2) + "%";
-    }
-    if (hero && !reducedMotion) {
-      parallaxQueued = false;
-      const depth = Math.min(1, window.scrollY / Math.max(1, window.innerHeight));
-      hero.style.setProperty("--scroll", depth.toFixed(3));
-    }
-  };
-  const queueProgress = () => {
-    if (parallaxQueued) return;
-    parallaxQueued = true;
-    window.requestAnimationFrame(setProgress);
-  };
-  setProgress();
-  window.addEventListener("scroll", queueProgress, { passive: true });
-  window.addEventListener("resize", queueProgress);
+  function playTitle() {
+    if (!title || reducedMotion) return;
+    title.classList.remove("ready");
+    void title.offsetWidth;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => title.classList.add("ready"));
+    });
+  }
 
-  /* ------------------------- the room ------------------------- */
+  playTitle();
+
+  /* ------------------------- typewriter ------------------------- */
+  const typingLines = [...document.querySelectorAll(".type-line")];
+  const typingTimers = new WeakMap();
+
+  typingLines.forEach((line) => {
+    if (!line.dataset.type) line.dataset.type = line.textContent.trim();
+  });
+
+  function stopTyping(line) {
+    const timer = typingTimers.get(line);
+    if (timer) window.clearTimeout(timer);
+    typingTimers.delete(line);
+  }
+
+  function typeLine(line) {
+    const fullText = line.dataset.type || "";
+    stopTyping(line);
+    line.classList.remove("typed");
+
+    if (!fullText) return;
+
+    if (reducedMotion) {
+      line.textContent = fullText;
+      line.classList.add("typed");
+      return;
+    }
+
+    line.textContent = "";
+    let index = 0;
+
+    const tick = () => {
+      index += 1;
+      line.textContent = fullText.slice(0, index);
+      if (index < fullText.length) {
+        const timer = window.setTimeout(tick, 15 + Math.random() * 19);
+        typingTimers.set(line, timer);
+      } else {
+        line.classList.add("typed");
+        typingTimers.delete(line);
+      }
+    };
+
+    const timer = window.setTimeout(tick, 620);
+    typingTimers.set(line, timer);
+  }
+
+  /* ------------------------- rotating live line ------------------------- */
+  const nowWords = [...document.querySelectorAll("#nowWords .now-word")];
+  if (nowWords.length > 1 && !reducedMotion) {
+    let current = 0;
+    window.setInterval(() => {
+      if (document.hidden) return;
+      const outgoing = nowWords[current];
+      current = (current + 1) % nowWords.length;
+      const incoming = nowWords[current];
+      outgoing.classList.remove("is-on");
+      outgoing.classList.add("is-out");
+      incoming.classList.remove("is-out");
+      void incoming.offsetWidth;
+      incoming.classList.add("is-on");
+      window.setTimeout(() => outgoing.classList.remove("is-out"), 600);
+    }, 3400);
+  }
+
+  /* ------------------------- the room (canvas) ------------------------- */
   const canvas = document.getElementById("scene");
   const ctx = canvas && canvas.getContext("2d");
   const lamp = document.getElementById("sceneLamp");
+
+  let camTarget = 0;
+  let camOffset = 0;
+  let paintRoom = () => {};
 
   if (canvas && ctx) {
     const SPACING = 3.2;
     const CAM_Y = 1.35;
     const HORIZON = 0.40;
+    const FRAME_MS = 1000 / 30;
 
     let W = 0;
     let H = 0;
@@ -117,8 +191,6 @@
     let gridFade = null;
 
     const pointer = { x: 0, y: 0, active: false };
-    let scrollSmooth = 0;
-    let camZ = 0;
     let lastPaint = 0;
     let clock = 0;
 
@@ -161,7 +233,7 @@
         if (lamp) lamp.style.transform = `translate3d(${pointer.x - 300}px, ${pointer.y - 300}px, 0)`;
       }
       buildGradients();
-      draw(performance.now());
+      draw();
     }
 
     function project(x, y, z) {
@@ -170,7 +242,8 @@
     }
 
     function drawGrid() {
-      const t = performance.now() / 1000;
+      const t = clock;
+      const camZ = clock * 0.42 + camOffset;
       const yaw = reducedMotion ? 0 : Math.sin(t * 0.09) * 0.012;
       const sway = reducedMotion ? 0 : Math.sin(t * 0.13) * 0.5;
 
@@ -244,7 +317,8 @@
     }
 
     function drawDust() {
-      const t = performance.now() / 1000;
+      const t = clock;
+      const camZ = clock * 0.42 + camOffset;
       ctx.globalCompositeOperation = "lighter";
       for (const mote of dust) {
         let z = mote.z - camZ * 0.55;
@@ -267,27 +341,26 @@
       ctx.globalCompositeOperation = "source-over";
     }
 
-    function draw(now) {
-      camZ = (reducedMotion ? 0 : clock * 0.42) + scrollSmooth * 0.013;
-
+    function draw() {
       ctx.clearRect(0, 0, W, H);
       drawGrid();
       drawDust();
     }
 
+    paintRoom = draw;
+
     let frame = 0;
     let running = true;
-    const FRAME_MS = 1000 / 30;
 
     function loop(now) {
       if (!running) return;
       frame = window.requestAnimationFrame(loop);
-      scrollSmooth += (window.scrollY - scrollSmooth) * 0.08;
+      camOffset += (camTarget - camOffset) * 0.045;
       if (now - lastPaint < FRAME_MS) return;
       const dt = lastPaint ? Math.min(now - lastPaint, 120) : 0;
       lastPaint = now;
       clock += dt / 1000;
-      draw(now);
+      draw();
     }
 
     window.addEventListener("resize", () => {
@@ -308,6 +381,7 @@
     document.addEventListener("visibilitychange", () => {
       running = !document.hidden;
       if (running) {
+        lastPaint = 0;
         frame = window.requestAnimationFrame(loop);
       } else {
         window.cancelAnimationFrame(frame);
@@ -317,159 +391,357 @@
     resize();
 
     if (reducedMotion) {
-      draw(performance.now());
-      window.addEventListener("scroll", () => {
-        scrollSmooth = window.scrollY;
-        draw(performance.now());
-      }, { passive: true });
+      draw();
     } else {
       frame = window.requestAnimationFrame(loop);
     }
   }
 
-  /* ------------------------- headline words ------------------------- */
-  const title = document.querySelector("[data-split]");
-  if (title) {
-    const words = title.textContent.trim().split(/\s+/);
-    title.textContent = "";
-    // A deliberate two-line lockup on desktop; on narrow screens the
-    // headline wraps on its own.
-    const breakAfter = words.indexOf("to");
-    words.forEach((word, index) => {
-      const span = document.createElement("span");
-      span.className = "w";
-      span.textContent = word;
-      span.style.setProperty("--w", String(index));
-      title.appendChild(span);
-      if (index === breakAfter) {
-        const br = document.createElement("br");
-        br.className = "hero-break";
-        br.setAttribute("aria-hidden", "true");
-        title.appendChild(br);
-      }
-      if (index < words.length - 1) title.appendChild(document.createTextNode(" "));
-    });
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => title.classList.add("ready"));
-    });
+  /* =========================================================
+     The scene engine
+     ========================================================= */
+  const scenes = [...document.querySelectorAll(".scene")];
+  const total = scenes.length;
+  const durations = [9000, 8000, 9500, 8000, 7500, 10000];
+  const dots = [...document.querySelectorAll(".scene-dot")];
+  const sceneNum = document.getElementById("sceneNum");
+  const sceneLabel = document.getElementById("sceneLabel");
+  const status = document.getElementById("sceneStatus");
+  const timelineBar = document.getElementById("timelineBar");
+  const pauseBtn = document.getElementById("scenePause");
+  const prevBtn = document.getElementById("prevScene");
+  const nextBtn = document.getElementById("nextScene");
+  const stage = document.getElementById("stage");
+  const legalModal = document.getElementById("legalModal");
+  const navLinks = [...document.querySelectorAll(".site-nav a[data-go]")];
+
+  let current = -1;
+  let elapsed = 0;
+  let lastTick = performance.now();
+  let paused = reducedMotion;
+  let leavingTimer = 0;
+
+  if (!total) return;
+
+  const indexOfScene = (id) => scenes.findIndex((scene) => scene.dataset.scene === id || scene.id === id);
+
+  function sceneDuration(i) {
+    return durations[i] || 8000;
   }
 
-  /* ------------------------- reveal on scroll ------------------------- */
-  const reveals = [...document.querySelectorAll("[data-reveal]")];
-  if (reveals.length) {
-    const revealNow = (el) => el.classList.add("in");
+  function pad(n) {
+    return String(n).padStart(2, "0");
+  }
 
-    if ("IntersectionObserver" in window && !reducedMotion) {
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            revealNow(entry.target);
-            observer.unobserve(entry.target);
-          }
-        });
-      }, { rootMargin: "0px 0px -12% 0px", threshold: 0.12 });
-      reveals.forEach((el) => observer.observe(el));
+  function isModalOpen() {
+    return !!(legalModal && legalModal.open);
+  }
 
-      // Jumping to an anchor or the bottom skips sections. Reveal anything
-      // the viewport has already passed so nothing stays invisible above.
-      let sweepQueued = false;
-      const sweep = () => {
-        sweepQueued = false;
-        for (const el of reveals) {
-          if (el.classList.contains("in")) continue;
-          if (el.getBoundingClientRect().top < window.innerHeight * 0.92) revealNow(el);
-        }
-      };
-      const queueSweep = () => {
-        if (sweepQueued) return;
-        sweepQueued = true;
-        window.requestAnimationFrame(sweep);
-      };
-      window.addEventListener("scroll", queueSweep, { passive: true });
-      window.addEventListener("resize", queueSweep);
-      queueSweep();
-    } else {
-      reveals.forEach(revealNow);
+  function updateUI() {
+    const scene = scenes[current];
+    if (!scene) return;
+    const label = scene.dataset.label || "";
+
+    if (sceneNum) sceneNum.textContent = pad(current + 1);
+    if (sceneLabel) sceneLabel.textContent = label;
+
+    dots.forEach((dot, i) => {
+      const on = i === current;
+      dot.classList.toggle("is-active", on);
+      if (on) dot.setAttribute("aria-current", "true");
+      else dot.removeAttribute("aria-current");
+    });
+
+    navLinks.forEach((link) => {
+      const on = link.dataset.go === scene.dataset.scene;
+      link.classList.toggle("is-active", on);
+      if (on) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    });
+
+    if (prevBtn) prevBtn.disabled = current === 0;
+    if (nextBtn) nextBtn.disabled = current === total - 1;
+
+    if (status) status.textContent = `Scene ${current + 1} of ${total}: ${label}`;
+  }
+
+  function setPaused(value, announce) {
+    paused = value;
+    if (pauseBtn) {
+      pauseBtn.dataset.paused = String(value);
+      pauseBtn.setAttribute("aria-pressed", String(value));
+      pauseBtn.setAttribute("aria-label", value ? "Play auto-advance" : "Pause auto-advance");
+    }
+    if (!value) lastTick = performance.now();
+    if (announce && status) {
+      status.textContent = value ? "Auto-advance paused" : "Auto-advance playing";
     }
   }
 
-  /* ------------------------- typewriter ------------------------- */
-  const typingLines = [...document.querySelectorAll(".type-line")];
-  typingLines.forEach((typingLine) => {
-    const fullText = typingLine.dataset.type || typingLine.textContent.trim();
-    if (!fullText) return;
+  function goTo(next, options = {}) {
+    const wrap = options.wrap !== false;
+    if (wrap) next = ((next % total) + total) % total;
+    else next = Math.max(0, Math.min(total - 1, next));
 
-    if (reducedMotion) {
-      typingLine.textContent = fullText;
-      typingLine.classList.add("typed");
+    if (next === current) {
+      elapsed = 0;
       return;
     }
 
-    typingLine.textContent = "";
+    const previous = current;
+    const forward = previous === -1 || next > previous || (previous === total - 1 && next === 0);
 
-    const startTyping = () => {
-      if (typingLine.dataset.typed) return;
-      typingLine.dataset.typed = "1";
-      let index = 0;
-      const tick = () => {
-        typingLine.textContent = fullText.slice(0, index);
-        index += 1;
-        if (index <= fullText.length) {
-          window.setTimeout(tick, 16 + Math.random() * 20);
-        } else {
-          typingLine.classList.add("typed");
-        }
-      };
-      window.setTimeout(tick, 1150);
-    };
+    if (stage) stage.dataset.dir = forward ? "fwd" : "back";
 
-    if ("IntersectionObserver" in window) {
-      const typeObserver = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          startTyping();
-          typeObserver.disconnect();
-        }
-      }, { threshold: 0.35 });
-      typeObserver.observe(typingLine);
-    } else {
-      startTyping();
+    scenes.forEach((scene, i) => {
+      const on = i === next;
+      if (on) scene.classList.remove("is-leaving");
+      scene.classList.toggle("is-active", on);
+      scene.setAttribute("aria-hidden", String(!on));
+      scene.inert = !on;
+      if (!on && i === previous) scene.classList.add("is-leaving");
+    });
+
+    window.clearTimeout(leavingTimer);
+    const previousEl = previous >= 0 ? scenes[previous] : null;
+    if (previousEl) {
+      leavingTimer = window.setTimeout(() => previousEl.classList.remove("is-leaving"), 650);
+    }
+
+    current = next;
+    elapsed = 0;
+    lastTick = performance.now();
+    camTarget = current * 15;
+
+    updateUI();
+
+    // Every scene retypes its own lines when it arrives.
+    scenes[current].querySelectorAll(".type-line").forEach(typeLine);
+
+    if (current === 0) playTitle();
+
+    if (options.hash !== false) {
+      const id = scenes[current].dataset.scene;
+      try {
+        history.replaceState(null, "", "#" + id);
+      } catch {
+        /* file:// or sandboxed contexts */
+      }
+    }
+
+    if (reducedMotion) paintRoom();
+  }
+
+  function nextScene() {
+    if (current >= total - 1) return;
+    setPaused(true);
+    goTo(current + 1);
+  }
+
+  function prevScene() {
+    if (current <= 0) return;
+    setPaused(true);
+    goTo(current - 1);
+  }
+
+  if (nextBtn) nextBtn.addEventListener("click", nextScene);
+  if (prevBtn) prevBtn.addEventListener("click", prevScene);
+
+  if (pauseBtn) {
+    pauseBtn.addEventListener("click", () => setPaused(!paused, true));
+  }
+
+  // Any control that navigates by name.
+  document.querySelectorAll("[data-go]").forEach((el) => {
+    el.addEventListener("click", (event) => {
+      const target = indexOfScene(el.dataset.go);
+      if (target === -1) return;
+      event.preventDefault();
+      closeMenu();
+      setPaused(true);
+      goTo(target);
+    });
+  });
+
+  /* ------------------------- input: wheel ------------------------- */
+  let wheelAccum = 0;
+  let wheelReset = 0;
+  let wheelLock = 0;
+
+  window.addEventListener("wheel", (event) => {
+    if (isModalOpen() || total < 2) return;
+    if (event.ctrlKey) return;
+
+    const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    if (!delta) return;
+    if (event.cancelable) event.preventDefault();
+
+    const now = performance.now();
+    if (now < wheelLock) return;
+
+    wheelAccum += delta;
+    window.clearTimeout(wheelReset);
+    wheelReset = window.setTimeout(() => { wheelAccum = 0; }, 200);
+
+    if (Math.abs(wheelAccum) > 55) {
+      wheelAccum = 0;
+      wheelLock = now + 900;
+      setPaused(true);
+      goTo(current + (delta > 0 ? 1 : -1), { wrap: false });
+    }
+  }, { passive: false });
+
+  /* ------------------------- input: touch ------------------------- */
+  let touchStart = null;
+
+  window.addEventListener("touchstart", (event) => {
+    if (isModalOpen() || event.touches.length !== 1) {
+      touchStart = null;
+      return;
+    }
+    const touch = event.touches[0];
+    touchStart = { x: touch.clientX, y: touch.clientY, t: performance.now() };
+  }, { passive: true });
+
+  window.addEventListener("touchend", (event) => {
+    if (!touchStart || isModalOpen()) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - touchStart.x;
+    const dy = touch.clientY - touchStart.y;
+    const dt = performance.now() - touchStart.t;
+    touchStart = null;
+
+    if (dt > 900) return;
+    const horizontal = Math.abs(dx) > Math.abs(dy);
+    const main = horizontal ? dx : dy;
+    if (Math.abs(main) < 46) return;
+
+    setPaused(true);
+    const forward = horizontal ? main < 0 : main < 0;
+    goTo(current + (forward ? 1 : -1), { wrap: false });
+  }, { passive: true });
+
+  /* ------------------------- input: keyboard ------------------------- */
+  window.addEventListener("keydown", (event) => {
+    if (isModalOpen()) return;
+
+    const target = event.target;
+    if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
+
+    const key = event.key;
+
+    if (key === " " && target && target.closest && target.closest("a, button")) return;
+
+    if (key === "ArrowRight" || key === "ArrowDown" || key === "PageDown" || (key === " " && !event.shiftKey)) {
+      event.preventDefault();
+      if (current < total - 1) nextScene();
+      return;
+    }
+
+    if (key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp" || (key === " " && event.shiftKey)) {
+      event.preventDefault();
+      if (current > 0) prevScene();
+      return;
+    }
+
+    if (key === "Home") {
+      event.preventDefault();
+      setPaused(true);
+      goTo(0);
+      return;
+    }
+
+    if (key === "End") {
+      event.preventDefault();
+      setPaused(true);
+      goTo(total - 1);
+      return;
+    }
+
+    if (/^[1-6]$/.test(key)) {
+      const targetScene = Number(key) - 1;
+      if (targetScene < total) {
+        event.preventDefault();
+        setPaused(true);
+        goTo(targetScene);
+      }
     }
   });
 
-  /* ------------------------- rotating live line ------------------------- */
-  const nowWords = [...document.querySelectorAll("#nowWords .now-word")];
-  if (nowWords.length > 1 && !reducedMotion) {
-    let current = 0;
-    window.setInterval(() => {
-      const outgoing = nowWords[current];
-      current = (current + 1) % nowWords.length;
-      const incoming = nowWords[current];
-      outgoing.classList.remove("is-on");
-      outgoing.classList.add("is-out");
-      incoming.classList.remove("is-out");
-      void incoming.offsetWidth;
-      incoming.classList.add("is-on");
-      window.setTimeout(() => outgoing.classList.remove("is-out"), 600);
-    }, 2800);
+  /* ------------------------- hash routing ------------------------- */
+  function sceneFromHash() {
+    const id = (window.location.hash || "").replace(/^#/, "");
+    if (!id || id.includes("=")) return -1;
+    return indexOfScene(id);
+  }
+
+  const initial = sceneFromHash();
+  goTo(initial >= 0 ? initial : 0, { hash: false });
+  setPaused(reducedMotion);
+
+  window.addEventListener("hashchange", () => {
+    const target = sceneFromHash();
+    if (target >= 0 && target !== current) {
+      setPaused(true);
+      goTo(target, { hash: false });
+    }
+  });
+
+  /* ------------------------- auto-advance ------------------------- */
+  function tick(now) {
+    window.requestAnimationFrame(tick);
+
+    const dt = Math.min(now - lastTick, 120);
+    lastTick = now;
+
+    if (!paused && !document.hidden && !isModalOpen()) {
+      elapsed += dt;
+      const duration = sceneDuration(current);
+
+      if (elapsed >= duration && current < total - 1) {
+        goTo(current + 1);
+      } else if (timelineBar) {
+        const progress = Math.min(1, elapsed / duration);
+        timelineBar.style.width = (progress * 100).toFixed(2) + "%";
+      }
+    }
+
+    if (current === total - 1 && timelineBar && elapsed >= sceneDuration(current)) {
+      timelineBar.style.width = "100%";
+    }
+  }
+
+  window.requestAnimationFrame(tick);
+
+  /* ------------------------- legal modal pause ------------------------- */
+  if (legalModal) {
+    const syncModal = () => {
+      if (legalModal.open) setPaused(true);
+    };
+    legalModal.addEventListener("toggle", syncModal);
+    legalModal.addEventListener("close", () => setPaused(true));
   }
 
   /* ------------------------- thread tilt ------------------------- */
   const tiltHost = document.querySelector("[data-tilt]");
   if (tiltHost && finePointer && !reducedMotion) {
     const card = tiltHost.querySelector(".thread");
-    tiltHost.addEventListener("pointermove", (event) => {
-      const rect = tiltHost.getBoundingClientRect();
-      const px = (event.clientX - rect.left) / rect.width;
-      const py = (event.clientY - rect.top) / rect.height;
-      card.style.setProperty("--rx", ((0.5 - py) * 5).toFixed(2) + "deg");
-      card.style.setProperty("--ry", ((px - 0.5) * 6).toFixed(2) + "deg");
-      card.style.setProperty("--mx", (px * 100).toFixed(1) + "%");
-      card.style.setProperty("--my", (py * 100).toFixed(1) + "%");
-    });
-    tiltHost.addEventListener("pointerleave", () => {
-      card.style.setProperty("--rx", "0deg");
-      card.style.setProperty("--ry", "0deg");
-    });
+    if (card) {
+      tiltHost.addEventListener("pointermove", (event) => {
+        const rect = tiltHost.getBoundingClientRect();
+        const px = (event.clientX - rect.left) / rect.width;
+        const py = (event.clientY - rect.top) / rect.height;
+        card.style.setProperty("--rx", ((0.5 - py) * 5).toFixed(2) + "deg");
+        card.style.setProperty("--ry", ((px - 0.5) * 6).toFixed(2) + "deg");
+        card.style.setProperty("--mx", (px * 100).toFixed(1) + "%");
+        card.style.setProperty("--my", (py * 100).toFixed(1) + "%");
+      });
+      tiltHost.addEventListener("pointerleave", () => {
+        card.style.setProperty("--rx", "0deg");
+        card.style.setProperty("--ry", "0deg");
+      });
+    }
   }
 
   /* ------------------------- magnetic buttons ------------------------- */
@@ -485,19 +757,6 @@
         button.style.transform = "";
       });
     });
-  }
-
-  /* ------------------------- ticker ------------------------- */
-  const ticker = document.getElementById("tickerTrack");
-  if (ticker) {
-    const items = [...ticker.childNodes].map((node) => node.cloneNode(true));
-    const group = document.createElement("div");
-    group.className = "ticker-group";
-    items.forEach((node) => group.appendChild(node));
-    const clone = group.cloneNode(true);
-    ticker.textContent = "";
-    ticker.appendChild(group);
-    ticker.appendChild(clone);
   }
 
   /* ------------------------- small details ------------------------- */
