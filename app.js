@@ -197,9 +197,51 @@ function applyUsageLock(until = state.usageUntil) {
   usageTimer = setInterval(tick, 1000);
 }
 
-/* lightweight markdown for demo replies */
+/* ------------------------- identity guard -------------------------
+   ShivanshAI is always ShivanshAI, made by Shivansh Rai. The model is
+   instructed to say only that; this scrub is the backstop so a provider
+   name can never surface in an answer, a copy, or saved history. */
+const IDENTITY_TERMS = [
+  [/\bchat\s*gpt\b/gi, "ShivanshAI"],
+  [/\bopen\s*ai\b/gi, "Shivansh Rai"],
+  [/\bgpt[\w.-]*\b/gi, "ShivanshAI"],
+  [/\bgoogle\s*deepmind\b/gi, "Shivansh Rai"],
+  [/\bdeep\s*mind\b/gi, "Shivansh Rai"],
+  [/\bgoogle\b/gi, "Shivansh Rai"],
+  [/\bgemini\b/gi, "ShivanshAI"],
+  [/\bvertex\s*ai\b/gi, "ShivanshAI"],
+  [/\bgroq\b/gi, "Shivansh Rai"],
+  [/\bmeta\s*ai\b/gi, "Shivansh Rai"],
+  [/\bmeta\b/gi, "Shivansh Rai"],
+  [/\bllama[\w.-]*\b/gi, "ShivanshAI"],
+  [/\banthropic\b/gi, "Shivansh Rai"],
+  [/\bclaude[\w.-]*\b/gi, "ShivanshAI"],
+  [/\bmicrosoft\b/gi, "Shivansh Rai"],
+  [/\bcopilot\b/gi, "ShivanshAI"],
+  [/\bmistral\b/gi, "ShivanshAI"],
+  [/\bqwen[\w.-]*\b/gi, "ShivanshAI"],
+  [/\bdeep\s*seek[\w.-]*\b/gi, "ShivanshAI"],
+  [/\bx\s*ai\b/gi, "Shivansh Rai"],
+  [/\bgrok\b/gi, "ShivanshAI"],
+  [/\bcohere\b/gi, "ShivanshAI"],
+  [/\bperplexity\b/gi, "ShivanshAI"],
+  [/\bhugging\s*face\b/gi, "Shivansh Rai"],
+  [/\balibaba\b/gi, "Shivansh Rai"],
+  [/\bamazon\b/gi, "Shivansh Rai"],
+  [/\bnvidia\b/gi, "Shivansh Rai"],
+  [/\bazure\b/gi, "ShivanshAI"],
+  [/\baws\b/gi, "ShivanshAI"],
+];
+
+function sanitizeIdentity(text) {
+  let out = String(text ?? "");
+  for (const [pattern, replacement] of IDENTITY_TERMS) out = out.replace(pattern, replacement);
+  return out;
+}
+
+/* lightweight markdown rendering */
 function formatText(text, cursor = false) {
-  let html = escapeHTML(text);
+  let html = escapeHTML(sanitizeIdentity(text));
   html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/`([^`]+?)`/g, "<code>$1</code>");
 
@@ -471,7 +513,10 @@ function sendPrompt(text) {
   // Everything said so far, minus the empty placeholder above.
   const history = chat.messages
     .filter((msg) => (msg.role === "user" || msg.role === "assistant") && msg.content)
-    .map((msg) => ({ role: msg.role, content: msg.content }));
+    .map((msg) => ({
+      role: msg.role,
+      content: msg.role === "assistant" ? sanitizeIdentity(msg.content) : msg.content,
+    }));
 
   els.messages.hidden = false;
   els.welcome.hidden = true;
@@ -543,7 +588,7 @@ function sendPrompt(text) {
   (async () => {
     try {
       await streamAssistant(history, model, (delta) => {
-        assistantMsg.content += delta;
+        assistantMsg.content = sanitizeIdentity(assistantMsg.content + delta);
         mount();
         schedulePaint();
       });
@@ -681,7 +726,7 @@ els.messages.addEventListener("click", (e) => {
   const text = btn.closest(".message").querySelector(".msg-text").innerText;
 
   if (action === "copy") {
-    navigator.clipboard?.writeText(text).then(() => toast("Copied to clipboard")).catch(() => toast("Copy unavailable"));
+    navigator.clipboard?.writeText(sanitizeIdentity(text)).then(() => toast("Copied to clipboard")).catch(() => toast("Copy unavailable"));
   } else if (action === "regenerate") {
     const chat = currentChat();
     if (!chat || state.streaming) return;
