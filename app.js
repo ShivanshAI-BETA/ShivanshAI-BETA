@@ -1,12 +1,14 @@
 /* =========================================================
    ShivanshAI-1.1 — interface logic
-   The AI itself is intentionally not connected yet.
-   Everything here is UI state, persistence, and a demo reply
-   so the layout can be explored end to end.
+
+   Answers stream from /api/chat, a serverless proxy that adds
+   the Groq key on the server (see api/chat.js). Everything here
+   is UI state, persistence, and stream rendering.
    ========================================================= */
 
 const STORAGE_KEY = "shivanshai.chats.v1";
 const THEME_KEY = "shivanshai.theme";
+const USAGE_KEY = "shivanshai.usageUntil.v1";
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,13 +41,21 @@ const els = {
   topAvatar: $("topAvatar"),
   modelInfoBtn: $("modelInfoBtn"),
   toast: $("toast"),
+  usageBanner: $("usageBanner"),
+  usageBannerText: $("usageBannerText"),
 };
+
+function readUsageUntil() {
+  const saved = Number(localStorage.getItem(USAGE_KEY));
+  return Number.isFinite(saved) && saved > Date.now() ? saved : 0;
+}
 
 const state = {
   chats: loadChats(),
   currentId: null,
   model: "ShivanshAI-1.1",
   streaming: false,
+  usageUntil: readUsageUntil(),
 };
 
 /* ------------------------- utilities ------------------------- */
@@ -138,6 +148,55 @@ function toast(message) {
   toast._t = setTimeout(() => els.toast.classList.remove("show"), 2400);
 }
 
+/* ------------------------- usage limit ------------------------- */
+function formatCountdown(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+let usageTimer = null;
+
+/* Lock the composer until `until` (epoch ms) and keep a live countdown. */
+function applyUsageLock(until = state.usageUntil) {
+  state.usageUntil = until > Date.now() ? until : 0;
+  const locked = state.usageUntil > 0;
+
+  if (locked) localStorage.setItem(USAGE_KEY, String(state.usageUntil));
+  else localStorage.removeItem(USAGE_KEY);
+
+  if (els.usageBanner) els.usageBanner.hidden = !locked;
+  if (els.promptInput) {
+    els.promptInput.disabled = locked;
+    els.promptInput.placeholder = locked
+      ? "Usage limit reached — please wait for the reset"
+      : "Ask ShivanshAI anything";
+  }
+  if (locked) els.sendBtn.disabled = true;
+
+  clearInterval(usageTimer);
+  usageTimer = null;
+  if (!locked) {
+    updateSendBtn();
+    return;
+  }
+
+  const tick = () => {
+    const left = state.usageUntil - Date.now();
+    if (left <= 0) {
+      state.usageUntil = 0;
+      localStorage.removeItem(USAGE_KEY);
+      applyUsageLock(0);
+      toast("You can send messages again.");
+      return;
+    }
+    if (els.usageBannerText) {
+      els.usageBannerText.textContent = `ShivanshAI usage over — reset in: ${formatCountdown(left)}`;
+    }
+  };
+  tick();
+  usageTimer = setInterval(tick, 1000);
+}
+
 /* lightweight markdown for demo replies */
 function formatText(text, cursor = false) {
   let html = escapeHTML(text);
@@ -160,19 +219,85 @@ function formatText(text, cursor = false) {
   return out;
 }
 
-function demoReply(prompt, model) {
-  const short = prompt.length > 90 ? prompt.slice(0, 87).trim() + "…" : prompt;
-  return `**You asked:** “${short}”
+/* Call the serverless proxy and forward each text delta. */
+async function streamAssistant(messages, model, onDelta) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 65_000);
 
-I'm the interface for **${model}**, and my brain isn't wired in just yet — that's the next step. Everything you see here is fully interactive: the chat bubbles, model picker, history, themes, and composer.
+  let response;
+  try {
+    response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, model }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    clearTimeout(timer);
+    throw new Error(
+      error?.name === "AbortError"
+        ? "The model took too long to answer. Try again."
+        : "Couldn't reach the model. Check your connection and try again."
+    );
+  }
 
-Once the AI layer is connected, your answer will stream right here, with **formatting**, lists, and code blocks supported:
+  if (!response.ok) {
+    clearTimeout(timer);
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      /* non-JSON error */
+    }
+    const error = new Error(data?.error || `The model returned ${response.status}.`);
+    error.status = response.status;
+    error.retryAfterMs = Number(data?.retryAfterMs) || 0;
+    throw error;
+  }
 
-- Real answers grounded in your prompt
-- Follow-up context across the conversation
-- Regenerate, copy, and share controls
+  if (!response.body) {
+    clearTimeout(timer);
+    throw new Error("This browser couldn't read the model's response.");
+  }
 
-For now, try the sidebar, switch models, or send another message to explore the layout.`;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const consume = (block) => {
+    for (const line of block.split(/\r?\n/)) {
+      if (!line.startsWith("data:")) continue;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === "[DONE]") continue;
+      try {
+        const event = JSON.parse(raw);
+        const delta = event?.choices?.[0]?.delta?.content;
+        if (delta) onDelta(delta);
+      } catch {
+        /* ignore partial or non-JSON events */
+      }
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      let match;
+      while ((match = buffer.match(/\r?\n\r?\n/))) {
+        const end = match.index;
+        const block = buffer.slice(0, end);
+        buffer = buffer.slice(end + match[0].length);
+        consume(block);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) consume(buffer);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /* ------------------------- sidebar ------------------------- */
@@ -313,10 +438,15 @@ function ensureChat() {
   return chat;
 }
 
-/* ------------------------- sending + demo streaming ------------------------- */
+/* ------------------------- sending + streaming ------------------------- */
 function sendPrompt(text) {
   const prompt = text.trim();
   if (!prompt || state.streaming) return;
+  if (state.usageUntil > Date.now()) {
+    applyUsageLock();
+    toast("ShivanshAI usage over — wait for the reset.");
+    return;
+  }
 
   const chat = ensureChat();
   chat.messages.push({ role: "user", content: prompt });
@@ -334,8 +464,15 @@ function sendPrompt(text) {
   state.streaming = true;
   els.sendBtn.disabled = true;
 
-  const assistantMsg = { role: "assistant", content: "", model: chat.model || state.model };
+  const model = chat.model || state.model;
+  const assistantMsg = { role: "assistant", content: "", model };
   chat.messages.push(assistantMsg);
+
+  // Everything said so far, minus the empty placeholder above.
+  const history = chat.messages
+    .filter((msg) => (msg.role === "user" || msg.role === "assistant") && msg.content)
+    .map((msg) => ({ role: msg.role, content: msg.content }));
+
   els.messages.hidden = false;
   els.welcome.hidden = true;
 
@@ -343,38 +480,101 @@ function sendPrompt(text) {
   thinking.className = "message assistant";
   thinking.innerHTML = `
     <div class="msg-avatar"><svg viewBox="0 0 64 64" fill="none"><path d="M32 5 55 18.5v27L32 59 9 45.5v-27L32 5Z" stroke="currentColor" stroke-width="4"/><path d="M41 25c-2.4-2.8-5.6-4-9.2-4-5.4 0-9.2 2.8-9.2 7 0 4 3.2 6 8.8 7.2 5.8 1.2 9.2 3.4 9.2 7.6 0 4.4-4 7.4-9.8 7.4-4 0-7.4-1.4-10-4" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <div class="msg-body"><div class="msg-name">${escapeHTML(chat.model || state.model)}</div><div class="thinking-dots"><span></span><span></span><span></span></div></div>`;
+    <div class="msg-body"><div class="msg-name">${escapeHTML(model)}</div><div class="thinking-dots"><span></span><span></span><span></span></div></div>`;
   els.messages.appendChild(thinking);
   scrollToBottom();
 
-  setTimeout(() => {
-    thinking.remove();
-    const el = buildMessage(assistantMsg, true);
-    els.messages.appendChild(el);
-    const target = el.querySelector(".msg-text");
+  let bubble = null;
+  let target = null;
+  let lastPaint = 0;
+  let paintTimer = null;
 
-    const full = demoReply(prompt, chat.model || state.model);
-    const words = full.split(" ");
-    let i = 0;
-    const timer = setInterval(() => {
-      i = Math.min(i + 2 + Math.floor(Math.random() * 3), words.length);
-      assistantMsg.content = words.slice(0, i).join(" ");
-      target.innerHTML = formatText(assistantMsg.content, true);
-      scrollToBottom();
-      if (i >= words.length) {
-        clearInterval(timer);
-        target.innerHTML = formatText(full);
-        el.querySelectorAll(".msg-actions").forEach((n) => n.remove());
-        const actions = buildMessage(assistantMsg).querySelector(".msg-actions");
-        if (actions) el.querySelector(".msg-body").appendChild(actions);
-        chat.updatedAt = Date.now();
-        persist();
-        state.streaming = false;
-        updateSendBtn();
-        els.promptInput.focus();
+  const paint = (final = false) => {
+    if (!target) return;
+    target.innerHTML = formatText(assistantMsg.content, !final);
+    scrollToBottom();
+  };
+
+  const schedulePaint = () => {
+    if (!target) return;
+    const now = performance.now();
+    if (now - lastPaint >= 50) {
+      lastPaint = now;
+      paint();
+    } else if (!paintTimer) {
+      paintTimer = setTimeout(() => {
+        paintTimer = null;
+        lastPaint = performance.now();
+        paint();
+      }, 50);
+    }
+  };
+
+  const mount = () => {
+    if (bubble) return;
+    thinking.remove();
+    bubble = buildMessage(assistantMsg, true);
+    els.messages.appendChild(bubble);
+    target = bubble.querySelector(".msg-text");
+    scrollToBottom();
+  };
+
+  const settle = (finalContent) => {
+    clearTimeout(paintTimer);
+    paintTimer = null;
+    if (finalContent !== undefined) assistantMsg.content = finalContent;
+
+    const finalBubble = buildMessage(assistantMsg);
+    if (bubble) bubble.replaceWith(finalBubble);
+    else {
+      thinking.remove();
+      els.messages.appendChild(finalBubble);
+    }
+    bubble = finalBubble;
+
+    scrollToBottom();
+    chat.updatedAt = Date.now();
+    persist();
+    state.streaming = false;
+    updateSendBtn();
+    if (!state.usageUntil) els.promptInput.focus();
+  };
+
+  (async () => {
+    try {
+      await streamAssistant(history, model, (delta) => {
+        assistantMsg.content += delta;
+        mount();
+        schedulePaint();
+      });
+
+      if (!assistantMsg.content.trim()) {
+        settle("**No answer came back.** Try asking again.");
+        return;
       }
-    }, 26);
-  }, 480);
+      settle();
+    } catch (error) {
+      if (error?.status === 429) {
+        const wait = Math.max(1000, Number(error.retryAfterMs) || 60_000);
+        applyUsageLock(Date.now() + wait);
+        settle(
+          `**ShivanshAI usage over — reset in: ${formatCountdown(wait)}.**\n\n` +
+            "You've hit the model's rate limit. Messaging unlocks automatically when it resets."
+        );
+        toast(`ShivanshAI usage over — reset in: ${formatCountdown(wait)}`);
+        return;
+      }
+
+      const message = error?.message || "Something went wrong.";
+      if (assistantMsg.content.trim()) {
+        toast(message);
+        settle();
+      } else {
+        settle(`**I couldn't answer that one.**\n\n${message}`);
+        toast(message);
+      }
+    }
+  })();
 }
 
 function autoResize() {
@@ -383,7 +583,8 @@ function autoResize() {
 }
 
 function updateSendBtn() {
-  els.sendBtn.disabled = !els.promptInput.value.trim() || state.streaming;
+  els.sendBtn.disabled =
+    state.usageUntil > Date.now() || state.streaming || !els.promptInput.value.trim();
 }
 
 /* ------------------------- events ------------------------- */
@@ -403,6 +604,11 @@ els.promptInput.addEventListener("keydown", (e) => {
 els.suggestions.addEventListener("click", (e) => {
   const card = e.target.closest(".suggestion-card");
   if (!card) return;
+  if (state.usageUntil > Date.now()) {
+    applyUsageLock();
+    toast("ShivanshAI usage over — wait for the reset.");
+    return;
+  }
   els.promptInput.value = card.dataset.prompt;
   autoResize();
   updateSendBtn();
@@ -582,6 +788,7 @@ function applySessionToChat() {
   setSidebar(!isMobile());
   renderChatList();
   renderMessages();
+  applyUsageLock();
   updateSendBtn();
 
   const first = state.chats.find((c) => c.messages.length);

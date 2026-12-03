@@ -334,6 +334,39 @@ svg { width: 20px; height: 20px; flex: none; }
 .thinking-dots span:nth-child(3) { animation-delay: .3s; }
 @keyframes dot { 0%,60%,100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
 
+/* ================= Usage limit ================= */
+.usage-banner {
+  max-width: 800px;
+  width: calc(100% - 48px);
+  margin: 0 auto 4px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid color-mix(in srgb, #d97706 35%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, #f59e0b 10%, var(--bg-elevated));
+  color: color-mix(in srgb, #92400e 82%, var(--text));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.usage-banner[hidden] { display: none; }
+.usage-banner-dot {
+  width: 8px; height: 8px; flex: none; border-radius: 50%;
+  background: #d97706;
+  animation: usagePulse 1.6s infinite ease-in-out;
+}
+@keyframes usagePulse {
+  0%, 100% { opacity: .35; transform: scale(.9); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+[data-theme="dark"] .usage-banner {
+  background: color-mix(in srgb, #f59e0b 15%, var(--bg-elevated));
+  border-color: color-mix(in srgb, #f59e0b 38%, var(--border));
+  color: #f3cf9d;
+}
+
 /* ================= Composer ================= */
 .composer-area {
   flex: none; padding: 8px 24px 14px;
@@ -407,6 +440,7 @@ svg { width: 20px; height: 20px; flex: none; }
   .welcome h1 { font-size: 26px; }
   .suggestions { grid-template-columns: 1fr; margin-top: 32px; }
   .composer-area { padding: 6px 10px 10px; }
+  .usage-banner { width: calc(100% - 20px); margin-bottom: 4px; }
   .messages { padding: 20px 12px; gap: 22px; }
   .model-menu { width: min(330px, calc(100vw - 20px)); }
   .tools-btn { display: none; }

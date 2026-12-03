@@ -20,7 +20,7 @@ No build step, frameworks, or dependencies required.
 - Sidebar with new chat, searchable chat history, and delete chats
 - Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
 - Welcome screen with prompt suggestion cards
-- Streaming-style chat bubbles with lightweight markdown formatting
+- Real streaming answers from Groq, with lightweight markdown formatting
 - Copy, regenerate, and feedback actions on replies
 - Light/dark theme (remembers your choice), responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
@@ -48,6 +48,35 @@ This folder is a Git repo pushed to <https://github.com/ShivanshAI-BETA/Shivansh
 
 The free Supabase backend is connected via `db-config.js` and `db.js`. See [setup.md](setup.md) and `supabase-schema.sql` for setup details. Google sign-in is exchanged for a Supabase session, and profiles, chats, and messages are private per user through Row Level Security. Never put the `service_role` key in the repo — only the publishable key belongs in `db-config.js`.
 
-## Where the AI goes next
+## AI model (Groq)
 
-`app.js` currently generates a **demo placeholder reply** in `demoReply()`. Replace that with a call to your backend/LLM API and stream tokens into the assistant message. All the UI plumbing (message state, scrolling, formatting, persistence) is already in place.
+Answers now stream from **Groq**. The browser calls `/api/chat`; [`api/chat.js`](api/chat.js) adds the key on the server, so it never reaches the client.
+
+| UI model | Groq model |
+| --- | --- |
+| ShivanshAI-1.1 | `llama-3.1-8b-instant` |
+| ShivanshAI-1.1 Fast | `llama-3.1-8b-instant` |
+| ShivanshAI-1.1 Pro | `llama-3.3-70b-versatile` |
+
+**Connect it on Vercel**
+
+1. Open the project → **Settings → Environment Variables**.
+2. Add `GROQ_API_KEY` with your key from <https://console.groq.com/keys>.
+3. Redeploy. The key is read only by the serverless function; never put it in `app.js` or commit it.
+
+Optional overrides: `GROQ_MODEL_BASE`, `GROQ_MODEL_FAST`, `GROQ_MODEL_PRO` (useful if your Groq plan exposes different model IDs).
+
+**Rate limits**
+
+When Groq returns `429`, the proxy reads `Retry-After` / `x-ratelimit-reset-*` and returns the wait time. The chat then shows "ShivanshAI usage over — reset in: m:ss", disables the composer, and unlocks automatically when the countdown ends. The reset time is stored in `localStorage` so a reload doesn't bypass it.
+
+**Local testing**
+
+```bash
+cp .env.example .env.local     # paste your key into .env.local
+node dev-server.mjs            # http://localhost:8000
+```
+
+`dev-server.mjs` serves the static site and mounts the same `/api/chat` handler. `.env.local` is git-ignored.
+
+> Note: Groq's docs currently list `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` as Enterprise models. If your key is on the Free or Developer plan and rejects them, set the overrides above to `openai/gpt-oss-120b` and `openai/gpt-oss-20b`.
