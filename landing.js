@@ -202,7 +202,6 @@
         y: Math.random() * 4.2,
         z: Math.random() * 90,
         drift: 0.12 + Math.random() * 0.4,
-        warm: Math.random() > 0.72,
       });
     }
 
@@ -264,7 +263,7 @@
         ctx.moveTo(near.x, near.y);
         ctx.lineTo(far.x, far.y);
       }
-      ctx.strokeStyle = "rgba(242, 235, 221, .12)";
+      ctx.strokeStyle = "rgba(255, 255, 255, .12)";
       ctx.stroke();
 
       ctx.beginPath();
@@ -277,7 +276,7 @@
         ctx.moveTo(near.x, near.y);
         ctx.lineTo(far.x, far.y);
       }
-      ctx.strokeStyle = "rgba(242, 235, 221, .055)";
+      ctx.strokeStyle = "rgba(255, 255, 255, .055)";
       ctx.stroke();
 
       // Lines crossing the floor, sliding toward the camera.
@@ -292,10 +291,10 @@
         ctx.moveTo(left.x, left.y);
         ctx.lineTo(right.x, right.y);
       }
-      ctx.strokeStyle = "rgba(242, 235, 221, .1)";
+      ctx.strokeStyle = "rgba(255, 255, 255, .1)";
       ctx.stroke();
 
-      // Warm the floor lines nearest the lamp.
+      // Brighten the floor lines nearest the lamp.
       ctx.beginPath();
       for (let k = 0; k < 7; k += 1) {
         const z = 1.6 + k * SPACING - offset;
@@ -306,7 +305,7 @@
         ctx.moveTo(left.x, left.y);
         ctx.lineTo(right.x, right.y);
       }
-      ctx.strokeStyle = "rgba(224, 164, 88, .09)";
+      ctx.strokeStyle = "rgba(255, 255, 255, .06)";
       ctx.stroke();
 
       // Erase toward the horizon so the floor melts into the lamp light.
@@ -331,9 +330,7 @@
         const fade = Math.max(0, 1 - z / 90);
         const r = Math.max(0.45, p.s * 0.016);
         const alpha = 0.38 * fade * fade;
-        ctx.fillStyle = mote.warm
-          ? `rgba(224, 164, 88, ${alpha})`
-          : `rgba(242, 235, 221, ${alpha})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
         ctx.fill();
