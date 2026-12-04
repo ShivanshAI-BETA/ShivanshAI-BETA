@@ -34,6 +34,7 @@ try {
 }
 
 const chat = require("./api/chat.js");
+const transcribe = require("./api/transcribe.js");
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -57,6 +58,9 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/api/chat") {
     return chat(req, res);
+  }
+  if (url.pathname === "/api/transcribe") {
+    return transcribe(req, res);
   }
 
   let file = decodeURIComponent(url.pathname);

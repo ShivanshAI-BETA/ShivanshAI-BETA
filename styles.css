@@ -397,6 +397,23 @@ svg { width: 20px; height: 20px; flex: none; }
 }
 .composer-inner > .composer-icon { margin-bottom: 1px; }
 .composer-icon:hover { background: var(--hover); color: var(--text); }
+.composer-icon:disabled { opacity: .45; cursor: not-allowed; }
+#micBtn { position: relative; }
+#micBtn.recording { background: #e5484d; color: #fff; }
+#micBtn.recording:hover { background: #d93d42; color: #fff; }
+#micBtn.recording::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 12px;
+  border: 2px solid rgba(229, 72, 77, .5);
+  animation: micRing 1.4s ease-out infinite;
+}
+#micBtn.busy { opacity: .6; cursor: progress; }
+@keyframes micRing {
+  0% { transform: scale(.9); opacity: .9; }
+  70%, 100% { transform: scale(1.28); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #micBtn.recording::after { animation: none; opacity: .5; }
+}
 .composer-actions { display: flex; align-items: center; gap: 2px; }
 .send-btn {
   width: 34px; height: 34px; flex: none; border-radius: 10px;

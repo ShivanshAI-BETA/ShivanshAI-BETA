@@ -58,6 +58,18 @@ const state = {
   usageUntil: readUsageUntil(),
 };
 
+const MAX_RECORD_MS = 120_000;
+const voice = {
+  recorder: null,
+  stream: null,
+  chunks: [],
+  mime: "",
+  autoStop: null,
+  busy: false,
+  starting: false,
+  discard: false,
+};
+
 /* ------------------------- utilities ------------------------- */
 function uid() {
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();
@@ -171,7 +183,9 @@ function applyUsageLock(until = state.usageUntil) {
       ? "Usage limit reached — please wait for the reset"
       : "Ask ShivanshAI anything";
   }
+  if (els.micBtn) els.micBtn.disabled = locked || voice.busy;
   if (locked) els.sendBtn.disabled = true;
+  if (locked && voice.recorder) stopRecording({ discard: true });
 
   clearInterval(usageTimer);
   usageTimer = null;
@@ -195,6 +209,183 @@ function applyUsageLock(until = state.usageUntil) {
   };
   tick();
   usageTimer = setInterval(tick, 1000);
+}
+
+/* ------------------------- voice input ------------------------- */
+function restorePromptPlaceholder() {
+  if (!els.promptInput) return;
+  if (state.usageUntil > Date.now()) {
+    els.promptInput.placeholder = "Usage limit reached — please wait for the reset";
+  } else if (voice.recorder) {
+    els.promptInput.placeholder = "Listening… tap the mic to stop";
+  } else if (voice.busy) {
+    els.promptInput.placeholder = "Transcribing…";
+  } else {
+    els.promptInput.placeholder = "Ask ShivanshAI anything";
+  }
+}
+
+function setMicState(mode) {
+  const btn = els.micBtn;
+  if (!btn) return;
+
+  btn.classList.toggle("recording", mode === "recording");
+  btn.classList.toggle("busy", mode === "busy");
+  btn.setAttribute("aria-pressed", mode === "recording" ? "true" : "false");
+  btn.setAttribute("aria-label",
+    mode === "recording" ? "Stop voice input" : mode === "busy" ? "Transcribing voice input" : "Start voice input");
+  btn.title = mode === "recording" ? "Stop recording" : mode === "busy" ? "Transcribing…" : "Voice input";
+  btn.disabled = mode === "busy" || state.usageUntil > Date.now();
+}
+
+function pickAudioType() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  return types.find((type) => !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(type)) || "";
+}
+
+async function startRecording() {
+  if (voice.recorder || voice.busy || voice.starting) return;
+
+  if (state.usageUntil > Date.now()) {
+    applyUsageLock();
+    toast("ShivanshAI usage over — wait for the reset.");
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    toast("Voice input isn't supported in this browser.");
+    return;
+  }
+
+  voice.starting = true;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (error) {
+    voice.starting = false;
+    toast(
+      error?.name === "NotAllowedError" || error?.name === "SecurityError"
+        ? "Microphone permission was denied. Allow it in your browser and try again."
+        : "Couldn't start the microphone."
+    );
+    return;
+  }
+
+  const type = pickAudioType();
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  } catch {
+    voice.starting = false;
+    stream.getTracks().forEach((track) => track.stop());
+    toast("Voice input isn't supported in this browser.");
+    return;
+  }
+
+  voice.starting = false;
+  voice.stream = stream;
+  voice.recorder = recorder;
+  voice.chunks = [];
+  voice.mime = recorder.mimeType || type || "audio/webm";
+  voice.discard = false;
+
+  recorder.addEventListener("dataavailable", (event) => {
+    if (event.data && event.data.size) voice.chunks.push(event.data);
+  });
+  recorder.addEventListener("stop", finishRecording);
+  recorder.addEventListener("error", () => {
+    toast("The microphone stopped unexpectedly.");
+    stopRecording({ discard: true });
+  });
+
+  recorder.start(250);
+  setMicState("recording");
+  restorePromptPlaceholder();
+  els.promptInput.focus();
+  voice.autoStop = setTimeout(() => stopRecording({ tooLong: true }), MAX_RECORD_MS);
+}
+
+function stopRecording(options = {}) {
+  if (!voice.recorder) return;
+
+  if (options.discard) voice.discard = true;
+  clearTimeout(voice.autoStop);
+  voice.autoStop = null;
+  if (options.tooLong) toast("Stopped at the 2-minute limit.");
+
+  try {
+    if (voice.recorder.state !== "inactive") voice.recorder.stop();
+  } catch {
+    /* already stopped */
+  }
+  if (voice.stream) {
+    voice.stream.getTracks().forEach((track) => track.stop());
+    voice.stream = null;
+  }
+}
+
+async function finishRecording() {
+  const chunks = voice.chunks;
+  const mime = (voice.mime || "audio/webm").split(";")[0];
+  const discard = voice.discard;
+
+  voice.recorder = null;
+  voice.chunks = [];
+  voice.discard = false;
+
+  if (discard || !chunks.length) {
+    setMicState("idle");
+    restorePromptPlaceholder();
+    if (!discard) toast("Didn't catch anything — try again.");
+    return;
+  }
+
+  voice.busy = true;
+  setMicState("busy");
+  restorePromptPlaceholder();
+
+  try {
+    const blob = new Blob(chunks, { type: mime });
+    if (blob.size < 1000) {
+      toast("That was too short — hold on a little longer.");
+      return;
+    }
+
+    const response = await fetch("/api/transcribe", {
+      method: "POST",
+      headers: { "Content-Type": mime },
+      body: blob,
+    });
+
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      /* non-JSON error */
+    }
+    if (!response.ok) throw new Error(data?.error || "Voice input failed. Try again.");
+
+    const text = String(data?.text || "").trim();
+    if (!text) {
+      toast("Didn't catch any words — try again.");
+      return;
+    }
+
+    const current = els.promptInput.value.trim();
+    els.promptInput.value = current ? `${current} ${text}` : text;
+    autoResize();
+    updateSendBtn();
+    els.promptInput.focus();
+    toast("Voice added to your message.");
+  } catch (error) {
+    toast(error?.message || "Voice input failed. Try again.");
+  } finally {
+    voice.busy = false;
+    setMicState("idle");
+    restorePromptPlaceholder();
+  }
 }
 
 /* ------------------------- identity guard -------------------------
@@ -484,6 +675,7 @@ function ensureChat() {
 function sendPrompt(text) {
   const prompt = text.trim();
   if (!prompt || state.streaming) return;
+  if (voice.recorder) stopRecording({ discard: true });
   if (state.usageUntil > Date.now()) {
     applyUsageLock();
     toast("ShivanshAI usage over — wait for the reset.");
@@ -755,7 +947,18 @@ els.themeBtn.addEventListener("click", () => {
 
 els.attachBtn.addEventListener("click", () => toast("File attachments coming soon"));
 els.toolsBtn.addEventListener("click", () => toast("Tools coming soon"));
-els.micBtn.addEventListener("click", () => toast("Voice input coming soon"));
+els.micBtn.addEventListener("click", () => {
+  if (voice.busy || voice.starting) return;
+  if (voice.recorder) {
+    stopRecording();
+    return;
+  }
+  if (state.streaming) {
+    toast("Wait for the current answer to finish.");
+    return;
+  }
+  startRecording();
+});
 els.shareBtn.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(window.location.href);
@@ -775,6 +978,7 @@ document.addEventListener("keydown", (e) => {
     newChat();
   }
   if (e.key === "Escape") {
+    if (voice.recorder) stopRecording({ discard: true });
     els.modelMenu.hidden = true;
     if (isMobile()) setSidebar(false);
   }
@@ -782,6 +986,10 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("resize", () => {
   setSidebar(!isMobile() ? !els.sidebar.classList.contains("collapsed") : false);
+});
+
+window.addEventListener("pagehide", () => {
+  if (voice.recorder) stopRecording({ discard: true });
 });
 
 /* ------------------------- signed-in session in chat ------------------------- */
