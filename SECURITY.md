@@ -54,7 +54,7 @@ These settings cannot be changed from this repo:
 
 - **Authentication → URL Configuration**
   - Site URL: `https://shivanshai-beta.vercel.app`
-  - Redirect URLs: `https://shivanshai-beta.vercel.app/**`, `http://localhost:8010/**`
+  - Redirect URLs: `https://shivanshai-beta.vercel.app/**`, `http://localhost:8000/**`, `http://localhost:8010/**`
 - **Authentication → Email Templates**
   - Brand every template as **SHIVANSH AI**.
   - Recovery must include the 8-digit `{{ .Token }}` code used by `reset.html`; do not rely on a reset link.

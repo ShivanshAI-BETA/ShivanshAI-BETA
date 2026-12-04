@@ -133,7 +133,7 @@ Resend's free tier includes 3,000 emails/month. A verified domain is required to
    - **Sender name:** `SHIVANSH AI`
 4. In Supabase → **Authentication → URL Configuration**, set:
    - **Site URL:** `https://shivanshai-beta.vercel.app`
-   - **Redirect URLs:** `https://shivanshai-beta.vercel.app/reset.html` and `http://localhost:8000/reset.html`
+   - **Redirect URLs:** `https://shivanshai-beta.vercel.app/**`, `http://localhost:8000/**`, and `http://localhost:8010/**`
 5. Save, then request a new password reset email. The sender should now be **SHIVANSH AI**.
 
 Never put the Resend API key in this repo. Supabase stores it server-side.
