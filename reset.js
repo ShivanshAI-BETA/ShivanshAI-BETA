@@ -215,7 +215,7 @@ els.passwordToggle.addEventListener("click", () => {
 (function initTheme() {
   const saved = localStorage.getItem("shivanshai.theme");
   if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
-  else if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+  else document.documentElement.dataset.theme = "dark";
 
   $("mobileThemeBtn").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";

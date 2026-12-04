@@ -1,13 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050506" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050506'/%3E%3Crect x='21' y='21' width='22' height='22' rx='6' fill='%23f4f4f5'/%3E%3C/svg%3E" />
   <meta name="description" content="ShivanshAI-1.1 — a thoughtful, fast AI assistant." />
   <title>ShivanshAI — Chat</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,10 +22,8 @@
         </button>
 
         <a class="brand" href="index.html" aria-label="ShivanshAI home">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none"><path d="M16 2.8 27 9.2v13.6L16 29.2 5 22.8V9.2L16 2.8Z" stroke="url(#brandGradient)" stroke-width="2.2"/><path d="M20.5 12.5c-1.2-1.4-2.8-2-4.6-2-2.7 0-4.6 1.4-4.6 3.5 0 2 1.6 3 4.4 3.6 2.9.6 4.6 1.7 4.6 3.8 0 2.2-2 3.7-4.9 3.7-2 0-3.7-.7-5-2" stroke="url(#brandGradient)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="brandGradient" x1="4" y1="3" x2="28" y2="29"><stop stop-color="#7C6BFF"/><stop offset=".5" stop-color="#A86BFF"/><stop offset="1" stop-color="#FF7AC6"/></linearGradient></defs></svg>
-          </span>
-          <span class="brand-name">Shivansh<span>AI</span></span>
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">ShivanshAI</span>
         </a>
 
         <button class="new-chat-btn" id="newChatBtn">
@@ -124,8 +124,7 @@
       <section class="conversation" id="conversation">
         <div class="welcome" id="welcome">
           <div class="welcome-orb" aria-hidden="true">
-            <span class="orb-ring ring-1"></span><span class="orb-ring ring-2"></span>
-            <svg viewBox="0 0 64 64" fill="none"><path d="M32 5 55 18.5v27L32 59 9 45.5v-27L32 5Z" stroke="url(#welcomeGrad)" stroke-width="2.4"/><path d="M41 25c-2.4-2.8-5.6-4-9.2-4-5.4 0-9.2 2.8-9.2 7 0 4 3.2 6 8.8 7.2 5.8 1.2 9.2 3.4 9.2 7.6 0 4.4-4 7.4-9.8 7.4-4 0-7.4-1.4-10-4" stroke="url(#welcomeGrad)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="welcomeGrad" x1="8" y1="6" x2="56" y2="58"><stop stop-color="#7C6BFF"/><stop offset=".5" stop-color="#A86BFF"/><stop offset="1" stop-color="#FF7AC6"/></linearGradient></defs></svg>
+            <span class="orb-mark" aria-hidden="true"></span>
           </div>
           <h1>What can I help with, Shivansh?</h1>
           <p class="welcome-sub">Ask anything, draft something, or think through an idea — I'm here for it.</p>

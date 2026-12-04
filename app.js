@@ -613,11 +613,7 @@ function buildMessage(msg, streaming = false) {
 
   const avatar = document.createElement("div");
   avatar.className = "msg-avatar";
-  if (msg.role === "user") {
-    avatar.textContent = "S";
-  } else {
-    avatar.innerHTML = `<svg viewBox="0 0 64 64" fill="none"><path d="M32 5 55 18.5v27L32 59 9 45.5v-27L32 5Z" stroke="currentColor" stroke-width="4"/><path d="M41 25c-2.4-2.8-5.6-4-9.2-4-5.4 0-9.2 2.8-9.2 7 0 4 3.2 6 8.8 7.2 5.8 1.2 9.2 3.4 9.2 7.6 0 4.4-4 7.4-9.8 7.4-4 0-7.4-1.4-10-4" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  }
+  if (msg.role === "user") avatar.textContent = "S";
 
   const body = document.createElement("div");
   body.className = "msg-body";
@@ -716,7 +712,7 @@ function sendPrompt(text) {
   const thinking = document.createElement("div");
   thinking.className = "message assistant";
   thinking.innerHTML = `
-    <div class="msg-avatar"><svg viewBox="0 0 64 64" fill="none"><path d="M32 5 55 18.5v27L32 59 9 45.5v-27L32 5Z" stroke="currentColor" stroke-width="4"/><path d="M41 25c-2.4-2.8-5.6-4-9.2-4-5.4 0-9.2 2.8-9.2 7 0 4 3.2 6 8.8 7.2 5.8 1.2 9.2 3.4 9.2 7.6 0 4.4-4 7.4-9.8 7.4-4 0-7.4-1.4-10-4" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="msg-avatar"></div>
     <div class="msg-body"><div class="msg-name">${escapeHTML(model)}</div><div class="thinking-dots"><span></span><span></span><span></span></div></div>`;
   els.messages.appendChild(thinking);
   scrollToBottom();

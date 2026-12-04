@@ -211,12 +211,13 @@ function renderGoogleButton() {
   }
 
   slot.classList.remove("ready");
+  const googleWidth = Math.max(220, Math.min(400, Math.round(slot.clientWidth || 360)));
   window.google.accounts.id.renderButton(slot, {
     theme: "outline",
     size: "large",
     shape: "rect",
     text: "signin_with",
-    width: 320,
+    width: googleWidth,
     logo_alignment: "left",
   });
   slot.dataset.gsiRendered = "1";
@@ -436,7 +437,7 @@ els.form.addEventListener("submit", async (e) => {
 (function init() {
   const saved = localStorage.getItem("shivanshai.theme");
   if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
-  else if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+  else document.documentElement.dataset.theme = "dark";
 
   els.strength.setAttribute("aria-hidden", "false");
   updateSessionUI();
