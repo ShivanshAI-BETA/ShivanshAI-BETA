@@ -63,8 +63,9 @@ These settings cannot be changed from this repo:
 - **Authentication → Providers → Google**
   - Client ID and secret match the Google Cloud project; authorized origin includes the Vercel URL and localhost.
 - **Database → Row Level Security**
-  - `profiles`, `chats`, and `messages` have RLS enabled and the policies from `supabase-schema.sql`.
-  - Run the schema again after any manual dashboard edits to restore the policies.
+  - `profiles`, `chats`, `messages`, `chat_shares`, and `chat_share_messages` have RLS enabled and the policies from `supabase-schema.sql`.
+  - Share rows are owner-only. Anonymous readers can only call `get_shared_chat(token)`, which returns a frozen snapshot and nothing after revocation or expiry.
+  - Run the schema again after any manual dashboard edits to restore the policies. Existing projects need `supabase-share.sql` once.
 
 ## Application safeguards already in place
 
@@ -72,4 +73,5 @@ These settings cannot be changed from this repo:
 - `/api/chat` and `/api/transcribe` reject cross-origin calls, cap request sizes, and rate-limit per IP.
 - Model/provider metadata is stripped from streamed replies, and the assistant is instructed to identify only as ShivanshAI.
 - Chat and profile rows are private per user through Supabase RLS.
+- Share links use a random 192-bit URL token, are read-only, and can be revoked or given an expiry. The snapshot is frozen when the link is created, so later messages are never exposed through an old link. The public database function returns only the snapshot and never exposes user ids, emails, or profiles.
 - `vercel.json` sets `nosniff`, a strict referrer policy, a microphone-only permissions policy, frame denial, a popup-safe opener policy, and HSTS.

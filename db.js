@@ -96,6 +96,45 @@
     return "chat_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
 
+  /* URL-safe 32-character token for public share links. */
+  function newShareToken() {
+    const bytes = new Uint8Array(24);
+    if (window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    let binary = "";
+    bytes.forEach((b) => { binary += String.fromCharCode(b); });
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function shareFromRow(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      chatId: row.chat_id,
+      token: row.token,
+      createdAt: new Date(row.created_at).getTime(),
+      expiresAt: row.expires_at ? new Date(row.expires_at).getTime() : null,
+      revokedAt: row.revoked_at ? new Date(row.revoked_at).getTime() : null,
+    };
+  }
+
+  /* create_chat_share() returns JSON with camelCase keys but ISO date
+     strings. Normalize to the same numeric timestamps as shareFromRow(). */
+  function shareFromRpc(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      chatId: row.chatId,
+      token: row.token,
+      createdAt: row.createdAt ? new Date(row.createdAt).getTime() : null,
+      expiresAt: row.expiresAt ? new Date(row.expiresAt).getTime() : null,
+      revokedAt: row.revokedAt ? new Date(row.revokedAt).getTime() : null,
+    };
+  }
+
   const api = {
     ready: () => ready,
     isReady: () => Boolean(client),
@@ -267,6 +306,69 @@
         .eq("id", id)
         .eq("user_id", currentUser.id);
       if (error) throw error;
+    },
+
+    /* ------------------------- share links ------------------------- */
+
+    async getChatShare(chatId) {
+      if (!client || !currentUser) throw new Error("Sign in to manage share links");
+      const { data, error } = await client
+        .from("chat_shares")
+        .select("*")
+        .eq("chat_id", chatId)
+        .eq("user_id", currentUser.id)
+        .is("revoked_at", null)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+
+      const now = Date.now();
+      const active = (data || [])
+        .map(shareFromRow)
+        .find((share) => !share.expiresAt || share.expiresAt > now);
+      return active || null;
+    },
+
+    async createChatShare(chatId, expiresAt) {
+      if (!client || !currentUser) throw new Error("Sign in to create a share link");
+      const { data, error } = await client.rpc("create_chat_share", {
+        p_chat_id: chatId,
+        p_token: newShareToken(),
+        p_expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
+      });
+      if (error) throw error;
+      return shareFromRpc(data);
+    },
+
+    async updateChatShare(id, expiresAt) {
+      if (!client || !currentUser) throw new Error("Sign in to update a share link");
+      const { data, error } = await client
+        .from("chat_shares")
+        .update({ expires_at: expiresAt ? new Date(expiresAt).toISOString() : null })
+        .eq("id", id)
+        .eq("user_id", currentUser.id)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return shareFromRow(data);
+    },
+
+    async revokeChatShare(id) {
+      if (!client || !currentUser) throw new Error("Sign in to revoke a share link");
+      const { error } = await client
+        .from("chat_shares")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("id", id)
+        .eq("user_id", currentUser.id);
+      if (error) throw error;
+    },
+
+    /* Public read for share.html. Works signed out; the database function
+       returns nothing for revoked, expired, or unknown tokens. */
+    async getSharedChat(token) {
+      if (!client) throw new Error("Sharing is not configured");
+      const { data, error } = await client.rpc("get_shared_chat", { p_token: token });
+      if (error) throw error;
+      return data || null;
     },
 
     async migrateLocalChats(chats) {

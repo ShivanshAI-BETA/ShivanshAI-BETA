@@ -55,7 +55,7 @@ Go to **Authentication → URL Configuration**:
 - **Redirect URLs:** add
   - `https://shivanshai-beta.vercel.app/**`
   - `http://localhost:8000/**`
-  - `http://localhost:8123/**`
+  - `http://localhost:8010/**`
 
 The Site URL is what confirmation and recovery links fall back to. If it is still `http://localhost:3000`, confirmation emails will open a dead localhost page instead of the live site.
 
@@ -75,6 +75,8 @@ I've saved the exact code in `supabase-schema.sql`. Do this:
 
 If the SQL Editor shows any error, copy the error message and send it to me.
 
+**Already created the tables before sharing existed?** Run [`supabase-share.sql`](supabase-share.sql) once the same way. It is idempotent and adds only the `chat_shares` table, its owner-only policy, and the `get_shared_chat()` public read function. Running the full `supabase-schema.sql` again is also safe.
+
 ---
 
 ## What is connected
@@ -87,6 +89,7 @@ If the SQL Editor shows any error, copy the error message and send it to me.
 5. On load, a signed-in user's history is pulled from the database; existing browser chats are migrated once.
 6. Sign-out clears both the Supabase session and local UI state, but keeps saved chats.
 7. Email/password signup and login use `supabase.auth.signUp` and `signInWithPassword`. If **Confirm email** is enabled, the user must click the confirmation email before their first login.
+8. Share links use `public.chat_shares`, `public.chat_share_messages`, and the `public.create_chat_share()` / `public.get_shared_chat(token)` functions. Creating a share freezes the current conversation. Only the owner can create, change, or revoke a share; anonymous visitors can read just that one active snapshot.
 
 > For quick local testing, you can temporarily disable **Confirm email** in Supabase → Authentication → Providers → Email. Re-enable it before launch.
 

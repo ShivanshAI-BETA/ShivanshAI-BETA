@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050506" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="A read-only conversation shared from ShivanshAI." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050506'/%3E%3Crect x='21' y='21' width='22' height='22' rx='6' fill='%23f4f4f5'/%3E%3C/svg%3E" />
+  <title>Shared conversation — ShivanshAI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="share.css" />
+</head>
+<body class="share-page">
+  <div class="share-page-glow" aria-hidden="true"></div>
+
+  <header class="share-nav">
+    <a class="brand share-brand" href="index.html" aria-label="ShivanshAI home">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">ShivanshAI</span>
+    </a>
+    <a class="share-open" href="app.html">Open ShivanshAI
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+    </a>
+  </header>
+
+  <main class="share-main">
+    <div class="share-loading" id="shareLoading" role="status" aria-live="polite">
+      <span class="share-loading-mark" aria-hidden="true"></span>
+      <p>Loading shared conversation…</p>
+    </div>
+
+    <article class="share-doc" id="shareDoc" hidden>
+      <header class="share-doc-head">
+        <p class="share-eyebrow">Shared conversation</p>
+        <h1 id="shareTitle">Conversation</h1>
+        <p class="share-meta" id="shareMeta"></p>
+      </header>
+
+      <div class="share-thread" id="shareThread"></div>
+
+      <div class="share-end">
+        <span class="share-end-mark" aria-hidden="true"></span>
+        <p>This is a read-only snapshot. Continue the conversation in ShivanshAI.</p>
+        <a class="share-open share-open-strong" href="app.html">Start your own chat</a>
+      </div>
+    </article>
+
+    <section class="share-error" id="shareError" hidden>
+      <span class="share-error-mark" aria-hidden="true"></span>
+      <p class="share-eyebrow">Shared conversation</p>
+      <h1>This link isn't available</h1>
+      <p id="shareErrorText">The conversation may have expired, been revoked, or the link may be incomplete.</p>
+      <a class="share-open share-open-strong" href="app.html">Open ShivanshAI</a>
+    </section>
+  </main>
+
+  <footer class="share-footer">
+    <span>ShivanshAI can make mistakes. Please double-check important information.</span>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="db-config.js"></script>
+  <script src="db.js"></script>
+  <script src="render.js"></script>
+  <script src="share.js"></script>
+</body>
+</html>

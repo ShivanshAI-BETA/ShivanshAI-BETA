@@ -22,6 +22,7 @@ No build step, frameworks, or dependencies required.
 - Welcome screen with prompt suggestion cards
 - Real streaming answers from Groq, with lightweight markdown formatting
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
+- Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy, regenerate, and feedback actions on replies
 - Light/dark theme (remembers your choice), responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
@@ -48,6 +49,12 @@ This folder is a Git repo pushed to <https://github.com/ShivanshAI-BETA/Shivansh
 ## Database setup
 
 The free Supabase backend is connected via `db-config.js` and `db.js`. See [setup.md](setup.md) and `supabase-schema.sql` for setup details. Google sign-in is exchanged for a Supabase session, and profiles, chats, and messages are private per user through Row Level Security. Never put the `service_role` key in the repo — only the publishable key belongs in `db-config.js`.
+
+## Share links
+
+Sharing requires an account because the snapshot is stored in Supabase. Open a conversation, tap the share icon, then create a link. Shared pages live at `share.html?t=<token>`; the token is random, read-only, and returns a frozen copy of that conversation while the link is active. Messages added to the chat later are not included. You can change the expiry, copy the link, or revoke it at any time. Revoked and expired links show the unavailable state.
+
+**Existing projects:** run [`supabase-share.sql`](supabase-share.sql) once in Supabase → **SQL Editor** to add the `chat_shares` table and the `get_shared_chat()` public read function. Fresh projects get the same block from `supabase-schema.sql`. Guest chats stay local and cannot be shared until they are signed in and saved.
 
 ## Security
 

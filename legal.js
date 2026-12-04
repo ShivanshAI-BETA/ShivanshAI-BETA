@@ -39,6 +39,7 @@ window.SHIVANSHAI_LEGAL = {
     <h3>5. Your content and AI processing</h3>
     <p>You keep ownership of what you type, say, or upload to the Service. To generate a reply, your current message and the recent conversation needed for context are transmitted through our server to a third-party AI provider. If you use the microphone, the recording is transmitted to a speech-to-text provider and converted into text. Our server holds the API keys; they are never sent to your browser.</p>
     <p>We do not use your chats or voice recordings to train AI models. Our providers process the content under their own API terms, which we do not control. Do not submit sensitive information — such as passwords, government identifiers, financial account numbers, or health records — that you would not want processed by a third party.</p>
+    <p>If you create a share link, a read-only snapshot of that conversation's title and messages becomes available to anyone who has the link. You choose how long the link lasts and can revoke it at any time. Do not share conversations containing information you want to keep private.</p>
 
     <h3>6. AI outputs</h3>
     <p>AI-generated responses can be inaccurate, biased, or out of date, even when they sound confident. You are responsible for how you use them. Do not rely on the Service for medical, legal, financial, or emergency decisions. If you are in danger or need urgent help, contact the appropriate emergency service.</p>
@@ -75,6 +76,7 @@ window.SHIVANSHAI_LEGAL = {
     <ul>
       <li><strong>Account data:</strong> if you sign in with Google, we receive your name, email address, profile picture, and Google's unique account identifier. We do not receive or store your Google password. If you create an email account, we receive your name, email address, and authentication data handled by Supabase. We never see your plain-text password.</li>
       <li><strong>Chat content:</strong> when you are signed in, the messages you send and the replies you receive are saved to your account in Supabase. Security rules limit access to your own rows.</li>
+      <li><strong>Shared links:</strong> if you create a share link, the conversation's title and messages are made readable to anyone who has that link. Share rows are tied to your account and can be revoked or given an expiry. We do not include your name, email, or profile in the shared page.</li>
       <li><strong>Voice input:</strong> when you tap the microphone, your browser records a short clip (up to about two minutes). The clip is sent to a speech-to-text provider and converted into text. We do not store the recording itself. The resulting transcript is placed in the composer and is only saved if you choose to send it.</li>
       <li><strong>Guest mode:</strong> if you continue as a guest, your chats are stored only in your browser's <code>localStorage</code>, not in our database. Your messages are still sent to the AI provider when you ask for a reply.</li>
       <li><strong>Password reset:</strong> if you ask to reset your password, Supabase (through its configured email provider) sends a one-time 8-digit code to your address. We do not store that code in our code or repository.</li>
@@ -100,6 +102,7 @@ window.SHIVANSHAI_LEGAL = {
     <h3>4. How information is stored and how long we keep it</h3>
     <p>Sign-in profile information and chat history for signed-in users are stored in Supabase, linked to your account. Database security rules limit access to your own rows. A local copy is also kept in your browser's <code>localStorage</code> so the interface works offline. Clearing site data removes only that local copy — your saved chats remain in the database and reappear when you sign back in.</p>
     <p>We keep saved chats until you delete them or ask us to delete your account. Guest chats stay in your browser until you clear site data. Residual copies may remain in service-provider backups for a limited period before they are overwritten. AI and speech providers handle requests under their own retention terms.</p>
+    <p>Shared snapshots remain readable until you revoke the link, its expiry passes, or the conversation is deleted. Deleting a conversation also removes its share rows.</p>
 
     <h3>5. Sharing</h3>
     <p>We do not share your personal information with other people, and we do not sell it. Service providers that help us run the Service may process limited data:</p>

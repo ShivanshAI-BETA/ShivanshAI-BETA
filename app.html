@@ -184,12 +184,65 @@
     </main>
   </div>
 
+  <!-- Share dialog -->
+  <dialog class="share-modal" id="shareModal" aria-labelledby="shareTitle">
+    <div class="share-card">
+      <div class="share-head">
+        <div>
+          <h2 id="shareTitle">Share conversation</h2>
+          <p class="share-sub">Create a read-only snapshot. Anyone with the link can view it, and messages added later aren't included.</p>
+        </div>
+        <button type="button" class="icon-btn" id="shareClose" aria-label="Close share dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="share-state" id="shareAuth" hidden>
+        <p><strong>Sign in to share.</strong> Shared links are stored with your account, so guest chats that stay on this device can't be shared.</p>
+        <a class="share-primary" href="signup.html">Sign in or create an account</a>
+      </div>
+
+      <div class="share-state" id="shareEmpty" hidden>
+        <p><strong>Nothing to share yet.</strong> Start a conversation, then create a link from the share button.</p>
+      </div>
+
+      <div class="share-workspace" id="shareWorkspace" hidden>
+        <label class="share-label" for="shareLinkInput">Read-only link</label>
+        <div class="share-link-row">
+          <input id="shareLinkInput" type="text" readonly placeholder="Create a link to get started" aria-label="Share link" />
+          <button type="button" class="share-copy" id="shareCopyBtn" disabled>Copy</button>
+        </div>
+
+        <div class="share-controls">
+          <label class="share-field">
+            <span>Link expires</span>
+            <select id="shareExpiry">
+              <option value="1">In 24 hours</option>
+              <option value="7" selected>In 7 days</option>
+              <option value="30">In 30 days</option>
+              <option value="never">Never</option>
+            </select>
+          </label>
+          <button type="button" class="share-primary" id="shareCreateBtn">Create link</button>
+        </div>
+
+        <p class="share-status" id="shareStatus" role="status" aria-live="polite"></p>
+
+        <div class="share-revoke-row" id="shareRevokeRow" hidden>
+          <button type="button" class="share-danger" id="shareRevokeBtn">Revoke link</button>
+          <span class="share-hint">Existing links stop working immediately.</span>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="db-config.js"></script>
   <script src="db.js"></script>
+  <script src="render.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

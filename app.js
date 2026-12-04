@@ -38,6 +38,18 @@ const els = {
   micBtn: $("micBtn"),
   themeBtn: $("themeBtn"),
   shareBtn: $("shareBtn"),
+  shareModal: $("shareModal"),
+  shareClose: $("shareClose"),
+  shareAuth: $("shareAuth"),
+  shareEmpty: $("shareEmpty"),
+  shareWorkspace: $("shareWorkspace"),
+  shareLinkInput: $("shareLinkInput"),
+  shareCopyBtn: $("shareCopyBtn"),
+  shareExpiry: $("shareExpiry"),
+  shareCreateBtn: $("shareCreateBtn"),
+  shareStatus: $("shareStatus"),
+  shareRevokeRow: $("shareRevokeRow"),
+  shareRevokeBtn: $("shareRevokeBtn"),
   topAvatar: $("topAvatar"),
   modelInfoBtn: $("modelInfoBtn"),
   toast: $("toast"),
@@ -74,12 +86,6 @@ const voice = {
 function uid() {
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();
   return "chat_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-}
-
-function escapeHTML(str = "") {
-  return str.replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  }[c]));
 }
 
 function loadChats() {
@@ -388,70 +394,6 @@ async function finishRecording() {
   }
 }
 
-/* ------------------------- identity guard -------------------------
-   ShivanshAI is always ShivanshAI, made by Shivansh Rai. The model is
-   instructed to say only that; this scrub is the backstop so a provider
-   name can never surface in an answer, a copy, or saved history. */
-const IDENTITY_TERMS = [
-  [/\bchat\s*gpt\b/gi, "ShivanshAI"],
-  [/\bopen\s*ai\b/gi, "Shivansh Rai"],
-  [/\bgpt[\w.-]*\b/gi, "ShivanshAI"],
-  [/\bgoogle\s*deepmind\b/gi, "Shivansh Rai"],
-  [/\bdeep\s*mind\b/gi, "Shivansh Rai"],
-  [/\bgoogle\b/gi, "Shivansh Rai"],
-  [/\bgemini\b/gi, "ShivanshAI"],
-  [/\bvertex\s*ai\b/gi, "ShivanshAI"],
-  [/\bgroq\b/gi, "Shivansh Rai"],
-  [/\bmeta\s*ai\b/gi, "Shivansh Rai"],
-  [/\bmeta\b/gi, "Shivansh Rai"],
-  [/\bllama[\w.-]*\b/gi, "ShivanshAI"],
-  [/\banthropic\b/gi, "Shivansh Rai"],
-  [/\bclaude[\w.-]*\b/gi, "ShivanshAI"],
-  [/\bmicrosoft\b/gi, "Shivansh Rai"],
-  [/\bcopilot\b/gi, "ShivanshAI"],
-  [/\bmistral\b/gi, "ShivanshAI"],
-  [/\bqwen[\w.-]*\b/gi, "ShivanshAI"],
-  [/\bdeep\s*seek[\w.-]*\b/gi, "ShivanshAI"],
-  [/\bx\s*ai\b/gi, "Shivansh Rai"],
-  [/\bgrok\b/gi, "ShivanshAI"],
-  [/\bcohere\b/gi, "ShivanshAI"],
-  [/\bperplexity\b/gi, "ShivanshAI"],
-  [/\bhugging\s*face\b/gi, "Shivansh Rai"],
-  [/\balibaba\b/gi, "Shivansh Rai"],
-  [/\bamazon\b/gi, "Shivansh Rai"],
-  [/\bnvidia\b/gi, "Shivansh Rai"],
-  [/\bazure\b/gi, "ShivanshAI"],
-  [/\baws\b/gi, "ShivanshAI"],
-];
-
-function sanitizeIdentity(text) {
-  let out = String(text ?? "");
-  for (const [pattern, replacement] of IDENTITY_TERMS) out = out.replace(pattern, replacement);
-  return out;
-}
-
-/* lightweight markdown rendering */
-function formatText(text, cursor = false) {
-  let html = escapeHTML(sanitizeIdentity(text));
-  html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/`([^`]+?)`/g, "<code>$1</code>");
-
-  const blocks = html.split("\n\n");
-  let out = blocks.map((block) => {
-    const lines = block.split("\n");
-    if (lines.every((l) => /^\s*[-•]\s+/.test(l))) {
-      return "<ul>" + lines.map((l) => `<li>${l.replace(/^\s*[-•]\s+/, "")}</li>`).join("") + "</ul>";
-    }
-    if (lines.every((l) => /^\s*\d+\.\s+/.test(l))) {
-      return "<ol>" + lines.map((l) => `<li>${l.replace(/^\s*\d+\.\s+/, "")}</li>`).join("") + "</ol>";
-    }
-    return `<p>${lines.join("<br>")}</p>`;
-  }).join("");
-
-  if (cursor) out += '<span class="typing-cursor"></span>';
-  return out;
-}
-
 /* Call the serverless proxy and forward each text delta. */
 async function streamAssistant(messages, model, onDelta) {
   const controller = new AbortController();
@@ -643,6 +585,7 @@ function scrollToBottom(smooth = false) {
 
 function openChat(id) {
   state.currentId = id;
+  if (els.shareModal.open) els.shareModal.close();
   renderMessages();
   renderChatList();
   if (isMobile()) setSidebar(false);
@@ -650,6 +593,7 @@ function openChat(id) {
 
 function newChat() {
   state.currentId = null;
+  if (els.shareModal.open) els.shareModal.close();
   renderMessages();
   renderChatList();
   els.promptInput.focus();
@@ -820,6 +764,197 @@ function updateSendBtn() {
     state.usageUntil > Date.now() || state.streaming || !els.promptInput.value.trim();
 }
 
+/* ------------------------- share links ------------------------- */
+const share = {
+  chatId: null,
+  share: null,
+  busy: false,
+};
+
+function shareLinkFor(token) {
+  return new URL("share.html?t=" + encodeURIComponent(token), window.location.href).href;
+}
+
+function shareErrorText(err) {
+  const message = err?.message || err?.error_description || String(err || "");
+  if (/does not exist|schema cache|42P01|PGRST202|could not find the function/i.test(message)) {
+    return "Sharing isn't set up in the database yet. Run supabase-share.sql in Supabase, then try again.";
+  }
+  if (/row-level security|permission denied|new row violates/i.test(message)) {
+    return "Your account doesn't have permission to share this chat. Make sure you're signed in and the chat has been saved.";
+  }
+  return message || "Something went wrong. Try again.";
+}
+
+function showShareState(which) {
+  els.shareAuth.hidden = which !== "auth";
+  els.shareEmpty.hidden = which !== "empty";
+  els.shareWorkspace.hidden = which !== "workspace";
+}
+
+function setShareStatus(text, tone = "") {
+  els.shareStatus.textContent = text || "";
+  els.shareStatus.dataset.tone = tone;
+}
+
+function expiryValueFor(active) {
+  if (!active?.expiresAt) return "never";
+  const days = Math.max(0, (active.expiresAt - Date.now()) / 86400000);
+  if (days <= 1.5) return "1";
+  if (days <= 10) return "7";
+  return "30";
+}
+
+function expiryFromValue(value) {
+  if (value === "never") return null;
+  const days = Number(value);
+  return Date.now() + Math.max(1, days) * 86400000;
+}
+
+function syncShareControls() {
+  const active = share.share;
+  const hasLink = Boolean(active?.token);
+  els.shareLinkInput.value = hasLink ? shareLinkFor(active.token) : "";
+  els.shareCopyBtn.disabled = !hasLink || share.busy;
+  els.shareRevokeRow.hidden = !hasLink;
+  els.shareCreateBtn.disabled = share.busy;
+  els.shareCreateBtn.textContent = share.busy ? "Working…" : hasLink ? "Update expiry" : "Create link";
+  if (hasLink && !share.busy) els.shareExpiry.value = expiryValueFor(active);
+}
+
+async function copyShareLink() {
+  const value = els.shareLinkInput.value;
+  if (!value) return false;
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    try {
+      els.shareLinkInput.focus();
+      els.shareLinkInput.select();
+      return document.execCommand("copy");
+    } catch { return false; }
+  }
+}
+
+async function openShareDialog() {
+  const chat = currentChat();
+  share.chatId = chat && chat.messages.length ? chat.id : null;
+  share.share = null;
+  share.busy = false;
+
+  if (!els.shareModal.open) els.shareModal.showModal();
+
+  const db = window.SHIVANSHAI_DB;
+  if (!db?.isReady?.()) {
+    showShareState("auth");
+    return;
+  }
+
+  await db.ready();
+  if (!db.isSignedIn()) {
+    showShareState("auth");
+    return;
+  }
+  if (!share.chatId) {
+    showShareState("empty");
+    return;
+  }
+
+  showShareState("workspace");
+  els.shareLinkInput.value = "";
+  els.shareCopyBtn.disabled = true;
+  els.shareRevokeRow.hidden = true;
+  els.shareCreateBtn.disabled = true;
+  els.shareCreateBtn.textContent = "Loading…";
+  setShareStatus("Checking for an existing link…");
+
+  try {
+    share.share = await db.getChatShare(share.chatId);
+    syncShareControls();
+    if (share.share) {
+      setShareStatus(
+        share.share.expiresAt
+          ? `Active · expires ${new Date(share.share.expiresAt).toLocaleString()}`
+          : "Active · never expires",
+        "ok"
+      );
+    } else {
+      setShareStatus("");
+    }
+  } catch (err) {
+    els.shareCreateBtn.disabled = false;
+    els.shareCreateBtn.textContent = "Create link";
+    setShareStatus(shareErrorText(err), "error");
+    console.warn("ShivanshAI share: could not load link", err);
+  }
+}
+
+async function saveChatShare() {
+  if (share.busy || !share.chatId) return;
+  const db = window.SHIVANSHAI_DB;
+  if (!db?.isSignedIn?.()) {
+    showShareState("auth");
+    return;
+  }
+
+  const chat = state.chats.find((c) => c.id === share.chatId);
+  if (!chat) {
+    setShareStatus("This conversation is no longer available.", "error");
+    return;
+  }
+
+  share.busy = true;
+  syncShareControls();
+  setShareStatus("Saving the conversation and link…");
+
+  try {
+    // Make sure the chat and its messages exist in the database before the
+    // share row snapshots them (the local mirror may still be debouncing).
+    if (!share.share) await db.saveAllChats([chat]);
+    const expiresAt = expiryFromValue(els.shareExpiry.value);
+    share.share = share.share
+      ? await db.updateChatShare(share.share.id, expiresAt)
+      : await db.createChatShare(share.chatId, expiresAt);
+
+    if (!share.share?.token) throw new Error("The share link wasn't created. Try again.");
+    syncShareControls();
+    const copied = await copyShareLink();
+    const when = share.share.expiresAt
+      ? `It expires ${new Date(share.share.expiresAt).toLocaleString()}.`
+      : "It never expires.";
+    setShareStatus(copied ? `Link ready and copied. ${when}` : `Link ready. ${when} Copy it above.`, "ok");
+    if (copied) toast("Share link copied");
+  } catch (err) {
+    setShareStatus(shareErrorText(err), "error");
+    console.warn("ShivanshAI share: could not save link", err);
+  } finally {
+    share.busy = false;
+    syncShareControls();
+  }
+}
+
+async function revokeChatShare() {
+  if (share.busy || !share.share) return;
+  const db = window.SHIVANSHAI_DB;
+  share.busy = true;
+  syncShareControls();
+  setShareStatus("Revoking the link…");
+
+  try {
+    await db.revokeChatShare(share.share.id);
+    share.share = null;
+    setShareStatus("Link revoked. Anyone who had it will see that it is no longer available.", "ok");
+    toast("Share link revoked");
+  } catch (err) {
+    setShareStatus(shareErrorText(err), "error");
+    console.warn("ShivanshAI share: could not revoke link", err);
+  } finally {
+    share.busy = false;
+    syncShareControls();
+  }
+}
+
 /* ------------------------- events ------------------------- */
 els.composer.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -955,12 +1090,22 @@ els.micBtn.addEventListener("click", () => {
   }
   startRecording();
 });
-els.shareBtn.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(window.location.href);
-    toast("Link copied to clipboard");
-  } catch { toast("Sharing coming soon"); }
+els.shareBtn.addEventListener("click", openShareDialog);
+els.shareClose.addEventListener("click", () => els.shareModal.close());
+els.shareModal.addEventListener("click", (e) => {
+  if (e.target === els.shareModal) els.shareModal.close();
 });
+els.shareCopyBtn.addEventListener("click", async () => {
+  const copied = await copyShareLink();
+  if (copied) {
+    toast("Share link copied");
+    setShareStatus("Link copied to your clipboard.", "ok");
+  } else {
+    setShareStatus("Couldn't copy automatically. Select the link and copy it manually.", "error");
+  }
+});
+els.shareCreateBtn.addEventListener("click", saveChatShare);
+els.shareRevokeBtn.addEventListener("click", revokeChatShare);
 els.upgradeBtn.addEventListener("click", () => toast("Plans coming soon"));
 els.helpBtn.addEventListener("click", () => toast("Help center coming soon"));
 els.modelInfoBtn.addEventListener("click", () => {
