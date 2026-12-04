@@ -1,0 +1,75 @@
+# Security
+
+ShivanshAI is a beta. This page covers how to report a problem and how to rotate anything that has been exposed.
+
+## Report a vulnerability
+
+Email **privacy@shivanshai.app** with:
+
+- what you found and where;
+- the steps to reproduce it;
+- whether any user data or keys may have been exposed.
+
+Please do not open a public issue for a live vulnerability, and do not test against other people's accounts or data.
+
+## Secrets stay out of the repo
+
+Only the publishable Supabase key belongs in `db-config.js`. Everything else lives in environment variables:
+
+| Secret | Where it belongs |
+| --- | --- |
+| `GROQ_API_KEY` | Vercel → Settings → Environment Variables (and local `.env.local`) |
+| Supabase `service_role` key | Nowhere in this repo — server-side dashboard tools only |
+| SMTP password (Brevo/Resend) | Supabase → Authentication → SMTP Settings |
+| Google OAuth client secret | Supabase → Authentication → Providers → Google |
+| Google OAuth client ID | Public; `auth-config.js` is fine |
+
+`.env`, `.env.*`, `.vercel/` and logs are git-ignored. If a secret is ever committed, rotate it first and clean history second — deleting the commit alone does not revoke it.
+
+## Rotate a leaked secret
+
+### Brevo SMTP key
+
+1. Brevo → **SMTP & API → SMTP** → deactivate the old SMTP key and generate a new one.
+2. Supabase → **Authentication → Emails → SMTP Settings** → replace the password.
+3. Save, then request a password-reset email and confirm delivery.
+4. Check Brevo → **Statistics → Email** for unexpected sends from the old key.
+
+### Groq API key
+
+1. Groq Console → **API Keys** → delete the old key and create a new one.
+2. Update `GROQ_API_KEY` in Vercel for Production, Preview and Development.
+3. Update `.env.local` locally, then redeploy.
+4. Check usage in the Groq console for requests you did not make.
+
+### Supabase keys
+
+1. Rotate the `service_role` and publishable keys in Supabase → **Project Settings → API**.
+2. Update `db-config.js` for the publishable key and Vercel env vars for anything server-side.
+3. Redeploy and sign in again to confirm sessions still work.
+
+## Supabase dashboard checklist
+
+These settings cannot be changed from this repo:
+
+- **Authentication → URL Configuration**
+  - Site URL: `https://shivanshai-beta.vercel.app`
+  - Redirect URLs: `https://shivanshai-beta.vercel.app/**`, `http://localhost:8010/**`
+- **Authentication → Email Templates**
+  - Brand every template as **SHIVANSH AI**.
+  - Recovery must include the 8-digit `{{ .Token }}` code used by `reset.html`; do not rely on a reset link.
+- **Authentication → SMTP Settings**
+  - Verified sender, sender name `SHIVANSH AI`, current SMTP key.
+- **Authentication → Providers → Google**
+  - Client ID and secret match the Google Cloud project; authorized origin includes the Vercel URL and localhost.
+- **Database → Row Level Security**
+  - `profiles`, `chats`, and `messages` have RLS enabled and the policies from `supabase-schema.sql`.
+  - Run the schema again after any manual dashboard edits to restore the policies.
+
+## Application safeguards already in place
+
+- API keys are read only inside `api/` serverless functions.
+- `/api/chat` and `/api/transcribe` reject cross-origin calls, cap request sizes, and rate-limit per IP.
+- Model/provider metadata is stripped from streamed replies, and the assistant is instructed to identify only as ShivanshAI.
+- Chat and profile rows are private per user through Supabase RLS.
+- `vercel.json` sets `nosniff`, a strict referrer policy, a microphone-only permissions policy, frame denial, a popup-safe opener policy, and HSTS.

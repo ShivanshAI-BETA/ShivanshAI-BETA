@@ -158,3 +158,5 @@ If you do not want to buy a domain yet, Brevo's free plan allows 300 emails/day 
 5. Save and send a test reset email.
 
 Brevo will warn that a Gmail sender domain cannot be authenticated. That is expected on the free route; it works for testing, but a custom domain is better for launch.
+
+If an SMTP key is ever exposed, rotate it immediately in Brevo, update Supabase, and check the provider's send logs. The full runbook is in [SECURITY.md](SECURITY.md).

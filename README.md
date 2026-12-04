@@ -33,7 +33,7 @@ No build step, frameworks, or dependencies required.
 
 **Google setup:** follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md), then paste your Client ID into `auth-config.js`.
 
-Password reset is live at `reset.html`: enter your email, receive an 8-digit code, then choose a new password. It uses Supabase Auth's Recovery OTP — see [setup.md](setup.md) for the email template. Email/password signup and login are also connected to Supabase Auth. If **Confirm email** is enabled in Supabase, new users must confirm their address before logging in. The Terms of Service and Privacy Policy links open an in-page reader (`legal.js`) — review that template content with a lawyer before launch.
+Password reset is live at `reset.html`: enter your email, receive an 8-digit code, then choose a new password. It uses Supabase Auth's Recovery OTP — see [setup.md](setup.md) for the email template. Email/password signup and login are also connected to Supabase Auth. If **Confirm email** is enabled in Supabase, new users must confirm their address before logging in. The Terms of Service and Privacy Policy links open an in-page reader (`legal.js`) that describes the live AI, voice, and storage flows; review it with a lawyer before launch.
 
 ## GitHub + Vercel deployment
 
@@ -48,6 +48,10 @@ This folder is a Git repo pushed to <https://github.com/ShivanshAI-BETA/Shivansh
 ## Database setup
 
 The free Supabase backend is connected via `db-config.js` and `db.js`. See [setup.md](setup.md) and `supabase-schema.sql` for setup details. Google sign-in is exchanged for a Supabase session, and profiles, chats, and messages are private per user through Row Level Security. Never put the `service_role` key in the repo — only the publishable key belongs in `db-config.js`.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the secret-rotation runbook, the Supabase dashboard checklist, and how to report a vulnerability. Security headers (`nosniff`, referrer policy, microphone-only permissions, frame denial) are set in `vercel.json`.
 
 ## AI model (Groq)
 
