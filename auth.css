@@ -81,6 +81,15 @@ body.auth-page {
 }
 .google-field:active .google-btn { background: #ececee; }
 .google-field:focus-within { box-shadow: 0 0 0 3px var(--hover); }
+/* White mode swaps the pair: black button, white label. */
+[data-theme="light"] .google-btn {
+  background: var(--accent); color: var(--accent-text);
+  border-color: var(--accent);
+}
+[data-theme="light"] .google-field:hover .google-btn {
+  background: #2a2a2c; border-color: #2a2a2c;
+}
+[data-theme="light"] .google-field:active .google-btn { background: #303033; }
 .google-logo { display: grid; place-items: center; flex: none; width: 18px; height: 18px; }
 .google-logo svg { display: block; width: 18px; height: 18px; }
 

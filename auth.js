@@ -101,6 +101,7 @@ function toggleTheme() {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
   localStorage.setItem("shivanshai.theme", next);
+  renderGoogleButton(true);
 }
 $("mobileThemeBtn").addEventListener("click", toggleTheme);
 
@@ -175,8 +176,9 @@ function renderGoogleButton(force) {
   }
 
   slot.innerHTML = "";
+  const lightMode = document.documentElement.dataset.theme !== "dark";
   window.google.accounts.id.renderButton(slot, {
-    theme: "outline",
+    theme: lightMode ? "filled_black" : "outline",
     size: "large",
     shape: "rect",
     text: "continue_with",
