@@ -16,6 +16,7 @@ const els = {
   signedIn: $("authSignedIn"),
   googleSlot: $("googleSlot"),
   guestBtn: $("guestBtn"),
+  legalNote: $("authLegalNote"),
   googleAvatar: $("googleAvatar"),
   googleInitial: $("googleInitial"),
   googleName: $("googleName"),
@@ -277,6 +278,9 @@ function setMode(next) {
     : "Log in to continue your conversations.";
   els.nameField.hidden = !signup;
   els.termsRow.hidden = !signup;
+  // The signup form already has a Terms checkbox, so the extra line above
+  // the email divider would just repeat it and cost vertical space.
+  if (els.legalNote) els.legalNote.hidden = signup;
   els.termsError.textContent = "";
   els.forgot.hidden = signup;
   els.strength.setAttribute("aria-hidden", String(!signup));
