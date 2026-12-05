@@ -14,6 +14,7 @@ const els = {
   form: $("authForm"),
   signedOut: $("authSignedOut"),
   signedIn: $("authSignedIn"),
+  googleField: $("googleField"),
   googleSlot: $("googleSlot"),
   guestBtn: $("guestBtn"),
   legalNote: $("authLegalNote"),
@@ -103,7 +104,10 @@ function toggleTheme() {
 }
 $("mobileThemeBtn").addEventListener("click", toggleTheme);
 
-/* ------------------------- Google Identity Services ------------------------- */
+/* ------------------------- Google sign-in -------------------------
+   Google renders the real button inside an iframe. Our own button sits on
+   top, so the label and spacing match the card, while clicks pass through to
+   Google's iframe and keep the working sign-in flow. */
 function googleConfigured() {
   const id = config.googleClientId || "";
   return id.length > 20 && !id.includes("PASTE_");
@@ -150,57 +154,16 @@ function handleGoogleCredential(response) {
   }
 }
 
-/* Google briefly renders an intermediate button before swapping in its final
-   iframe. Keep the slot hidden until that iframe has loaded so the shape
-   change is never visible. */
-function revealGoogleSlot(slot) {
-  slot.classList.add("ready");
-}
-
-function waitForGoogleIframe(slot) {
-  const reveal = () => revealGoogleSlot(slot);
-  const check = () => {
-    const iframe = slot.querySelector("iframe");
-    if (!iframe) return false;
-    iframe.addEventListener("load", reveal, { once: true });
-    setTimeout(reveal, 700); // fallback if load already fired
-    return true;
-  };
-  if (check()) return;
-  const interval = setInterval(() => {
-    if (check()) clearInterval(interval);
-  }, 40);
-  setTimeout(() => { clearInterval(interval); reveal(); }, 2500);
-}
-
-function renderGoogleButton() {
+function renderGoogleButton(force) {
   const slot = els.googleSlot;
-  // Google's button is already in place — don't render a second copy on reload/toggles.
-  if (slot.dataset.gsiRendered === "1") return;
-  slot.innerHTML = "";
+  if (!googleConfigured() || !window.google?.accounts?.id) return;
+  if (!slot.clientWidth) return; // signed-in view is hidden
 
-  if (!googleConfigured()) {
-    slot.innerHTML = `
-      <button class="oauth-btn" type="button" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1a6 6 0 0 1-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.1a10 10 0 0 0 0 9l3.3-2.6Z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.5l3.3 2.6A6 6 0 0 1 12 6Z"/></svg>
-        <span>Continue with Google</span>
-      </button>
-      <p class="google-hint">Add your Client ID in auth-config.js</p>`;
-    revealGoogleSlot(slot);
-    return;
-  }
-
-  if (!window.google?.accounts?.id) {
-    // Show a placeholder that already looks like the final Google button,
-    // so there is no visible shape change when Google's iframe replaces it.
-    slot.innerHTML = `
-      <button class="oauth-btn google-placeholder" type="button" disabled>
-        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
-        <span>Sign in with Google</span>
-      </button>`;
-    revealGoogleSlot(slot);
-    return;
-  }
+  const googleWidth = Math.max(200, Math.min(400, Math.round(els.googleField.clientWidth)));
+  const renderedWidth = Number(slot.dataset.gsiWidth || 0);
+  const alreadyRightSize =
+    slot.dataset.gsiRendered === "1" && Math.abs(renderedWidth - googleWidth) < 8;
+  if (!force && alreadyRightSize) return;
 
   if (googleInitializedFor !== config.googleClientId) {
     window.google.accounts.id.initialize({
@@ -211,19 +174,29 @@ function renderGoogleButton() {
     googleInitializedFor = config.googleClientId;
   }
 
-  slot.classList.remove("ready");
-  const googleWidth = Math.max(220, Math.min(400, Math.round(slot.clientWidth || 360)));
+  slot.innerHTML = "";
   window.google.accounts.id.renderButton(slot, {
     theme: "outline",
     size: "large",
     shape: "rect",
-    text: "signin_with",
+    text: "continue_with",
     width: googleWidth,
     logo_alignment: "left",
   });
   slot.dataset.gsiRendered = "1";
-  waitForGoogleIframe(slot);
+  slot.dataset.gsiWidth = String(googleWidth);
 }
+
+// The overlay swallows pointer events, so this only fires when Google's iframe
+// has not rendered yet (script still loading or blocked).
+els.googleField?.addEventListener("click", () => {
+  if (els.googleSlot.dataset.gsiRendered === "1") return;
+  toast(
+    googleConfigured()
+      ? "Google sign-in is still loading — try again in a moment"
+      : "Google sign-in isn't set up yet — use email instead"
+  );
+});
 
 els.signOutBtn.addEventListener("click", async () => {
   const db = window.SHIVANSHAI_DB;
@@ -296,8 +269,6 @@ function setMode(next) {
     els[k].textContent = "";
     els[k === "nameError" ? "name" : k === "emailError" ? "email" : "password"].classList.remove("invalid");
   });
-
-  renderGoogleButton();
 }
 
 els.switchBtn.addEventListener("click", () => setMode("login"));
@@ -459,4 +430,11 @@ els.form.addEventListener("submit", async (e) => {
       renderGoogleButton();
     }
   }, 150);
+
+  // Re-render when the oauth row switches between two columns and stacked.
+  let googleResizeTimer;
+  window.addEventListener("resize", () => {
+    clearTimeout(googleResizeTimer);
+    googleResizeTimer = setTimeout(() => renderGoogleButton(true), 160);
+  });
 })();
