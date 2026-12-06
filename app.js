@@ -554,8 +554,7 @@ function buildMessage(msg, streaming = false) {
 
   const avatar = document.createElement("div");
   avatar.className = "msg-avatar";
-  avatar.setAttribute("aria-hidden", "true");
-  if (msg.role === "user") avatar.textContent = "Y";
+  if (msg.role === "user") avatar.textContent = "S";
 
   const body = document.createElement("div");
   body.className = "msg-body";
@@ -657,7 +656,7 @@ function sendPrompt(text) {
   const thinking = document.createElement("div");
   thinking.className = "message assistant";
   thinking.innerHTML = `
-    <div class="msg-avatar" aria-hidden="true"></div>
+    <div class="msg-avatar"></div>
     <div class="msg-body"><div class="msg-name">${escapeHTML(model)}</div><div class="thinking-dots"><span></span><span></span><span></span></div></div>`;
   els.messages.appendChild(thinking);
   scrollToBottom();

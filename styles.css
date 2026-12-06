@@ -104,18 +104,11 @@ svg { width: 20px; height: 20px; flex: none; }
   text-decoration: none; color: var(--text);
   padding: 4px 8px 12px;
 }
-/* The logo is a light square holding a dark S in dark mode, and a dark
-   square holding a light S in light mode. Every logo mark reuses this. */
 .brand-mark {
   width: 22px; height: 22px; flex: none; border-radius: 6px;
   background: var(--accent);
   box-shadow: 0 0 18px var(--mark-glow);
-  display: grid; place-items: center;
-  color: var(--accent-text);
-  font-family: var(--font-display); font-size: 15px; font-weight: 500;
-  line-height: 1; letter-spacing: 0;
 }
-.brand-mark::after { content: "S"; }
 .brand-name {
   font-family: var(--font-display);
   font-size: 20px; font-weight: 500; letter-spacing: -.02em;
@@ -291,12 +284,7 @@ svg { width: 20px; height: 20px; flex: none; }
   width: 56px; height: 56px; border-radius: 16px;
   background: var(--accent);
   box-shadow: 0 0 0 1px var(--glass-line) inset, 0 0 46px var(--mark-glow);
-  display: grid; place-items: center;
-  color: var(--accent-text);
-  font-family: var(--font-display); font-size: 34px; font-weight: 500;
-  line-height: 1; letter-spacing: 0;
 }
-.orb-mark::after { content: "S"; }
 @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
 .welcome h1 {
   margin: 0 0 10px; font-family: var(--font-display); font-size: clamp(30px, 3.8vw, 40px);
@@ -344,10 +332,7 @@ svg { width: 20px; height: 20px; flex: none; }
 .message.user .msg-avatar { background: var(--active); color: var(--text); }
 .message.assistant .msg-avatar {
   color: var(--accent-text); background: var(--accent); border-radius: 8px;
-  font-family: var(--font-display); font-size: 17px; font-weight: 500;
-  line-height: 1; letter-spacing: 0;
 }
-.message.assistant .msg-avatar::after { content: "S"; }
 .msg-avatar svg { width: 18px; height: 18px; }
 .msg-body { flex: 1; min-width: 0; }
 .msg-name { font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }

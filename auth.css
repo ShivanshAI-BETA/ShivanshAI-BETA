@@ -11,7 +11,7 @@ body.auth-page {
 
 /* Soft aura orb borrowed from the chat welcome screen. */
 .auth-orb { width: 58px; height: 58px; margin: 0 auto 20px; }
-.auth-orb .orb-mark { width: 48px; height: 48px; border-radius: 13px; font-size: 29px; }
+.auth-orb .orb-mark { width: 48px; height: 48px; border-radius: 13px; }
 
 .auth-layout { min-height: 100vh; }
 
