@@ -5,8 +5,13 @@ create table if not exists public.profiles (
   display_name text,
   avatar_url text,
   provider text,
+  theme text check (theme in ('dark', 'light')),
   created_at timestamptz not null default now()
 );
+
+-- Existing projects: add the account-synced theme preference.
+alter table public.profiles
+  add column if not exists theme text check (theme in ('dark', 'light'));
 
 create table if not exists public.chats (
   id uuid primary key default gen_random_uuid(),

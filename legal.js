@@ -80,7 +80,7 @@ window.SHIVANSHAI_LEGAL = {
       <li><strong>Voice input:</strong> when you tap the microphone, your browser records a short clip (up to about two minutes). The clip is sent to a speech-to-text provider and converted into text. We do not store the recording itself. The resulting transcript is placed in the composer and is only saved if you choose to send it.</li>
       <li><strong>Guest mode:</strong> if you continue as a guest, your chats are stored only in your browser's <code>localStorage</code>, not in our database. Your messages are still sent to the AI provider when you ask for a reply.</li>
       <li><strong>Password reset:</strong> if you ask to reset your password, Supabase (through its configured email provider) sends a one-time 8-digit code to your address. We do not store that code in our code or repository.</li>
-      <li><strong>Preferences:</strong> your theme choice (light or dark) is saved in your browser's <code>localStorage</code>.</li>
+      <li><strong>Preferences:</strong> your theme choice (light or dark) is saved in your browser's <code>localStorage</code> under a random device id. If you are signed in, it is also saved to your account so the same choice follows you across devices.</li>
       <li><strong>Technical data:</strong> our hosting provider may automatically log basic request information such as IP address, browser type, and pages visited. Our API endpoints also keep a short-lived, in-memory count of requests per IP address to enforce rate limits; it is not written to a database by us.</li>
     </ul>
 

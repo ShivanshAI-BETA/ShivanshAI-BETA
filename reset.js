@@ -213,13 +213,19 @@ els.passwordToggle.addEventListener("click", () => {
 })();
 
 (function initTheme() {
-  const saved = localStorage.getItem("shivanshai.theme");
-  if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
+  const prefs = window.SHIVANSHAI_PREFS;
+  const saved = prefs?.getTheme();
+  if (saved) prefs.applyTheme(saved);
   else document.documentElement.dataset.theme = "dark";
 
   $("mobileThemeBtn").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("shivanshai.theme", next);
+    if (prefs) prefs.setTheme(next);
+    else {
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("shivanshai.theme", next);
+    }
   });
+
+  prefs?.syncFromAccount();
 })();

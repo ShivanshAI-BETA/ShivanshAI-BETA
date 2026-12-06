@@ -60,6 +60,30 @@
     );
   }
 
+  /* Theme is a per-account preference. It is not part of ensureProfile(),
+     otherwise every sign-in would overwrite the account's theme with the
+     device's current one. */
+  async function loadTheme() {
+    if (!client || !currentUser) return null;
+    const { data, error } = await client
+      .from("profiles")
+      .select("theme")
+      .eq("id", currentUser.id)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.theme === "dark" || data?.theme === "light" ? data.theme : null;
+  }
+
+  async function saveTheme(theme) {
+    if (!client || !currentUser) return;
+    if (theme !== "dark" && theme !== "light") return;
+    // Upsert covers a profile row that has not been created yet.
+    const { error } = await client
+      .from("profiles")
+      .upsert({ id: currentUser.id, theme }, { onConflict: "id" });
+    if (error) throw error;
+  }
+
   async function adoptSession(session, user) {
     const detail = session || sessionFromUser(user);
     currentUser = user;
@@ -139,6 +163,9 @@
     ready: () => ready,
     isReady: () => Boolean(client),
     isSignedIn: () => Boolean(currentUser),
+
+    loadTheme,
+    saveTheme,
 
     onAuthStateChange(callback) {
       if (!client) return () => {};

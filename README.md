@@ -24,7 +24,7 @@ No build step, frameworks, or dependencies required.
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy, regenerate, and feedback actions on replies
-- Light/dark theme (remembers your choice), responsive mobile drawer
+- Light/dark theme saved to your account when signed in, or to this device (random device id + `localStorage`) as a guest, with responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
 - Chat history saved to Supabase for signed-in users, with a local `localStorage` copy
 

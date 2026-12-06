@@ -77,6 +77,14 @@ If the SQL Editor shows any error, copy the error message and send it to me.
 
 **Already created the tables before sharing existed?** Run [`supabase-share.sql`](supabase-share.sql) once the same way. It is idempotent and adds only the `chat_shares` table, its owner-only policy, and the `get_shared_chat()` public read function. Running the full `supabase-schema.sql` again is also safe.
 
+**Account theme sync:** existing projects also need the `theme` column on `profiles`. Running the updated `supabase-schema.sql` adds it safely, or run just:
+
+```sql
+alter table public.profiles
+  add column if not exists theme text check (theme in ('dark', 'light'));
+notify pgrst, 'reload schema';
+```
+
 ---
 
 ## What is connected

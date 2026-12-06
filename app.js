@@ -7,7 +7,6 @@
    ========================================================= */
 
 const STORAGE_KEY = "shivanshai.chats.v1";
-const THEME_KEY = "shivanshai.theme";
 const USAGE_KEY = "shivanshai.usageUntil.v1";
 
 const $ = (id) => document.getElementById(id);
@@ -1075,8 +1074,12 @@ els.messages.addEventListener("click", (e) => {
 // Toolbar / misc
 els.themeBtn.addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem(THEME_KEY, next);
+  const prefs = window.SHIVANSHAI_PREFS;
+  if (prefs) prefs.setTheme(next);
+  else {
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("shivanshai.theme", next);
+  }
 });
 
 els.attachBtn.addEventListener("click", () => toast("File attachments coming soon"));
@@ -1178,8 +1181,9 @@ function applySessionToChat() {
 
 /* ------------------------- init ------------------------- */
 (function init() {
-  const savedTheme = localStorage.getItem(THEME_KEY);
-  if (savedTheme === "dark" || savedTheme === "light") document.documentElement.dataset.theme = savedTheme;
+  const prefs = window.SHIVANSHAI_PREFS;
+  const savedTheme = prefs?.getTheme();
+  if (savedTheme) prefs.applyTheme(savedTheme);
   else if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
 
   setSidebar(!isMobile());
@@ -1193,6 +1197,10 @@ function applySessionToChat() {
   renderChatList();
   renderMessages();
   applySessionToChat();
-  window.addEventListener("shivanshai:session", applySessionToChat);
+  window.addEventListener("shivanshai:session", () => {
+    applySessionToChat();
+    prefs?.syncFromAccount();
+  });
+  prefs?.syncFromAccount();
   syncFromDb();
 })();

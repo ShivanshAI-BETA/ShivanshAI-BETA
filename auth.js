@@ -99,8 +99,12 @@ function updateSessionUI() {
 /* ------------------------- theme ------------------------- */
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem("shivanshai.theme", next);
+  const prefs = window.SHIVANSHAI_PREFS;
+  if (prefs) prefs.setTheme(next);
+  else {
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("shivanshai.theme", next);
+  }
   renderGoogleButton(true);
 }
 $("mobileThemeBtn").addEventListener("click", toggleTheme);
@@ -412,8 +416,9 @@ els.form.addEventListener("submit", async (e) => {
 
 /* ------------------------- init ------------------------- */
 (function init() {
-  const saved = localStorage.getItem("shivanshai.theme");
-  if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
+  const prefs = window.SHIVANSHAI_PREFS;
+  const saved = prefs?.getTheme();
+  if (saved) prefs.applyTheme(saved);
   else document.documentElement.dataset.theme = "dark";
 
   els.strength.setAttribute("aria-hidden", "false");
@@ -421,7 +426,11 @@ els.form.addEventListener("submit", async (e) => {
   if (new URLSearchParams(window.location.search).get("mode") === "login") {
     setMode("login");
   }
-  window.addEventListener("shivanshai:session", updateSessionUI);
+  window.addEventListener("shivanshai:session", () => {
+    updateSessionUI();
+    prefs?.syncFromAccount();
+  });
+  prefs?.syncFromAccount();
   renderGoogleButton();
 
   // The GIS script is loaded with async/defer; retry until it is available.

@@ -6,11 +6,10 @@
    ========================================================= */
 
 (function () {
-  const THEME_KEY = "shivanshai.theme";
-  const savedTheme = localStorage.getItem(THEME_KEY);
-  if (savedTheme === "dark" || savedTheme === "light") {
-    document.documentElement.dataset.theme = savedTheme;
-  }
+  const prefs = window.SHIVANSHAI_PREFS;
+  const savedTheme = prefs?.getTheme();
+  if (savedTheme) prefs.applyTheme(savedTheme);
+  prefs?.syncFromAccount();
 
   const token = new URLSearchParams(window.location.search).get("t") || "";
   const loading = document.getElementById("shareLoading");
