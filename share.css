@@ -62,8 +62,14 @@ body.share-page {
   width: 42px; height: 42px; border-radius: 12px;
   background: var(--accent);
   box-shadow: 0 0 34px var(--mark-glow);
+  display: grid; place-items: center;
+  color: var(--accent-text);
+  font-family: var(--font-display); font-size: 26px; font-weight: 500;
+  line-height: 1; letter-spacing: 0;
   animation: sharePulse 1.8s ease-in-out infinite;
 }
+.share-loading-mark::after,
+.share-error-mark::after { content: "S"; }
 @keyframes sharePulse {
   0%, 100% { opacity: .55; transform: scale(.96); }
   50% { opacity: 1; transform: scale(1); }
@@ -107,7 +113,10 @@ body.share-page {
 }
 .share-message.assistant .msg-avatar {
   background: var(--accent); color: var(--accent-text); border-radius: 8px;
+  font-family: var(--font-display); font-size: 17px; font-weight: 500;
+  line-height: 1; letter-spacing: 0;
 }
+.share-message.assistant .msg-avatar::after { content: "S"; }
 .share-message .msg-body { flex: 1; min-width: 0; }
 .share-message .msg-text { font-size: 15px; line-height: 1.75; }
 .share-message.user .msg-text { color: var(--text-soft); }
@@ -120,7 +129,12 @@ body.share-page {
 .share-end-mark {
   width: 30px; height: 30px; border-radius: 9px;
   background: var(--accent); box-shadow: 0 0 24px var(--mark-glow);
+  display: grid; place-items: center;
+  color: var(--accent-text);
+  font-family: var(--font-display); font-size: 18px; font-weight: 500;
+  line-height: 1; letter-spacing: 0;
 }
+.share-end-mark::after { content: "S"; }
 .share-end p {
   max-width: 420px; margin: 16px 0 0;
   font-size: 13px; line-height: 1.6; color: var(--text-muted);

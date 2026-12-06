@@ -206,7 +206,16 @@ canvas#scene {
   border-radius: 2px;
   background: var(--l-accent);
   box-shadow: 0 0 18px rgba(255, 255, 255, .40);
+  display: grid;
+  place-items: center;
+  color: var(--l-accent-ink);
+  font-family: var(--font-display);
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
 }
+.landing-mark::after { content: "S"; }
 .landing-word {
   font-family: var(--font-display);
   font-size: 20px;
