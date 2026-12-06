@@ -52,6 +52,7 @@
 
     const avatar = document.createElement("div");
     avatar.className = "msg-avatar";
+    avatar.setAttribute("aria-hidden", "true");
     if (isUser) avatar.textContent = "Y";
 
     const body = document.createElement("div");
