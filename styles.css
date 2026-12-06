@@ -346,6 +346,18 @@ svg { width: 20px; height: 20px; flex: none; }
 }
 .msg-text ul, .msg-text ol { margin: 8px 0; padding-left: 22px; }
 .msg-text li { margin: 4px 0; }
+/* KaTeX math. The bubble uses pre-wrap for plain text, so math pins its own
+   nowrap to keep symbols on one line. Wide display equations scroll inside
+   the bubble instead of widening the page. */
+.msg-text .katex { font-size: 1.05em; }
+.msg-text .katex-html,
+.msg-text .katex-display > .katex { white-space: nowrap; }
+.msg-text .katex-display {
+  margin: .75em 0; padding: 2px 0;
+  overflow-x: auto; overflow-y: hidden;
+}
+.msg-text .katex-display:last-child { margin-bottom: 0; }
+.msg-text .katex-error { color: inherit !important; }
 .msg-actions { display: flex; gap: 2px; margin-top: 12px; opacity: 0; transition: opacity .15s ease; }
 .message:hover .msg-actions { opacity: 1; }
 .msg-actions button {

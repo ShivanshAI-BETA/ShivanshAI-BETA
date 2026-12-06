@@ -66,7 +66,7 @@
     text.className = "msg-text";
     const content = String(message.content ?? "");
     text.innerHTML = isUser
-      ? escapeHTML(content).replace(/\n/g, "<br>")
+      ? formatInlineText(content)
       : formatText(content);
 
     body.append(name, text);

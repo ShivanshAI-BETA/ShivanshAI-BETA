@@ -20,7 +20,7 @@ No build step, frameworks, or dependencies required.
 - Sidebar with new chat, searchable chat history, and delete chats
 - Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
 - Welcome screen with prompt suggestion cards
-- Real streaming answers from Groq, with lightweight markdown formatting
+- Real streaming answers from Groq, with lightweight markdown formatting and LaTeX math via KaTeX (inline `$…$`, display `$$…$$`)
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy, regenerate, and feedback actions on replies

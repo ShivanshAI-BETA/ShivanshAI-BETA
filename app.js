@@ -559,9 +559,10 @@ function buildMessage(msg, streaming = false) {
 
   const body = document.createElement("div");
   body.className = "msg-body";
+  body.dataset.raw = msg.content;
   body.innerHTML = `
     <div class="msg-name">${msg.role === "user" ? "You" : escapeHTML(msg.model || state.model)}</div>
-    <div class="msg-text">${msg.role === "user" ? escapeHTML(msg.content).replace(/\n/g, "<br>") : formatText(msg.content, streaming)}</div>
+    <div class="msg-text">${msg.role === "user" ? formatInlineText(msg.content) : formatText(msg.content, streaming)}</div>
     ${msg.role === "assistant" && !streaming ? `
     <div class="msg-actions">
       <button data-action="copy" title="Copy" aria-label="Copy response"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>
@@ -1046,7 +1047,9 @@ els.messages.addEventListener("click", (e) => {
   const btn = e.target.closest(".msg-actions button");
   if (!btn) return;
   const action = btn.dataset.action;
-  const text = btn.closest(".message").querySelector(".msg-text").innerText;
+  const message = btn.closest(".message");
+  const raw = message?.querySelector(".msg-body")?.dataset.raw;
+  const text = raw != null ? raw : message.querySelector(".msg-text").innerText;
 
   if (action === "copy") {
     navigator.clipboard?.writeText(sanitizeIdentity(text)).then(() => toast("Copied to clipboard")).catch(() => toast("Copy unavailable"));
