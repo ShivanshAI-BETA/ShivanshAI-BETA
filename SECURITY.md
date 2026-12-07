@@ -19,7 +19,7 @@ Only the publishable Supabase key belongs in `db-config.js`. Everything else liv
 | Secret | Where it belongs |
 | --- | --- |
 | `GROQ_API_KEY` | Vercel → Settings → Environment Variables (and local `.env.local`) |
-| Supabase `service_role` key | Nowhere in this repo — server-side dashboard tools only |
+| Supabase `service_role` key (`SUPABASE_SERVICE_ROLE_KEY`) | Vercel → Settings → Environment Variables (and local `.env.local` for testing). Never in `db-config.js`, client code, or git. |
 | SMTP password (Brevo/Resend) | Supabase → Authentication → SMTP Settings |
 | Google OAuth client secret | Supabase → Authentication → Providers → Google |
 | Google OAuth client ID | Public; `auth-config.js` is fine |
@@ -66,6 +66,19 @@ These settings cannot be changed from this repo:
   - `profiles`, `chats`, `messages`, `chat_shares`, and `chat_share_messages` have RLS enabled and the policies from `supabase-schema.sql`.
   - Share rows are owner-only. Anonymous readers can only call `get_shared_chat(token)`, which returns a frozen snapshot and nothing after revocation or expiry.
   - Run the schema again after any manual dashboard edits to restore the policies. Existing projects need `supabase-share.sql` once.
+- **Database → SQL Editor**
+  - Run `supabase-admin.sql` once to create `guest_sessions` and `guest_chats` with RLS enabled and no client policies.
+
+## Owner console
+
+The console lives at `admin.html` but is inert without a server-verified owner session.
+
+1. Add `SUPABASE_SERVICE_ROLE_KEY` to Vercel → Settings → Environment Variables (and local `.env.local`). Without it, `/api/admin` and `/api/guest-sync` return `503` instead of leaking data.
+2. Run `supabase-admin.sql` in Supabase.
+3. Sign in at `signup.html?mode=login&next=admin.html` with `shivanshprint11@gmail.com`.
+4. Open `admin.html`.
+
+Passwords are stored by Supabase as one-way hashes. The console can set a new password but can never display an existing one. “Sign in as user” creates a one-time magic link, opens it in a new tab, and offers a restore button for the owner session.
 
 ## Application safeguards already in place
 
@@ -73,5 +86,8 @@ These settings cannot be changed from this repo:
 - `/api/chat` and `/api/transcribe` reject cross-origin calls, cap request sizes, and rate-limit per IP.
 - Model/provider metadata is stripped from streamed replies, and the assistant is instructed to identify only as ShivanshAI.
 - Chat and profile rows are private per user through Supabase RLS.
+- `/api/admin` is gated on the server: it verifies the caller's Supabase access token and allows only `shivanshprint11@gmail.com`. Bypassing the UI with JavaScript grants nothing.
+- Admin responses are allow-listed and never return password hashes, refresh tokens, or raw provider metadata.
+- `/api/guest-sync` is write-only from the public side, rate-limited, and uses the service role server-side. Guest tables have RLS enabled with no client policies.
 - Share links use a random 192-bit URL token, are read-only, and can be revoked or given an expiry. The snapshot is frozen when the link is created, so later messages are never exposed through an old link. The public database function returns only the snapshot and never exposes user ids, emails, or profiles.
 - `vercel.json` sets `nosniff`, a strict referrer policy, a microphone-only permissions policy, frame denial, a popup-safe opener policy, and HSTS.

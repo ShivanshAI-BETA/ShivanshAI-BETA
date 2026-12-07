@@ -35,6 +35,8 @@ try {
 
 const chat = require("./api/chat.js");
 const transcribe = require("./api/transcribe.js");
+const admin = require("./api/admin.js");
+const guestSync = require("./api/guest-sync.js");
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -61,6 +63,12 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === "/api/transcribe") {
     return transcribe(req, res);
+  }
+  if (url.pathname === "/api/admin") {
+    return admin(req, res);
+  }
+  if (url.pathname === "/api/guest-sync") {
+    return guestSync(req, res);
   }
 
   let file = decodeURIComponent(url.pathname);

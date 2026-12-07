@@ -20,6 +20,8 @@
   const metaEl = document.getElementById("shareMeta");
   const thread = document.getElementById("shareThread");
 
+  document.getElementById("shareRetry")?.addEventListener("click", () => window.location.reload());
+
   function showError(message) {
     loading.hidden = true;
     doc.hidden = true;

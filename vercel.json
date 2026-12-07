@@ -18,6 +18,12 @@
     },
     "api/transcribe.js": {
       "maxDuration": 60
+    },
+    "api/admin.js": {
+      "maxDuration": 60
+    },
+    "api/guest-sync.js": {
+      "maxDuration": 30
     }
   }
 }

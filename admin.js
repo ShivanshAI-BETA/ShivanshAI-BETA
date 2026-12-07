@@ -1,0 +1,835 @@
+/* =========================================================
+   ShivanshAI — owner console UI
+
+   This file only draws the panel. Every read and write goes
+   through /api/admin, which verifies the signed-in owner on the
+   server. Hiding or editing this file grants nothing.
+   ========================================================= */
+
+const $ = (id) => document.getElementById(id);
+
+const cfg = window.SHIVANSHAI_DB_CONFIG || {};
+const configured = Boolean(
+  cfg.projectUrl &&
+    cfg.anonKey &&
+    !String(cfg.anonKey).includes("PASTE_") &&
+    window.supabase?.createClient
+);
+
+const client = configured
+  ? window.supabase.createClient(cfg.projectUrl, cfg.anonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null;
+
+const state = {
+  users: [],
+  guests: [],
+  view: "users",
+  search: "",
+  selectedId: null,
+  selectedType: null,
+  detailRequest: 0,
+  passwordUser: null,
+  passwordValue: "",
+  deleteUser: null,
+  impersonationLink: "",
+};
+
+/* ------------------------- tiny DOM helpers ------------------------- */
+function el(tag, className = "", text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function button(label, className, onClick) {
+  const node = el("button", className, label);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function initials(value) {
+  const text = String(value || "?").trim();
+  return text ? text.charAt(0).toUpperCase() : "?";
+}
+
+function fmtDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString([], {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function shortId(id) {
+  return String(id || "").slice(0, 8);
+}
+
+function toast(message) {
+  const node = $("adminToast");
+  if (!node) return;
+  node.textContent = message;
+  node.classList.add("show");
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => node.classList.remove("show"), 3200);
+}
+
+function show(name) {
+  const names = ["loading", "locked", "denied", "setup", "dashboard"];
+  names.forEach((key) => {
+    const node = $(`admin${key.charAt(0).toUpperCase()}${key.slice(1)}`);
+    if (node) node.hidden = key !== name;
+  });
+  $("adminSignOut").hidden = name !== "dashboard";
+}
+
+function setSetup(title, text, eyebrow = "Setup needed") {
+  $("adminSetupEyebrow").textContent = eyebrow;
+  $("adminSetupTitle").textContent = title;
+  $("adminSetupText").textContent = text;
+  show("setup");
+}
+
+/* ------------------------- API ------------------------- */
+async function token(forceRefresh = false) {
+  if (!client) return "";
+  if (forceRefresh) {
+    try {
+      await client.auth.refreshSession();
+    } catch { /* fall through to the stored session */ }
+  }
+  const { data } = await client.auth.getSession();
+  return data?.session?.access_token || "";
+}
+
+async function postAdmin(action, payload = {}, forceRefresh = false) {
+  const accessToken = await token(forceRefresh);
+  if (!accessToken) {
+    throw Object.assign(new Error("Sign in as the owner account to continue."), { status: 401 });
+  }
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw Object.assign(new Error(data.error || `Request failed (${res.status}).`), {
+      status: res.status,
+    });
+  }
+  return data;
+}
+
+async function api(action, payload = {}) {
+  try {
+    return await postAdmin(action, payload);
+  } catch (err) {
+    if (err.status !== 401) throw err;
+    return postAdmin(action, payload, true);
+  }
+}
+
+async function handleError(err, quiet = false) {
+  const message = err?.message || "The console could not load. Try again.";
+  if (err?.status === 401) {
+    show("locked");
+    return;
+  }
+  if (err?.status === 403) {
+    const { data } = await client.auth.getSession().catch(() => ({ data: {} }));
+    const email = data?.session?.user?.email || "";
+    $("adminDeniedText").textContent = email
+      ? `${email} is not the owner account. Sign out and use the authorized account.`
+      : "Sign out and use the authorized account.";
+    show("denied");
+    return;
+  }
+  if (err?.status === 503) {
+    setSetup("Admin backend isn't connected", message, "Setup needed");
+    return;
+  }
+  if (quiet) {
+    toast(message);
+    return;
+  }
+  setSetup("The console couldn't load", message, "Connection problem");
+}
+
+/* ------------------------- overview ------------------------- */
+function renderStats(stats) {
+  const set = (id, value) => {
+    const node = $(id);
+    if (node) node.textContent = Number(value || 0).toLocaleString();
+  };
+  set("statAccounts", stats?.accounts);
+  set("statChats", stats?.chats);
+  set("statMessages", stats?.messages);
+  set("statGuests", stats?.guests);
+}
+
+async function loadOverview({ quiet = false } = {}) {
+  if (!quiet) show("loading");
+  const refresh = $("adminRefresh");
+  if (quiet) {
+    refresh.disabled = true;
+    $("adminRefreshLabel").textContent = "Refreshing…";
+  }
+  try {
+    const data = await api("overview");
+    state.users = Array.isArray(data.users) ? data.users : [];
+    state.guests = Array.isArray(data.guests) ? data.guests : [];
+    renderStats(data.stats);
+    if (data.admin) {
+      $("adminSub").textContent = `Signed in as ${data.admin}. Use this console only for support, safety, and maintenance.`;
+    }
+    const backup = sessionStorage.getItem("shivanshai.admin.backup");
+    $("adminRestoreBanner").hidden = !backup;
+    show("dashboard");
+    renderList();
+  } catch (err) {
+    await handleError(err, quiet);
+  } finally {
+    if (quiet) {
+      refresh.disabled = false;
+      $("adminRefreshLabel").textContent = "Refresh";
+    }
+  }
+}
+
+/* ------------------------- list ------------------------- */
+function matches(value, query) {
+  return String(value || "").toLowerCase().includes(query);
+}
+
+function userMatches(user, query) {
+  return (
+    matches(user.email, query) ||
+    matches(user.name, query) ||
+    matches(user.id, query) ||
+    matches(user.provider, query)
+  );
+}
+
+function guestMatches(guest, query) {
+  return (
+    matches(guest.device_id, query) ||
+    matches(guest.ip, query) ||
+    matches(guest.user_agent, query)
+  );
+}
+
+function markActiveRow() {
+  document.querySelectorAll(".admin-list-row").forEach((row) => {
+    const active =
+      row.dataset.id === state.selectedId && row.dataset.type === state.selectedType;
+    row.classList.toggle("active", active);
+    row.setAttribute("aria-current", active ? "true" : "false");
+  });
+}
+
+function renderList() {
+  const list = $("adminList");
+  list.textContent = "";
+  const query = state.search.trim().toLowerCase();
+  const isUsers = state.view === "users";
+  const rows = isUsers
+    ? state.users.filter((user) => !query || userMatches(user, query))
+    : state.guests.filter((guest) => !query || guestMatches(guest, query));
+
+  $("adminListLabel").textContent = isUsers ? "Accounts" : "Guests";
+  $("adminListCount").textContent = rows.length.toLocaleString();
+  $("adminListEmpty").hidden = rows.length > 0;
+
+  rows.forEach((item) => {
+    const row = el("button", "admin-list-row");
+    row.type = "button";
+    row.dataset.id = item.id;
+    row.dataset.type = isUsers ? "user" : "guest";
+
+    const avatar = el("span", "admin-avatar", initials(isUsers ? item.name || item.email : "G"));
+    const copy = el("span", "admin-list-copy");
+    const side = el("span", "admin-list-side");
+
+    if (isUsers) {
+      copy.append(el("strong", "", item.name || item.email || "Unnamed account"));
+      copy.append(el("span", "", item.email || "No email"));
+      const provider = item.provider === "google" ? "Gmail" : item.provider || "Email";
+      side.append(el("span", "admin-badge", provider));
+      side.append(el("small", "", `${(item.chats || []).length} chats`));
+    } else {
+      copy.append(el("strong", "", `Guest ${shortId(item.device_id)}`));
+      copy.append(el("span", "", item.ip ? `IP ${item.ip}` : "No IP recorded"));
+      side.append(el("span", "admin-badge", "Guest"));
+      side.append(el("small", "", `${Number(item.chat_count || 0)} chats`));
+    }
+
+    row.append(avatar, copy, side);
+    row.addEventListener("click", () => {
+      if (isUsers) selectUser(item);
+      else selectGuest(item);
+    });
+    list.append(row);
+  });
+
+  markActiveRow();
+}
+
+/* ------------------------- detail helpers ------------------------- */
+function detailShell() {
+  const detail = $("adminDetail");
+  detail.textContent = "";
+  return detail;
+}
+
+function detailLoading(label) {
+  const detail = detailShell();
+  const wrap = el("div", "admin-detail-empty");
+  wrap.append(el("span", "admin-detail-mark"));
+  wrap.append(el("h2", "", "Loading…"));
+  wrap.append(el("p", "", label));
+  detail.append(wrap);
+}
+
+function metaLine(pairs) {
+  const meta = el("div", "admin-detail-meta");
+  pairs.forEach(([label, value]) => {
+    const item = el("span");
+    item.append(el("strong", "", `${label}: `));
+    item.append(document.createTextNode(value || "—"));
+    meta.append(item);
+  });
+  return meta;
+}
+
+function chatBlock(chat) {
+  const block = el("div", "admin-chat");
+  const head = el("div", "admin-chat-head");
+  head.append(el("strong", "", chat.title || "Untitled conversation"));
+  head.append(el("span", "", fmtDate(chat.updated_at)));
+
+  const messages = Array.isArray(chat.messages) ? chat.messages : [];
+  const sub = el("p", "admin-chat-sub", `${chat.model || "ShivanshAI-1.1"} · ${messages.length} messages`);
+  block.append(head, sub);
+
+  if (!messages.length) {
+    block.append(el("p", "admin-chat-empty", "No messages in this conversation."));
+    return block;
+  }
+
+  messages.forEach((message) => {
+    const row = el("div", "admin-msg");
+    const label = message.role === "user" ? "User" : "Assistant";
+    row.append(el("span", "admin-msg-role", label));
+    row.append(el("p", "admin-msg-text", message.content || ""));
+    block.append(row);
+  });
+
+  return block;
+}
+
+function emptyChats(message) {
+  return el("p", "admin-chat-empty", message);
+}
+
+function selectUser(user) {
+  state.selectedType = "user";
+  state.selectedId = user.id;
+  markActiveRow();
+  const requestId = ++state.detailRequest;
+  detailLoading(`Opening ${user.email || "this account"}…`);
+
+  api("user_detail", { userId: user.id })
+    .then((data) => {
+      if (requestId !== state.detailRequest) return;
+      renderUserDetail(data.user || user, Array.isArray(data.chats) ? data.chats : []);
+    })
+    .catch((err) => {
+      if (requestId !== state.detailRequest) return;
+      const detail = detailShell();
+      const wrap = el("div", "admin-detail-empty");
+      wrap.append(el("h2", "", "Couldn't open this account"));
+      wrap.append(el("p", "", err.message || "Try refreshing the console."));
+      detail.append(wrap);
+    });
+}
+
+function renderUserDetail(user, chats) {
+  const detail = detailShell();
+  const head = el("div", "admin-detail-head");
+
+  const identity = el("div", "admin-detail-id");
+  identity.append(el("span", "admin-avatar", initials(user.name || user.email)));
+  const copy = el("div");
+  copy.append(el("h2", "", user.name || user.email || "Unnamed account"));
+  copy.append(el("p", "", user.email || "No email on file"));
+  identity.append(copy);
+
+  const actions = el("div", "admin-detail-actions");
+  actions.append(button("Sign in as user", "admin-small-btn primary", () => signInAs(user)));
+  actions.append(button("Set password", "admin-small-btn", () => openPassword(user)));
+  actions.append(button("Delete", "admin-small-btn danger", () => openDelete(user)));
+  head.append(identity, actions);
+
+  const provider = user.provider === "google" ? "Google" : user.provider || "Email";
+  const meta = metaLine([
+    ["Provider", provider],
+    ["Joined", fmtDate(user.created_at)],
+    ["Last sign-in", fmtDate(user.last_sign_in_at)],
+    ["User ID", user.id],
+  ]);
+
+  const note = el(
+    "p",
+    "admin-detail-note",
+    "Passwords are stored by Supabase as one-way hashes and cannot be viewed. Use “Set password” to replace one. Every action here is checked again on the server."
+  );
+
+  const body = el("div", "admin-detail-body");
+  if (!chats.length) {
+    body.append(emptyChats("This account has no saved chats."));
+  } else {
+    chats.forEach((chat) => body.append(chatBlock(chat)));
+  }
+
+  detail.append(head, meta, note, body);
+}
+
+function selectGuest(guest) {
+  state.selectedType = "guest";
+  state.selectedId = guest.id;
+  markActiveRow();
+  const requestId = ++state.detailRequest;
+  detailLoading(`Opening guest ${shortId(guest.device_id)}…`);
+
+  api("guest_detail", { guestId: guest.id })
+    .then((data) => {
+      if (requestId !== state.detailRequest) return;
+      renderGuestDetail(data.guest || guest, Array.isArray(data.chats) ? data.chats : []);
+    })
+    .catch((err) => {
+      if (requestId !== state.detailRequest) return;
+      const detail = detailShell();
+      const wrap = el("div", "admin-detail-empty");
+      wrap.append(el("h2", "", "Couldn't open this guest"));
+      wrap.append(el("p", "", err.message || "Try refreshing the console."));
+      detail.append(wrap);
+    });
+}
+
+function renderGuestDetail(guest, chats) {
+  const detail = detailShell();
+  const head = el("div", "admin-detail-head");
+
+  const identity = el("div", "admin-detail-id");
+  identity.append(el("span", "admin-avatar", "G"));
+  const copy = el("div");
+  copy.append(el("h2", "", `Guest ${shortId(guest.device_id)}`));
+  copy.append(el("p", "", guest.device_id || "No device id"));
+  identity.append(copy);
+
+  const actions = el("div", "admin-detail-actions");
+  actions.append(
+    button("Copy device ID", "admin-small-btn", () => copyText(guest.device_id, "Device id copied"))
+  );
+  if (guest.ip) {
+    actions.append(button("Copy IP", "admin-small-btn", () => copyText(guest.ip, "IP copied")));
+  }
+  head.append(identity, actions);
+
+  const meta = metaLine([
+    ["IP", guest.ip || "—"],
+    ["First seen", fmtDate(guest.first_seen)],
+    ["Last seen", fmtDate(guest.last_seen)],
+    ["Chats", String(Number(guest.chat_count || 0))],
+    ["Device", guest.device_id || "—"],
+  ]);
+
+  const note = el(
+    "p",
+    "admin-detail-note",
+    "Guest chats are saved with the request IP and a random device id. They are not linked to an account."
+  );
+
+  const body = el("div", "admin-detail-body");
+  if (guest.user_agent) {
+    body.append(el("p", "admin-chat-sub", `Browser: ${guest.user_agent}`));
+  }
+  if (!chats.length) {
+    body.append(emptyChats("This guest has no saved chats."));
+  } else {
+    chats.forEach((chat) => body.append(chatBlock(chat)));
+  }
+
+  detail.append(head, meta, note, body);
+}
+
+/* ------------------------- clipboard ------------------------- */
+async function copyText(value, message) {
+  const text = String(value || "");
+  if (!text) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(message || "Copied");
+    return true;
+  } catch {
+    try {
+      const input = document.createElement("textarea");
+      input.value = text;
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.append(input);
+      input.select();
+      const ok = document.execCommand("copy");
+      input.remove();
+      if (ok) toast(message || "Copied");
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/* ------------------------- sign in as user ------------------------- */
+function backupAdminSession() {
+  try {
+    const backup = {};
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (
+        (key.startsWith("sb-") && key.includes("auth-token")) ||
+        key === "shivanshai.session.v1" ||
+        key === "shivanshai.chats.v1"
+      ) {
+        backup[key] = localStorage.getItem(key);
+      }
+    }
+    sessionStorage.setItem("shivanshai.admin.backup", JSON.stringify(backup));
+  } catch {
+    /* session storage may be unavailable */
+  }
+}
+
+async function signInAs(user) {
+  if (!user.email) {
+    toast("This account has no email address to sign in with.");
+    return;
+  }
+
+  try {
+    const data = await api("generate_link", { email: user.email });
+    state.impersonationLink = data.link || "";
+    backupAdminSession();
+    try {
+      await client.auth.stopAutoRefresh?.();
+    } catch { /* ignore */ }
+
+    const copied = await copyText(state.impersonationLink, "User sign-in link copied");
+    const opened = window.open(state.impersonationLink, "_blank", "noopener,noreferrer");
+    $("adminRestoreBanner").hidden = false;
+    toast(
+      opened
+        ? "Opened a user session in a new tab"
+        : copied
+          ? "Popup blocked — sign-in link copied"
+          : "Popup blocked — use Copy link in the banner"
+    );
+  } catch (err) {
+    toast(err.message || "Could not create a sign-in link.");
+  }
+}
+
+async function restoreAdminSession() {
+  const raw = sessionStorage.getItem("shivanshai.admin.backup");
+  if (!raw) {
+    location.reload();
+    return;
+  }
+  try {
+    const backup = JSON.parse(raw);
+    Object.entries(backup).forEach(([key, value]) => {
+      if (typeof value === "string") localStorage.setItem(key, value);
+    });
+    sessionStorage.removeItem("shivanshai.admin.backup");
+  } catch {
+    /* fall through to reload */
+  }
+  location.reload();
+}
+
+/* ------------------------- password dialog ------------------------- */
+function strongPassword() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_";
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) out += alphabet[bytes[i] % alphabet.length];
+  return out;
+}
+
+function openPassword(user) {
+  state.passwordUser = user;
+  state.passwordValue = "";
+  $("passwordFor").textContent = user.email || user.name || "This account";
+  $("adminPassword").value = "";
+  $("adminPasswordConfirm").value = "";
+  $("adminPasswordError").textContent = "";
+  $("adminPasswordError").classList.remove("ok");
+  $("adminCopyPassword").hidden = true;
+  $("adminSavePassword").textContent = "Update password";
+  $("adminSavePassword").disabled = false;
+  $("passwordModal").showModal();
+  setTimeout(() => $("adminPassword").focus(), 40);
+}
+
+async function savePassword(event) {
+  event.preventDefault();
+  const user = state.passwordUser;
+  if (!user) return;
+
+  const password = $("adminPassword").value;
+  const confirm = $("adminPasswordConfirm").value;
+  const error = $("adminPasswordError");
+  error.classList.remove("ok");
+
+  if (password.length < 8) {
+    error.textContent = "Use at least 8 characters.";
+    return;
+  }
+  if (password !== confirm) {
+    error.textContent = "The two passwords don't match.";
+    return;
+  }
+
+  const submit = $("adminSavePassword");
+  submit.disabled = true;
+  submit.textContent = "Updating…";
+  error.textContent = "";
+
+  try {
+    await api("set_password", { userId: user.id, password });
+    state.passwordValue = password;
+    $("adminCopyPassword").hidden = false;
+    error.textContent = "Password updated. Copy it now if you need to share it.";
+    error.classList.add("ok");
+    submit.textContent = "Updated";
+    toast("Password updated");
+  } catch (err) {
+    error.textContent = err.message || "Could not update the password.";
+    submit.disabled = false;
+    submit.textContent = "Update password";
+  }
+}
+
+/* ------------------------- delete dialog ------------------------- */
+function openDelete(user) {
+  state.deleteUser = user;
+  $("deleteFor").textContent = user.email || user.name || "This account";
+  $("adminDeleteConfirm").value = "";
+  $("adminDeleteBtn").disabled = true;
+  $("adminDeleteError").textContent = "";
+  $("adminDeleteBtn").textContent = "Delete account";
+  $("deleteModal").showModal();
+  setTimeout(() => $("adminDeleteConfirm").focus(), 40);
+}
+
+function syncDeleteButton() {
+  const user = state.deleteUser;
+  const value = $("adminDeleteConfirm").value.trim().toLowerCase();
+  $("adminDeleteBtn").disabled = !user || value !== String(user.email || "").toLowerCase();
+  $("adminDeleteError").textContent = "";
+}
+
+async function deleteUser(event) {
+  event.preventDefault();
+  const user = state.deleteUser;
+  if (!user) return;
+
+  const confirmEmail = $("adminDeleteConfirm").value.trim();
+  if (confirmEmail.toLowerCase() !== String(user.email || "").toLowerCase()) {
+    $("adminDeleteError").textContent = "Type the account email exactly.";
+    return;
+  }
+
+  const submit = $("adminDeleteBtn");
+  submit.disabled = true;
+  submit.textContent = "Deleting…";
+  $("adminDeleteError").textContent = "";
+
+  try {
+    await api("delete_user", { userId: user.id, confirmEmail });
+    $("deleteModal").close();
+    state.deleteUser = null;
+    if (state.selectedId === user.id && state.selectedType === "user") {
+      state.selectedId = null;
+      state.selectedType = null;
+      detailShell().append(
+        (() => {
+          const wrap = el("div", "admin-detail-empty");
+          wrap.append(el("span", "admin-detail-mark"));
+          wrap.append(el("h2", "", "Account deleted"));
+          wrap.append(el("p", "", "The account and its saved data were removed."));
+          return wrap;
+        })()
+      );
+    }
+    toast("Account deleted");
+    await loadOverview({ quiet: true });
+  } catch (err) {
+    $("adminDeleteError").textContent = err.message || "Could not delete the account.";
+    submit.disabled = false;
+    submit.textContent = "Delete account";
+  }
+}
+
+/* ------------------------- bindings ------------------------- */
+function bind() {
+  $("adminThemeBtn").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    const prefs = window.SHIVANSHAI_PREFS;
+    if (prefs) prefs.setTheme(next);
+    else {
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem("shivanshai.theme", next);
+      } catch { /* ignore */ }
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", next === "light" ? "#f2f2f3" : "#050506");
+  });
+
+  const signOut = async () => {
+    try {
+      await client?.auth?.signOut?.();
+    } catch { /* ignore */ }
+    try {
+      localStorage.removeItem("shivanshai.session.v1");
+    } catch { /* ignore */ }
+    window.location.href = "signup.html?mode=login&next=admin.html";
+  };
+  $("adminSignOut").addEventListener("click", signOut);
+  $("adminSwitchBtn").addEventListener("click", signOut);
+
+  $("adminRestoreBtn").addEventListener("click", restoreAdminSession);
+  $("adminCopyLinkBtn")?.addEventListener("click", () =>
+    copyText(state.impersonationLink, "User sign-in link copied")
+  );
+
+  document.querySelectorAll(".admin-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      state.view = tab.dataset.view === "guests" ? "guests" : "users";
+      document.querySelectorAll(".admin-tab").forEach((node) => {
+        const active = node === tab;
+        node.classList.toggle("active", active);
+        node.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      renderList();
+    });
+  });
+
+  $("adminSearch").addEventListener("input", () => {
+    state.search = $("adminSearch").value;
+    renderList();
+  });
+
+  $("adminRefresh").addEventListener("click", () => loadOverview({ quiet: true }));
+
+  $("adminGeneratePassword").addEventListener("click", () => {
+    const value = strongPassword();
+    $("adminPassword").value = value;
+    $("adminPasswordConfirm").value = value;
+    state.passwordValue = value;
+    $("adminCopyPassword").hidden = false;
+    $("adminPasswordError").textContent = "";
+    $("adminPasswordError").classList.remove("ok");
+    $("adminPassword").focus();
+  });
+
+  $("adminCopyPassword").addEventListener("click", () =>
+    copyText(state.passwordValue || $("adminPassword").value, "Password copied")
+  );
+
+  $("passwordForm").addEventListener("submit", savePassword);
+  $("deleteForm").addEventListener("submit", deleteUser);
+  $("adminDeleteConfirm").addEventListener("input", syncDeleteButton);
+
+  $("adminPassword").addEventListener("input", () => {
+    $("adminPasswordError").textContent = "";
+    $("adminPasswordError").classList.remove("ok");
+  });
+  $("adminPasswordConfirm").addEventListener("input", () => {
+    $("adminPasswordError").textContent = "";
+    $("adminPasswordError").classList.remove("ok");
+  });
+
+  document.querySelectorAll("[data-close]").forEach((node) => {
+    node.addEventListener("click", () => {
+      const dialog = $(node.dataset.close);
+      if (dialog?.open) dialog.close();
+    });
+  });
+
+  ["passwordModal", "deleteModal"].forEach((id) => {
+    const dialog = $(id);
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      if (id === "passwordModal") {
+        state.passwordUser = null;
+        state.passwordValue = "";
+        $("adminPassword").value = "";
+        $("adminPasswordConfirm").value = "";
+      } else {
+        state.deleteUser = null;
+      }
+    });
+  });
+}
+
+/* ------------------------- boot ------------------------- */
+(async function init() {
+  const prefs = window.SHIVANSHAI_PREFS;
+  const saved = prefs?.getTheme();
+  if (saved) prefs.applyTheme(saved);
+
+  bind();
+
+  if (!configured) {
+    setSetup(
+      "Database configuration is missing",
+      "db-config.js could not be loaded, so the console cannot reach Supabase.",
+      "Setup needed"
+    );
+    return;
+  }
+
+  const { data } = await client.auth.getSession();
+  if (!data?.session) {
+    show("locked");
+    return;
+  }
+
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT" || !session) show("locked");
+  });
+
+  await loadOverview();
+})();

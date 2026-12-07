@@ -85,6 +85,28 @@ function showCodeStep() {
   els.code.focus();
 }
 
+/* A gentle resend cooldown keeps people from firing off duplicate codes
+   and makes it obvious when a new one can be requested. */
+let resendTimer = null;
+function startResendCooldown(seconds = 30) {
+  clearInterval(resendTimer);
+  let left = seconds;
+  const paint = () => {
+    if (left <= 0) {
+      clearInterval(resendTimer);
+      resendTimer = null;
+      els.resendBtn.disabled = false;
+      els.resendBtn.textContent = "Resend code";
+      return;
+    }
+    els.resendBtn.disabled = true;
+    els.resendBtn.textContent = `Resend in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    left -= 1;
+  };
+  paint();
+  resendTimer = setInterval(paint, 1000);
+}
+
 /* Fallback for the default "click this link" Recovery email. The link signs
    the user in with a recovery session, so only a new password is needed. */
 function showLinkPasswordStep() {
@@ -120,6 +142,7 @@ async function requestCode() {
     await window.SHIVANSHAI_DB.sendPasswordReset(email);
     pendingEmail = email;
     showCodeStep();
+    startResendCooldown();
     toast("Code sent — check your inbox");
   } catch (err) {
     showFailure(err);
@@ -174,20 +197,22 @@ els.form.addEventListener("submit", (e) => {
 });
 
 els.resendBtn.addEventListener("click", async () => {
+  if (els.resendBtn.disabled) return;
   els.resendBtn.disabled = true;
   try {
     await window.SHIVANSHAI_DB?.ready?.();
     await window.SHIVANSHAI_DB.sendPasswordReset(pendingEmail);
     toast("A new code is on its way");
+    startResendCooldown();
   } catch (err) {
     showFailure(err);
-  } finally {
     els.resendBtn.disabled = false;
   }
 });
 
 els.code.addEventListener("input", () => {
   els.code.value = els.code.value.replace(/\D/g, "").slice(0, 8);
+  if (els.code.value.length === 8) els.password.focus();
 });
 
 els.passwordToggle.addEventListener("click", () => {
@@ -228,4 +253,22 @@ els.passwordToggle.addEventListener("click", () => {
   });
 
   prefs?.syncFromAccount();
+})();
+
+(function initResetEntry() {
+  const params = new URLSearchParams(window.location.search);
+  const email = params.get("email") || "";
+  if (email) els.email.value = email;
+
+  // Carry a safe relative page through reset so sign-in still lands there.
+  const next = params.get("next") || "";
+  if (/^[a-zA-Z0-9-]+\.html$/.test(next)) {
+    document.querySelectorAll('a[href="signup.html?mode=login"]').forEach((link) => {
+      link.href = `signup.html?mode=login&next=${encodeURIComponent(next)}`;
+    });
+  }
+
+  if (window.matchMedia("(pointer: fine)").matches) {
+    (email ? els.submit : els.email).focus();
+  }
 })();

@@ -39,21 +39,9 @@
         </div>
       </div>
 
-      <nav class="chat-list" id="chatList" aria-label="Chat history">
-        <div class="chat-group">
-          <p class="group-label">Today</p>
-          <button class="chat-item active" data-chat-id="welcome">
-            <svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-3.2-.7L4 20l1.6-4.6A7.5 7.5 0 1 1 20 11.5Z"/></svg>
-            <span class="chat-title">New conversation</span>
-          </button>
-        </div>
-      </nav>
+      <nav class="chat-list" id="chatList" aria-label="Chat history"></nav>
 
       <div class="sidebar-bottom">
-        <button class="sidebar-link" id="upgradeBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4L12 3Z"/><path d="M19 17.5 20 20l2.5 1-2.5 1-1 2.5-1-2.5L15 21l2.5-1 1-2.5Z"/></svg>
-          <span>Upgrade plan</span>
-        </button>
         <button class="sidebar-link" id="helpBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></svg>
           <span>Help &amp; support</span>
@@ -99,18 +87,13 @@
                 <span><strong>ShivanshAI-1.1 Pro</strong><small>Deep reasoning for complex tasks</small></span>
                 <svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L19 7"/></svg>
               </button>
-              <div class="menu-divider"></div>
-              <button class="model-option" id="modelInfoBtn">
-                <span class="option-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none"/></svg></span>
-                <span><strong>About these models</strong><small>Learn what each model can do</small></span>
-              </button>
             </div>
           </div>
         </div>
 
         <div class="topbar-right">
-          <span class="status-pill"><span class="status-dot"></span> Online</span>
-          <button class="icon-btn" id="shareBtn" title="Share chat" aria-label="Share chat">
+          <span class="status-pill" id="statusPill"><span class="status-dot"></span><span id="statusText">Online</span></span>
+          <button class="icon-btn" id="shareBtn" title="Start a chat to share" aria-label="Share chat" disabled>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
           </button>
           <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
@@ -127,7 +110,7 @@
           <div class="welcome-orb" aria-hidden="true">
             <span class="orb-mark" aria-hidden="true"></span>
           </div>
-          <h1>What can I help with, Shivansh?</h1>
+          <h1 id="welcomeTitle">What can I help with?</h1>
           <p class="welcome-sub">Ask anything, draft something, or think through an idea — I'm here for it.</p>
 
           <div class="suggestions" id="suggestions">
@@ -153,6 +136,11 @@
         <div class="messages" id="messages" hidden></div>
       </section>
 
+      <button class="scroll-latest" id="scrollLatest" type="button" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m0 0 6-6m-6 6-6-6"/></svg>
+        <span>Jump to latest</span>
+      </button>
+
       <!-- ============ USAGE BANNER ============ -->
       <div class="usage-banner" id="usageBanner" role="status" aria-live="polite" hidden>
         <span class="usage-banner-dot" aria-hidden="true"></span>
@@ -163,19 +151,14 @@
       <div class="composer-area">
         <form class="composer" id="composer">
           <div class="composer-inner">
-            <button type="button" class="composer-icon" id="attachBtn" title="Attach files" aria-label="Attach files">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
             <textarea id="promptInput" rows="1" placeholder="Ask ShivanshAI anything" aria-label="Message ShivanshAI"></textarea>
             <div class="composer-actions">
-              <button type="button" class="composer-icon tools-btn" id="toolsBtn" title="Tools" aria-label="Tools">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m14.7 6.3 3 3M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="M13 7 17 11"/></svg>
-              </button>
               <button type="button" class="composer-icon" id="micBtn" title="Voice input" aria-label="Start voice input" aria-pressed="false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
               </button>
               <button type="submit" class="send-btn" id="sendBtn" aria-label="Send message" disabled>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+                <svg class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+                <svg class="stop-icon" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
               </button>
             </div>
           </div>
@@ -184,6 +167,43 @@
       </div>
     </main>
   </div>
+
+  <!-- Help dialog -->
+  <dialog class="share-modal help-modal" id="helpModal" aria-labelledby="helpTitle">
+    <div class="share-card">
+      <div class="share-head">
+        <div>
+          <h2 id="helpTitle">Help &amp; shortcuts</h2>
+          <p class="share-sub">Work faster, and know exactly where your chats live.</p>
+        </div>
+        <button type="button" class="icon-btn" id="helpClose" aria-label="Close help dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="help-body">
+        <section class="help-section">
+          <h3>Keyboard</h3>
+          <dl class="help-keys">
+            <div><dt>New chat</dt><dd><kbd>⌘</kbd><kbd>K</kbd></dd></div>
+            <div><dt>Send message</dt><dd><kbd>Enter</kbd></dd></div>
+            <div><dt>New line</dt><dd><kbd>Shift</kbd><kbd>Enter</kbd></dd></div>
+            <div><dt>Close a menu</dt><dd><kbd>Esc</kbd></dd></div>
+          </dl>
+        </section>
+        <section class="help-section">
+          <h3>Your chats</h3>
+          <p>Signed in, every thread is saved to your account and follows you to any device. Guest chats stay in this browser only, so create an account when you want them to follow you.</p>
+          <p>Use the share button for a read-only snapshot link. Set an expiry or revoke it whenever you like — later messages never change a link you already shared.</p>
+        </section>
+      </div>
+
+      <div class="help-foot">
+        <a class="share-primary" href="mailto:privacy@shivanshai.app?subject=ShivanshAI%20help">Email support</a>
+        <span class="share-hint">Replies usually within a day.</span>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Share dialog -->
   <dialog class="share-modal" id="shareModal" aria-labelledby="shareTitle">
@@ -199,7 +219,7 @@
       </div>
 
       <div class="share-state" id="shareAuth" hidden>
-        <p><strong>Sign in to share.</strong> Shared links are stored with your account, so guest chats that stay on this device can't be shared.</p>
+        <p><strong>Sign in to share.</strong> Shared links are stored with your account, so guest chats aren't tied to an account and can't be shared.</p>
         <a class="share-primary" href="signup.html">Sign in or create an account</a>
       </div>
 
@@ -238,7 +258,10 @@
   </dialog>
 
   <!-- Toast -->
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast">
+    <span id="toastText" role="status" aria-live="polite"></span>
+    <button type="button" class="toast-action" id="toastAction" hidden></button>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" integrity="sha384-cMkvdD8LoxVzGF/RPUKAcvmm49FQ0oxwDF3BGKtDXcEc+T1b2N+teh/OJfpU0jr6" crossorigin="anonymous"></script>

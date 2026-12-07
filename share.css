@@ -141,6 +141,16 @@ body.share-page {
   font-size: 13.5px; line-height: 1.65; color: var(--text-muted);
 }
 .share-error .share-eyebrow { margin: 0 0 10px; }
+.share-error-actions {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  margin-top: 18px;
+}
+.share-error-actions .share-open-strong { margin-top: 0; }
+.share-error-link {
+  font-size: 12.5px; font-weight: 500; color: var(--text-muted);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.share-error-link:hover { color: var(--text); }
 
 /* ---------- Footer ---------- */
 .share-footer {

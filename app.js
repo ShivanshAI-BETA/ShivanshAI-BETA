@@ -20,22 +20,25 @@ const els = {
   newChatBtn: $("newChatBtn"),
   searchChats: $("searchChats"),
   chatList: $("chatList"),
-  upgradeBtn: $("upgradeBtn"),
   helpBtn: $("helpBtn"),
+  helpModal: $("helpModal"),
+  helpClose: $("helpClose"),
   userProfile: $("userProfile"),
   modelPickerBtn: $("modelPickerBtn"),
   modelMenu: $("modelMenu"),
   welcome: $("welcome"),
+  welcomeTitle: $("welcomeTitle"),
   suggestions: $("suggestions"),
   messages: $("messages"),
   conversation: $("conversation"),
+  scrollLatest: $("scrollLatest"),
   composer: $("composer"),
   promptInput: $("promptInput"),
   sendBtn: $("sendBtn"),
-  attachBtn: $("attachBtn"),
-  toolsBtn: $("toolsBtn"),
   micBtn: $("micBtn"),
   themeBtn: $("themeBtn"),
+  statusPill: $("statusPill"),
+  statusText: $("statusText"),
   shareBtn: $("shareBtn"),
   shareModal: $("shareModal"),
   shareClose: $("shareClose"),
@@ -50,8 +53,9 @@ const els = {
   shareRevokeRow: $("shareRevokeRow"),
   shareRevokeBtn: $("shareRevokeBtn"),
   topAvatar: $("topAvatar"),
-  modelInfoBtn: $("modelInfoBtn"),
   toast: $("toast"),
+  toastText: $("toastText"),
+  toastAction: $("toastAction"),
   usageBanner: $("usageBanner"),
   usageBannerText: $("usageBannerText"),
 };
@@ -66,6 +70,8 @@ const state = {
   currentId: null,
   model: "ShivanshAI-1.1",
   streaming: false,
+  stopped: false,
+  abort: null,
   usageUntil: readUsageUntil(),
 };
 
@@ -123,6 +129,79 @@ function scheduleDbSync() {
 function persist() {
   saveChats();
   scheduleDbSync();
+  scheduleGuestSync();
+}
+
+/* Guest snapshots: guest chats stay in this browser, but a write-only copy is
+   saved to the server so the owner console can review abuse and support cases.
+   The endpoint never returns another guest's data. */
+let guestSyncTimer = null;
+
+function guestModeActive() {
+  try {
+    const session = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null");
+    return session?.provider === "guest";
+  } catch {
+    return false;
+  }
+}
+
+function guestPayload() {
+  const deviceId = window.SHIVANSHAI_PREFS?.deviceId;
+  if (!deviceId) return null;
+
+  // Newest first, and bounded, so a very long history still syncs a
+  // reviewable snapshot instead of failing the request body limit.
+  const MAX_CHARS = 320_000;
+  const ordered = [...state.chats].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const chats = [];
+  let size = 0;
+
+  for (const chat of ordered) {
+    if (chats.length >= 200 || size > MAX_CHARS) break;
+    const messages = [];
+    for (const message of chat.messages || []) {
+      if (messages.length >= 200) break;
+      const content = String(message.content || "").slice(0, 12_000);
+      size += content.length;
+      messages.push({ role: message.role, content });
+      if (size > MAX_CHARS) break;
+    }
+    chats.push({
+      id: chat.id,
+      title: chat.title,
+      model: chat.model,
+      updatedAt: chat.updatedAt,
+      messages,
+    });
+  }
+
+  return JSON.stringify({ deviceId, chats });
+}
+
+function scheduleGuestSync(delay = 1400) {
+  if (!guestModeActive()) return;
+  clearTimeout(guestSyncTimer);
+  guestSyncTimer = setTimeout(() => {
+    const body = guestPayload();
+    if (!body) return;
+    fetch("/api/guest-sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => { /* offline or not configured */ });
+  }, delay);
+}
+
+function flushGuestSync() {
+  if (!guestModeActive()) return;
+  const body = guestPayload();
+  if (!body || !navigator.sendBeacon) return;
+  navigator.sendBeacon(
+    "/api/guest-sync",
+    new Blob([body], { type: "application/json" })
+  );
 }
 
 async function syncFromDb() {
@@ -158,11 +237,24 @@ function currentChat() {
   return state.chats.find((c) => c.id === state.currentId) || null;
 }
 
-function toast(message) {
-  els.toast.textContent = message;
+function toast(message, actionLabel = "", onAction = null) {
+  if (els.toastText) els.toastText.textContent = message;
+  else els.toast.textContent = message;
+
+  if (els.toastAction) {
+    els.toastAction.hidden = !actionLabel;
+    els.toastAction.textContent = actionLabel;
+    els.toastAction.onclick = onAction
+      ? () => {
+          onAction();
+          els.toast.classList.remove("show");
+        }
+      : null;
+  }
+
   els.toast.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => els.toast.classList.remove("show"), 2400);
+  toast._t = setTimeout(() => els.toast.classList.remove("show"), actionLabel ? 6000 : 2400);
 }
 
 /* ------------------------- usage limit ------------------------- */
@@ -394,9 +486,15 @@ async function finishRecording() {
 }
 
 /* Call the serverless proxy and forward each text delta. */
-async function streamAssistant(messages, model, onDelta) {
+async function streamAssistant(messages, model, onDelta, signal) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 65_000);
+
+  const forwardAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", forwardAbort, { once: true });
+  }
 
   let response;
   try {
@@ -413,6 +511,8 @@ async function streamAssistant(messages, model, onDelta) {
         ? "The model took too long to answer. Try again."
         : "Couldn't reach the model. Check your connection and try again."
     );
+  } finally {
+    signal?.removeEventListener("abort", forwardAbort);
   }
 
   if (!response.ok) {
@@ -519,26 +619,30 @@ function renderChatList() {
       els.chatList.appendChild(group);
       lastGroup = label;
     }
-    const btn = document.createElement("button");
-    btn.className = "chat-item" + (chat.id === state.currentId ? " active" : "");
-    btn.dataset.chatId = chat.id;
-    btn.innerHTML = `
-      <svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-3.2-.7L4 20l1.6-4.6A7.5 7.5 0 1 1 20 11.5Z"/></svg>
-      <span class="chat-title">${escapeHTML(chat.title)}</span>
-      <span class="chat-delete" title="Delete chat" role="button" aria-label="Delete chat">
+    const row = document.createElement("div");
+    row.className = "chat-item" + (chat.id === state.currentId ? " active" : "");
+    row.dataset.chatId = chat.id;
+    row.innerHTML = `
+      <button type="button" class="chat-open">
+        <svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-3.2-.7L4 20l1.6-4.6A7.5 7.5 0 1 1 20 11.5Z"/></svg>
+        <span class="chat-title">${escapeHTML(chat.title)}</span>
+      </button>
+      <button type="button" class="chat-delete" title="Delete chat" aria-label="Delete ${escapeHTML(chat.title)}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2m-8 0 1 13h8l1-13"/></svg>
-      </span>`;
-    els.chatList.appendChild(btn);
+      </button>`;
+    els.chatList.appendChild(row);
   }
 }
 
 /* ------------------------- messages ------------------------- */
 function renderMessages() {
   const chat = currentChat();
+  updateShareAvailability();
   if (!chat || !chat.messages.length) {
     els.welcome.hidden = false;
     els.messages.hidden = true;
     els.messages.innerHTML = "";
+    updateScrollLatest();
     return;
   }
   els.welcome.hidden = true;
@@ -580,7 +684,40 @@ function scrollToBottom(smooth = false) {
       top: els.conversation.scrollHeight,
       behavior: smooth ? "smooth" : "auto",
     });
+    updateScrollLatest();
   });
+}
+
+function nearBottom() {
+  const c = els.conversation;
+  return c.scrollHeight - c.scrollTop - c.clientHeight < 96;
+}
+
+function updateScrollLatest() {
+  if (!els.scrollLatest) return;
+  els.scrollLatest.hidden = els.messages.hidden || nearBottom();
+}
+
+function setStatus(text, tone = "ready") {
+  if (els.statusText) els.statusText.textContent = text;
+  if (els.statusPill) els.statusPill.dataset.state = tone;
+}
+
+function updateShareAvailability() {
+  if (!els.shareBtn) return;
+  const chat = currentChat();
+  const canShare = Boolean(chat && chat.messages.length);
+  els.shareBtn.disabled = !canShare;
+  els.shareBtn.title = canShare ? "Share chat" : "Start a chat to share";
+  els.shareBtn.setAttribute("aria-label", canShare ? "Share chat" : "Start a chat to share");
+}
+
+function setSendMode(streaming) {
+  const btn = els.sendBtn;
+  if (!btn) return;
+  btn.classList.toggle("stopping", streaming);
+  btn.setAttribute("aria-label", streaming ? "Stop generating" : "Send message");
+  btn.title = streaming ? "Stop generating" : "Send message";
 }
 
 function openChat(id) {
@@ -636,7 +773,11 @@ function sendPrompt(text) {
   updateSendBtn();
 
   state.streaming = true;
-  els.sendBtn.disabled = true;
+  state.stopped = false;
+  state.abort = new AbortController();
+  setSendMode(true);
+  setStatus("Thinking…", "busy");
+  updateSendBtn();
 
   const model = chat.model || state.model;
   const assistantMsg = { role: "assistant", content: "", model };
@@ -668,8 +809,10 @@ function sendPrompt(text) {
 
   const paint = (final = false) => {
     if (!target) return;
+    const pinned = nearBottom();
     target.innerHTML = formatText(assistantMsg.content, !final);
-    scrollToBottom();
+    if (pinned) scrollToBottom();
+    updateScrollLatest();
   };
 
   const schedulePaint = () => {
@@ -713,6 +856,10 @@ function sendPrompt(text) {
     chat.updatedAt = Date.now();
     persist();
     state.streaming = false;
+    state.abort = null;
+    state.stopped = false;
+    setSendMode(false);
+    setStatus("Ready");
     updateSendBtn();
     if (!state.usageUntil) els.promptInput.focus();
   };
@@ -723,7 +870,7 @@ function sendPrompt(text) {
         assistantMsg.content = sanitizeIdentity(assistantMsg.content + delta);
         mount();
         schedulePaint();
-      });
+      }, state.abort.signal);
 
       if (!assistantMsg.content.trim()) {
         settle("**No answer came back.** Try asking again.");
@@ -731,6 +878,11 @@ function sendPrompt(text) {
       }
       settle();
     } catch (error) {
+      if (state.stopped) {
+        settle(assistantMsg.content.trim() ? assistantMsg.content : "**Stopped.**");
+        return;
+      }
+
       if (error?.status === 429) {
         const wait = Math.max(1000, Number(error.retryAfterMs) || 60_000);
         applyUsageLock(Date.now() + wait);
@@ -760,8 +912,17 @@ function autoResize() {
 }
 
 function updateSendBtn() {
-  els.sendBtn.disabled =
-    state.usageUntil > Date.now() || state.streaming || !els.promptInput.value.trim();
+  els.sendBtn.disabled = state.streaming
+    ? false
+    : state.usageUntil > Date.now() || !els.promptInput.value.trim();
+}
+
+function stopStreaming() {
+  if (!state.streaming) return;
+  state.stopped = true;
+  state.abort?.abort();
+  setStatus("Stopped");
+  toast("Stopped generating");
 }
 
 /* ------------------------- share links ------------------------- */
@@ -958,6 +1119,10 @@ async function revokeChatShare() {
 /* ------------------------- events ------------------------- */
 els.composer.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (state.streaming) {
+    stopStreaming();
+    return;
+  }
   sendPrompt(els.promptInput.value);
 });
 
@@ -990,15 +1155,24 @@ els.chatList.addEventListener("click", (e) => {
   if (del) {
     e.stopPropagation();
     const id = del.closest(".chat-item").dataset.chatId;
-    state.chats = state.chats.filter((c) => c.id !== id);
+    const index = state.chats.findIndex((c) => c.id === id);
+    if (index < 0) return;
+    const [removed] = state.chats.splice(index, 1);
     if (state.currentId === id) state.currentId = null;
-    persist();
+    saveChats();
     window.SHIVANSHAI_DB?.deleteChat?.(id).catch((err) =>
       console.warn("ShivanshAI DB: delete failed", err)
     );
     renderChatList();
     renderMessages();
-    toast("Chat deleted");
+    toast("Chat deleted", "Undo", () => {
+      state.chats.splice(Math.min(index, state.chats.length), 0, removed);
+      if (!state.currentId) state.currentId = removed.id;
+      persist();
+      renderChatList();
+      renderMessages();
+      toast("Chat restored");
+    });
     return;
   }
   const item = e.target.closest(".chat-item");
@@ -1055,15 +1229,17 @@ els.messages.addEventListener("click", (e) => {
   } else if (action === "regenerate") {
     const chat = currentChat();
     if (!chat || state.streaming) return;
-    const lastUser = [...chat.messages].reverse().find((m) => m.role === "user");
-    if (!lastUser) return;
-    chat.messages = chat.messages.filter((m) => m.role !== "assistant");
+    const lastUserIndex = chat.messages.map((m) => m.role).lastIndexOf("user");
+    if (lastUserIndex < 0) return;
+    const lastUser = chat.messages[lastUserIndex];
+    chat.messages.splice(lastUserIndex);
     chat.updatedAt = Date.now();
     persist();
     renderMessages();
     els.promptInput.value = lastUser.content;
+    autoResize();
     updateSendBtn();
-    toast("Response cleared — press send to regenerate");
+    sendPrompt(lastUser.content);
   } else if (action === "good") {
     toast("Thanks for the feedback!");
   } else if (action === "bad") {
@@ -1082,8 +1258,6 @@ els.themeBtn.addEventListener("click", () => {
   }
 });
 
-els.attachBtn.addEventListener("click", () => toast("File attachments coming soon"));
-els.toolsBtn.addEventListener("click", () => toast("Tools coming soon"));
 els.micBtn.addEventListener("click", () => {
   if (voice.busy || voice.starting) return;
   if (voice.recorder) {
@@ -1096,6 +1270,13 @@ els.micBtn.addEventListener("click", () => {
   }
   startRecording();
 });
+
+els.scrollLatest?.addEventListener("click", () => {
+  scrollToBottom(true);
+  updateScrollLatest();
+});
+els.conversation.addEventListener("scroll", updateScrollLatest, { passive: true });
+
 els.shareBtn.addEventListener("click", openShareDialog);
 els.shareClose.addEventListener("click", () => els.shareModal.close());
 els.shareModal.addEventListener("click", (e) => {
@@ -1112,11 +1293,12 @@ els.shareCopyBtn.addEventListener("click", async () => {
 });
 els.shareCreateBtn.addEventListener("click", saveChatShare);
 els.shareRevokeBtn.addEventListener("click", revokeChatShare);
-els.upgradeBtn.addEventListener("click", () => toast("Plans coming soon"));
-els.helpBtn.addEventListener("click", () => toast("Help center coming soon"));
-els.modelInfoBtn.addEventListener("click", () => {
-  els.modelMenu.hidden = true;
-  toast("ShivanshAI-1.1 is the default model in this preview");
+els.helpBtn.addEventListener("click", () => {
+  if (!els.helpModal.open) els.helpModal.showModal();
+});
+els.helpClose.addEventListener("click", () => els.helpModal.close());
+els.helpModal.addEventListener("click", (e) => {
+  if (e.target === els.helpModal) els.helpModal.close();
 });
 
 document.addEventListener("keydown", (e) => {
@@ -1135,8 +1317,16 @@ window.addEventListener("resize", () => {
   setSidebar(!isMobile() ? !els.sidebar.classList.contains("collapsed") : false);
 });
 
+window.addEventListener("online", () => {
+  if (!state.streaming) setStatus("Ready");
+});
+window.addEventListener("offline", () => {
+  if (!state.streaming) setStatus("Offline", "offline");
+});
+
 window.addEventListener("pagehide", () => {
   if (voice.recorder) stopRecording({ discard: true });
+  flushGuestSync();
 });
 
 /* ------------------------- signed-in session in chat ------------------------- */
@@ -1148,14 +1338,20 @@ function applySessionToChat() {
 
   const isGuest = session.provider === "guest";
   const initial = (session.name || session.email || "S").charAt(0).toUpperCase();
+  const first = (session.name || session.email || "").trim().split(/[\s@]+/)[0];
   const sidebarAvatar = document.querySelector(".user-profile .avatar");
   const name = document.querySelector(".user-meta strong");
   const sub = document.querySelector(".user-meta small");
 
+  if (els.welcomeTitle) {
+    const greeting = !isGuest && first && first.length <= 20 ? `, ${first}` : "";
+    els.welcomeTitle.textContent = `What can I help with${greeting}?`;
+  }
+
   if (name) name.textContent = session.name || "ShivanshAI user";
   if (sub) {
     sub.textContent = isGuest
-      ? "Guest mode — chats stay on this device"
+      ? "Guest mode — chats saved to this device"
       : session.provider === "google"
         ? "Signed in with Google"
         : "Signed in with email";
@@ -1191,12 +1387,15 @@ function applySessionToChat() {
   renderMessages();
   applyUsageLock();
   updateSendBtn();
+  setStatus(navigator.onLine === false ? "Offline" : "Ready", navigator.onLine === false ? "offline" : "ready");
+  if (window.matchMedia("(pointer: fine)").matches && !state.usageUntil) els.promptInput.focus();
 
   const first = state.chats.find((c) => c.messages.length);
   if (first) state.currentId = first.id;
   renderChatList();
   renderMessages();
   applySessionToChat();
+  scheduleGuestSync(700);
   window.addEventListener("shivanshai:session", () => {
     applySessionToChat();
     prefs?.syncFromAccount();

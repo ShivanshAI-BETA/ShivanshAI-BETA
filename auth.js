@@ -10,6 +10,19 @@ const $ = (id) => document.getElementById(id);
 const SESSION_KEY = "shivanshai.session.v1";
 const config = window.SHIVANSHAI_AUTH_CONFIG || {};
 
+/* A relative page only, so a crafted ?next= cannot send anyone off-site. */
+function nextTarget() {
+  const raw = new URLSearchParams(window.location.search).get("next") || "";
+  return /^[a-zA-Z0-9-]+\.html$/.test(raw) ? raw : "";
+}
+
+function goNext() {
+  const next = nextTarget();
+  if (!next) return false;
+  window.location.href = next;
+  return true;
+}
+
 const els = {
   form: $("authForm"),
   signedOut: $("authSignedOut"),
@@ -151,7 +164,10 @@ function handleGoogleCredential(response) {
   if (db?.isReady) {
     db.ready()
       .then(() => db.signInWithGoogleToken(response.credential))
-      .then(() => { els.signedInNote.textContent = "Account connected — chats will sync"; })
+      .then(() => {
+        els.signedInNote.textContent = "Account connected — chats will sync";
+        goNext();
+      })
       .catch((err) => {
         console.warn("ShivanshAI DB: Google sign-in failed", err);
         toast("Google sign-in worked, but cloud saving failed — check Supabase Google settings");
@@ -229,8 +245,9 @@ els.signOutBtn.addEventListener("click", async () => {
 });
 
 /* ------------------------- guest ------------------------- */
-/* Guest mode is a local session only: chats live in this browser and are
-   never sent to Supabase. Signing up later keeps those chats and moves them
+/* Guest mode is a local session: chats live in this browser under a random
+   device id. A write-only snapshot is also saved on the server for owner
+   support/safety review. Signing up later keeps those chats and moves them
    to the new account. */
 function startGuest() {
   saveSession({
@@ -278,7 +295,16 @@ function setMode(next) {
 }
 
 els.switchBtn.addEventListener("click", () => setMode("login"));
-els.forgot.addEventListener("click", () => { window.location.href = "reset.html"; });
+els.forgot.addEventListener("click", () => {
+  const email = els.email.value.trim();
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const params = new URLSearchParams();
+  if (valid) params.set("email", email);
+  const next = nextTarget();
+  if (next) params.set("next", next);
+  const query = params.toString();
+  window.location.href = "reset.html" + (query ? "?" + query : "");
+});
 
 /* ------------------------- password strength ------------------------- */
 function scorePassword(value) {
@@ -388,6 +414,7 @@ els.form.addEventListener("submit", async (e) => {
       if (session) {
         updateSessionUI();
         toast("Account created — you're signed in");
+        if (goNext()) return;
       } else {
         els.password.value = "";
         els.strength.dataset.level = "0";
@@ -400,6 +427,7 @@ els.form.addEventListener("submit", async (e) => {
       await db.signInWithEmail(email, password);
       updateSessionUI();
       toast("Welcome back!");
+      if (goNext()) return;
     }
   } catch (err) {
     const message = authErrorMessage(err);
@@ -423,6 +451,11 @@ els.form.addEventListener("submit", async (e) => {
 
   els.strength.setAttribute("aria-hidden", "false");
   updateSessionUI();
+  const existing = getSession();
+  if (existing && existing.provider && existing.provider !== "guest" && nextTarget()) {
+    window.location.replace(nextTarget());
+    return;
+  }
   if (new URLSearchParams(window.location.search).get("mode") === "login") {
     setMode("login");
   }
@@ -432,6 +465,13 @@ els.form.addEventListener("submit", async (e) => {
   });
   prefs?.syncFromAccount();
   renderGoogleButton();
+
+  if (window.matchMedia("(pointer: fine)").matches && !getSession()) {
+    const signedOut = $("authSignedOut");
+    if (signedOut && !signedOut.hidden) {
+      (mode === "signup" ? els.name : els.email).focus();
+    }
+  }
 
   // The GIS script is loaded with async/defer; retry until it is available.
   let attempts = 0;
