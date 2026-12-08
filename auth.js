@@ -36,6 +36,7 @@ const els = {
   googleName: $("googleName"),
   googleEmail: $("googleEmail"),
   signedInNote: $("signedInNote"),
+  adminPanel: $("adminPanelLink"),
   signOutBtn: $("signOutBtn"),
   title: $("authTitle"),
   subtitle: $("authSubtitle"),
@@ -101,6 +102,10 @@ function updateSessionUI() {
       session.provider === "google"
         ? "Signed in securely with Google"
         : "Signed in with email and password";
+    if (els.adminPanel) {
+      els.adminPanel.hidden =
+        String(session.email || "").trim().toLowerCase() !== "shivanshprint11@gmail.com";
+    }
     const hasPhoto = Boolean(session.picture);
     els.googleAvatar.hidden = !hasPhoto;
     els.googleInitial.hidden = hasPhoto;

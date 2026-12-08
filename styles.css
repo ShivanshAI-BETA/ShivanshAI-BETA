@@ -156,6 +156,8 @@ svg { width: 20px; height: 20px; flex: none; }
   transition: background .12s ease, color .12s ease;
 }
 .sidebar-link { gap: 9px; padding: 8px 10px; text-align: left; font-size: 13.5px; }
+.sidebar-link[hidden] { display: none; }
+.admin-link { margin-top: 2px; }
 .chat-item { gap: 2px; padding-right: 4px; }
 .chat-item:hover, .sidebar-link:hover { background: var(--hover); color: var(--text); }
 .chat-item.active { background: var(--active); color: var(--text); }

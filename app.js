@@ -21,6 +21,7 @@ const els = {
   searchChats: $("searchChats"),
   chatList: $("chatList"),
   helpBtn: $("helpBtn"),
+  adminLink: $("adminLink"),
   helpModal: $("helpModal"),
   helpClose: $("helpClose"),
   userProfile: $("userProfile"),
@@ -1360,6 +1361,13 @@ function applySessionToChat() {
   if (isGuest) {
     if (els.userProfile) els.userProfile.title = "Create an account to save your chats across devices";
     if (els.topAvatar) els.topAvatar.setAttribute("aria-label", "Create an account to save your chats");
+  }
+
+  if (els.adminLink) {
+    const isOwner =
+      !isGuest &&
+      String(session.email || "").trim().toLowerCase() === "shivanshprint11@gmail.com";
+    els.adminLink.hidden = !isOwner;
   }
 
   [sidebarAvatar, els.topAvatar].forEach((node) => {
