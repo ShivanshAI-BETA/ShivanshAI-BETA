@@ -60,9 +60,9 @@ Sharing requires an account because the snapshot is stored in Supabase. Open a c
 
 The owner console lives at `admin.html` and is inert without a server-verified owner session. Accounts, chats, guest snapshots, password resets, impersonation, and bans are handled through `POST /api/admin`; every action is re-checked on the server against `shivanshprint11@gmail.com`.
 
-**Existing projects:** run [`supabase-admin.sql`](supabase-admin.sql) once to add the guest tables, then [`supabase-bans.sql`](supabase-bans.sql) for `user_bans`, and [`supabase-grants.sql`](supabase-grants.sql) so the server-side secret key can read profiles/chats/messages and read/write the guest and ban tables.
+**Existing projects:** run [`supabase-admin.sql`](supabase-admin.sql) once to add the guest tables, then [`supabase-bans.sql`](supabase-bans.sql) for `user_bans`, [`supabase-ip-bans.sql`](supabase-ip-bans.sql) for guest IP bans, and [`supabase-grants.sql`](supabase-grants.sql) so the server-side secret key can read profiles/chats/messages and read/write the guest and ban tables.
 
-Bans can be timed (1 hour, 24 hours, 7 days, 30 days) or permanent, and can be revoked at any time. A ban is written to `user_bans` and mirrored to Supabase Auth's `ban_duration`, so it blocks new sign-ins and active sessions immediately. Banned accounts see `banned.html`, which shows the reason, the end date, and returns them to the app automatically once the ban is revoked or expires. The owner account cannot be banned from the console.
+Bans can last any length from one minute to five years, or be permanent, and can be revoked at any time. An account ban is written to `user_bans` and mirrored to Supabase Auth's `ban_duration`, so it blocks new sign-ins and active sessions immediately. Guest chats are not tied to an account, so a guest ban blocks the request IP through `ip_bans`; signed-in accounts are moderated separately. Banned people see `banned.html`, which shows the reason, the end date, and returns them to the app within about two seconds once the ban is revoked or expires. The owner account cannot be banned from the console.
 
 ## Security
 

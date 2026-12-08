@@ -213,16 +213,22 @@
         </button>
       </div>
       <p class="admin-modal-note" id="banFor"></p>
-      <p class="admin-modal-help">The ban takes effect immediately. The account is blocked from the app and from signing in, and is shown the moderation notice. You can revoke it at any time.</p>
-      <label class="admin-field">
+      <p class="admin-modal-help" id="banHelp">The ban takes effect immediately. The account is blocked from the app and from signing in, and is shown the moderation notice. You can revoke it at any time.</p>
+      <div class="admin-field">
         <span>Ban length</span>
-        <select id="adminBanDuration">
-          <option value="1h">1 hour</option>
-          <option value="24h" selected>24 hours</option>
-          <option value="7d">7 days</option>
-          <option value="30d">30 days</option>
-          <option value="perm">Permanent</option>
-        </select>
+        <div class="admin-duration">
+          <input type="number" id="adminBanAmount" min="1" max="2628000" step="1" value="24" inputmode="numeric" aria-label="Ban length amount" />
+          <select id="adminBanUnit" aria-label="Ban length unit">
+            <option value="minutes">Minutes</option>
+            <option value="hours" selected>Hours</option>
+            <option value="days">Days</option>
+            <option value="weeks">Weeks</option>
+          </select>
+        </div>
+      </div>
+      <label class="admin-perm">
+        <input type="checkbox" id="adminBanPermanent" />
+        <span>Permanent — never expires</span>
       </label>
       <label class="admin-field">
         <span>Reason (optional)</span>

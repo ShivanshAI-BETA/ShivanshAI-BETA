@@ -17,6 +17,7 @@ const {
   rateLimit,
   getConfig,
   supabaseFetch,
+  ipBanForIp,
 } = require("./_admin.js");
 
 const MAX_CHATS = 200;
@@ -63,6 +64,18 @@ module.exports = async function handler(req, res) {
   const ip = clientIp(req);
   if (!rateLimit(`guest-sync:${ip}`, 120, 60_000)) {
     return json(res, 429, { error: "Too many requests." });
+  }
+
+  const ipBan = await ipBanForIp(ip);
+  if (ipBan) {
+    return json(res, 403, {
+      error: "You've been banned from ShivanshAI by its Moderation team.",
+      code: "banned",
+      scope: "ip",
+      reason: ipBan.reason || "",
+      permanent: Boolean(ipBan.permanent),
+      expiresAt: ipBan.expiresAt || null,
+    });
   }
 
   let body;

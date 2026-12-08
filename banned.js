@@ -10,13 +10,13 @@
 const $ = (id) => document.getElementById(id);
 
 const view = {
+  lead: $("bannedLead"),
   status: $("bannedStatus"),
   reasonRow: $("bannedReasonRow"),
   reason: $("bannedReason"),
   untilRow: $("bannedUntilRow"),
   until: $("bannedUntil"),
   note: $("bannedNote"),
-  retry: $("bannedRetry"),
   signOut: $("bannedSignOut"),
 };
 
@@ -25,6 +25,7 @@ const state = {
   checking: false,
   lastCheck: 0,
   expiredHandled: false,
+  signedIn: true,
 };
 
 function projectRef() {
@@ -118,6 +119,11 @@ function renderBan(data) {
   state.expiresAt = data.expiresAt || null;
   state.expiredHandled = false;
 
+  const isGuest = data.scope === "ip";
+  view.lead.textContent = isGuest
+    ? "Access from this network has been suspended by its Moderation team."
+    : "Access to ShivanshAI has been suspended by its Moderation team.";
+
   if (data.permanent || !state.expiresAt) {
     view.status.textContent = "Permanent ban";
     view.untilRow.hidden = true;
@@ -146,26 +152,20 @@ function showRetryError() {
 async function check(force = false) {
   if (state.checking) return;
   const now = Date.now();
-  if (!force && now - state.lastCheck < 4_000) return;
+  if (!force && now - state.lastCheck < 1_500) return;
   state.lastCheck = now;
 
   state.checking = true;
-  view.retry.disabled = true;
-  view.retry.textContent = "Checking…";
 
   const token = await readAccessToken();
-  if (!token) {
-    redirectToSignIn();
-    return;
-  }
 
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     const response = await fetch("/api/ban-status", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: "{}",
       cache: "no-store",
     });
@@ -184,8 +184,13 @@ async function check(force = false) {
       showRetryError();
       return;
     }
+
+    state.signedIn = Boolean(data.signedIn);
+    // A guest IP ban has no account to sign out of.
+    view.signOut.hidden = !state.signedIn;
+
     if (!data.banned) {
-      window.location.replace("app.html");
+      window.location.replace(state.signedIn ? "app.html" : "index.html");
       return;
     }
     renderBan(data);
@@ -193,8 +198,6 @@ async function check(force = false) {
     showRetryError();
   } finally {
     state.checking = false;
-    view.retry.disabled = false;
-    view.retry.textContent = "Check again";
   }
 }
 
@@ -207,7 +210,6 @@ function signOut() {
   window.location.replace("signup.html?mode=login");
 }
 
-view.retry.addEventListener("click", () => check(true));
 view.signOut.addEventListener("click", signOut);
 
 document.addEventListener("visibilitychange", () => {
@@ -218,6 +220,8 @@ window.addEventListener("focus", () => check(true));
 setInterval(() => {
   if (state.expiresAt) updateCountdown();
 }, 1_000);
-setInterval(() => check(false), 20_000);
+// Check often so a revoked or expired ban returns to the app almost
+// instantly instead of waiting for a long poll.
+setInterval(() => check(false), 2_000);
 
 check(true);

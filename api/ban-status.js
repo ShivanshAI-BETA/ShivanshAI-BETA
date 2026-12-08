@@ -13,6 +13,7 @@ const {
   getBearer,
   accountFromToken,
   banForUser,
+  ipBanForIp,
   supabaseFetch,
   clientIp,
   rateLimit,
@@ -41,11 +42,29 @@ module.exports = async function handler(req, res) {
   }
 
   const token = getBearer(req);
-  // Guests have no account and cannot be banned.
-  if (!token) return json(res, 200, { ok: true, signedIn: false, banned: false });
 
-  if (!rateLimit(`ban-status:${clientIp(req)}`, 120, 60_000)) {
+  if (!rateLimit(`ban-status:${clientIp(req)}`, 300, 60_000)) {
     return json(res, 429, { error: "Too many checks. Try again shortly." });
+  }
+
+  // Guests have no account, so a guest ban is keyed by request IP.
+  if (!token) {
+    const ipBan = await ipBanForIp(clientIp(req));
+    if (!ipBan) {
+      return json(res, 200, { ok: true, signedIn: false, banned: false });
+    }
+    return json(res, 200, {
+      ok: true,
+      signedIn: false,
+      banned: true,
+      scope: "ip",
+      reason: ipBan.reason || "",
+      permanent: Boolean(ipBan.permanent),
+      expiresAt: ipBan.expiresAt || null,
+      bannedAt: ipBan.bannedAt || null,
+      bannedBy: ipBan.bannedBy || "",
+      ip: ipBan.ip || "",
+    });
   }
 
   const account = await accountFromToken(token);
@@ -92,6 +111,7 @@ module.exports = async function handler(req, res) {
     ok: true,
     signedIn: true,
     banned: true,
+    scope: "account",
     reason: ban.reason || "",
     permanent: Boolean(ban.permanent),
     expiresAt: ban.expiresAt || null,

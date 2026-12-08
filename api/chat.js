@@ -31,7 +31,7 @@ const MODELS = {
 };
 const DEFAULT_MODEL = "ShivanshAI-1.1";
 
-const { getBearer, accountFromToken, banForUser } = require("./_admin.js");
+const { getBearer, accountFromToken, banForUser, ipBanForIp } = require("./_admin.js");
 
 const SYSTEM_PROMPT = [
   "You are ShivanshAI, a thoughtful, private AI assistant.",
@@ -207,6 +207,7 @@ module.exports = async function handler(req, res) {
       return json(res, 403, {
         error: "You've been banned from ShivanshAI by its Moderation team.",
         code: "banned",
+        scope: "account",
         reason: ban?.reason || "",
         permanent: Boolean(ban?.permanent),
         expiresAt: ban?.expiresAt || null,
@@ -223,9 +224,23 @@ module.exports = async function handler(req, res) {
       return json(res, 403, {
         error: "You've been banned from ShivanshAI by its Moderation team.",
         code: "banned",
+        scope: "account",
         reason: ban.reason || "",
         permanent: Boolean(ban.permanent),
         expiresAt: ban.expiresAt || null,
+      });
+    }
+  } else {
+    // Guests have no account, so a guest ban is keyed by request IP.
+    const ipBan = await ipBanForIp(clientIp(req));
+    if (ipBan) {
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "ip",
+        reason: ipBan.reason || "",
+        permanent: Boolean(ipBan.permanent),
+        expiresAt: ipBan.expiresAt || null,
       });
     }
   }

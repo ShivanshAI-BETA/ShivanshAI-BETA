@@ -205,7 +205,14 @@ function scheduleGuestSync(delay = 1400) {
       headers: { "Content-Type": "application/json" },
       body,
       keepalive: true,
-    }).catch(() => { /* offline or not configured */ });
+    })
+      .then((response) => {
+        if (response.status === 403) {
+          banRedirecting = true;
+          window.location.replace("banned.html");
+        }
+      })
+      .catch(() => { /* offline or not configured */ });
   }, delay);
 }
 
@@ -1422,25 +1429,24 @@ function applySessionToChat() {
   });
 }
 
-/* ------------------------- account ban gate ------------------------- */
+/* ------------------------- moderation ban gate ------------------------- */
 async function checkAccountBan() {
   if (banRedirecting) return true;
   let token = "";
   try {
     token = (await window.SHIVANSHAI_DB?.getAccessToken?.()) || "";
   } catch {
-    return false;
+    /* fall through: treat as a guest */
   }
-  // Guests have no account token and cannot be banned.
-  if (!token) return false;
+
+  // Signed-in accounts are checked by token; guests are checked by IP.
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   try {
     const response = await fetch("/api/ban-status", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: "{}",
       cache: "no-store",
     });

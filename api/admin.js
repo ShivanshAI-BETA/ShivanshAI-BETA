@@ -13,6 +13,8 @@
      generate_link   create a one-time sign-in link for an account
      ban_user        ban an account for a set time or permanently
      unban_user      revoke an account ban immediately
+     ban_ip          ban guest access from an IP for a set time or permanently
+     unban_ip        revoke an IP ban immediately
      delete_user     remove an account and its data (email-confirmed)
    ========================================================= */
 
@@ -27,23 +29,56 @@ const {
   requireAdmin,
   banForUser,
   activeBanFromRow,
+  normalizeIp,
+  isIpLike,
+  ipBanForIp,
 } = require("./_admin.js");
 
-const BAN_DURATIONS = {
+// Legacy preset values are still accepted so an old console tab cannot
+// break, but the UI now sends an exact durationMs or permanent: true.
+const LEGACY_BAN_DURATIONS = {
   "1h": 60 * 60 * 1000,
   "24h": 24 * 60 * 60 * 1000,
   "7d": 7 * 24 * 60 * 60 * 1000,
   "30d": 30 * 24 * 60 * 60 * 1000,
 };
-// Supabase Auth parses ban_duration with Go durations, which have no
-// "d" unit, so longer bans are sent in hours.
-const BAN_AUTH_DURATIONS = {
-  "1h": "1h",
-  "24h": "24h",
-  "7d": "168h",
-  "30d": "720h",
-};
+const MIN_BAN_MS = 60 * 1000; // one minute
+const MAX_BAN_MS = 5 * 365 * 24 * 60 * 60 * 1000; // five years
 const PERMANENT_BAN_DURATION = "876000h"; // about 100 years
+
+// Supabase Auth reads ban_duration as a Go duration and has no "d" unit.
+function goDuration(ms) {
+  let seconds = Math.max(60, Math.round(ms / 1000));
+  const hours = Math.floor(seconds / 3600);
+  seconds -= hours * 3600;
+  const minutes = Math.floor(seconds / 60);
+  seconds -= minutes * 60;
+  let out = "";
+  if (hours) out += `${hours}h`;
+  if (minutes) out += `${minutes}m`;
+  if (seconds) out += `${seconds}s`;
+  return out || "1m";
+}
+
+function resolveBanWindow(body) {
+  if (body?.permanent === true || body?.duration === "perm") {
+    return { permanent: true, expiresAt: null, authDuration: PERMANENT_BAN_DURATION };
+  }
+
+  let ms = Number(body?.durationMs);
+  if (!Number.isFinite(ms) || ms <= 0) {
+    ms = LEGACY_BAN_DURATIONS[String(body?.duration || "")] || 0;
+  }
+  if (!Number.isFinite(ms) || ms < MIN_BAN_MS) return null;
+  ms = Math.min(ms, MAX_BAN_MS);
+
+  return {
+    permanent: false,
+    durationMs: ms,
+    expiresAt: new Date(Date.now() + ms).toISOString(),
+    authDuration: goDuration(ms),
+  };
+}
 
 async function listAllUsers() {
   const users = [];
@@ -121,6 +156,7 @@ module.exports = async function handler(req, res) {
         chatsRes,
         guestsRes,
         bansRes,
+        ipBansRes,
         accountCount,
         chatCount,
         messageCount,
@@ -139,6 +175,10 @@ module.exports = async function handler(req, res) {
           "/rest/v1/user_bans?select=*&order=banned_at.desc&limit=2000",
           { service: true }
         ),
+        supabaseFetch(
+          "/rest/v1/ip_bans?select=*&order=banned_at.desc&limit=2000",
+          { service: true }
+        ),
         countRows("profiles"),
         countRows("chats"),
         countRows("messages"),
@@ -148,6 +188,7 @@ module.exports = async function handler(req, res) {
       const chats = Array.isArray(chatsRes.data) ? chatsRes.data : [];
       const guests = Array.isArray(guestsRes.data) ? guestsRes.data : [];
       const banRows = Array.isArray(bansRes.data) ? bansRes.data : [];
+      const ipBanRows = Array.isArray(ipBansRes.data) ? ipBansRes.data : [];
 
       const chatsByUser = new Map();
       for (const chat of chats) {
@@ -171,6 +212,15 @@ module.exports = async function handler(req, res) {
         if (active) bansByUser.set(row.user_id, active);
       }
 
+      // Active guest bans, keyed by IP.
+      const ipBans = new Map();
+      for (const row of ipBanRows) {
+        const ip = normalizeIp(row.ip);
+        if (!ip || ipBans.has(ip)) continue;
+        const active = activeBanFromRow(row);
+        if (active) ipBans.set(ip, active);
+      }
+
       return json(res, 200, {
         ok: true,
         admin: admin.email,
@@ -179,14 +229,19 @@ module.exports = async function handler(req, res) {
           chats: chatCount,
           messages: messageCount,
           guests: guestCount,
-          banned: bansByUser.size,
+          banned: bansByUser.size + ipBans.size,
+          bannedAccounts: bansByUser.size,
+          bannedIps: ipBans.size,
         },
         users: users.map((user) => ({
           ...safeUser(user),
           chats: chatsByUser.get(user.id) || [],
           ban: bansByUser.get(user.id) || null,
         })),
-        guests,
+        guests: guests.map((guest) => ({
+          ...guest,
+          ban: ipBans.get(normalizeIp(guest.ip)) || null,
+        })),
       });
     }
 
@@ -232,10 +287,12 @@ module.exports = async function handler(req, res) {
         `/rest/v1/guest_chats?select=*&device_id=eq.${encodeURIComponent(guest.device_id)}&order=updated_at.desc&limit=200`,
         { service: true }
       );
+      const ban = await ipBanForIp(guest.ip);
 
       return json(res, 200, {
         ok: true,
         guest,
+        ban,
         chats: Array.isArray(chatsRes.data) ? chatsRes.data : [],
       });
     }
@@ -306,13 +363,13 @@ module.exports = async function handler(req, res) {
 
     if (action === "ban_user") {
       const userId = String(body?.userId || "").trim();
-      const duration = String(body?.duration || "").trim();
       const reason = String(body?.reason || "").trim().slice(0, 300);
       if (!/^[a-f0-9-]{36}$/i.test(userId)) {
         return json(res, 400, { error: "Missing or invalid userId." });
       }
-      if (duration !== "perm" && !BAN_DURATIONS[duration]) {
-        return json(res, 400, { error: "Choose a ban length." });
+      const window = resolveBanWindow(body);
+      if (!window) {
+        return json(res, 400, { error: "Enter a ban length of at least one minute." });
       }
 
       const userRes = await supabaseFetch(
@@ -327,11 +384,6 @@ module.exports = async function handler(req, res) {
       }
 
       const now = new Date();
-      const expiresAt =
-        duration === "perm"
-          ? null
-          : new Date(now.getTime() + BAN_DURATIONS[duration]).toISOString();
-
       const write = await supabaseFetch("/rest/v1/user_bans?on_conflict=user_id", {
         method: "POST",
         service: true,
@@ -341,7 +393,7 @@ module.exports = async function handler(req, res) {
             user_id: userId,
             reason,
             banned_at: now.toISOString(),
-            expires_at: expiresAt,
+            expires_at: window.expiresAt,
             banned_by: admin.email,
             revoked_at: null,
             revoked_by: null,
@@ -363,12 +415,7 @@ module.exports = async function handler(req, res) {
         {
           method: "PUT",
           service: true,
-          body: {
-            ban_duration:
-              duration === "perm"
-                ? PERMANENT_BAN_DURATION
-                : BAN_AUTH_DURATIONS[duration],
-          },
+          body: { ban_duration: window.authDuration },
         }
       );
 
@@ -421,6 +468,75 @@ module.exports = async function handler(req, res) {
           ? ""
           : "The app ban is cleared, but the Supabase sign-in block could not be removed.",
       });
+    }
+
+    if (action === "ban_ip") {
+      const ip = normalizeIp(body?.ip);
+      const reason = String(body?.reason || "").trim().slice(0, 300);
+      if (!isIpLike(ip)) {
+        return json(res, 400, { error: "Missing or invalid IP address." });
+      }
+      const window = resolveBanWindow(body);
+      if (!window) {
+        return json(res, 400, { error: "Enter a ban length of at least one minute." });
+      }
+
+      const now = new Date();
+      const write = await supabaseFetch("/rest/v1/ip_bans?on_conflict=ip", {
+        method: "POST",
+        service: true,
+        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+        body: [
+          {
+            ip,
+            reason,
+            banned_at: now.toISOString(),
+            expires_at: window.expiresAt,
+            banned_by: admin.email,
+            revoked_at: null,
+            revoked_by: null,
+            updated_at: now.toISOString(),
+          },
+        ],
+      });
+      if (!write.ok) {
+        return json(res, 500, {
+          error:
+            "Could not save the IP ban. Run supabase-ip-bans.sql in Supabase, then try again.",
+        });
+      }
+
+      const row = Array.isArray(write.data) ? write.data[0] : write.data;
+      return json(res, 200, { ok: true, ban: activeBanFromRow(row), ip });
+    }
+
+    if (action === "unban_ip") {
+      const ip = normalizeIp(body?.ip);
+      if (!isIpLike(ip)) {
+        return json(res, 400, { error: "Missing or invalid IP address." });
+      }
+
+      const now = new Date().toISOString();
+      const write = await supabaseFetch(
+        `/rest/v1/ip_bans?ip=eq.${encodeURIComponent(ip)}`,
+        {
+          method: "PATCH",
+          service: true,
+          body: {
+            revoked_at: now,
+            revoked_by: admin.email,
+            updated_at: now,
+          },
+        }
+      );
+      if (!write.ok) {
+        return json(res, 500, {
+          error:
+            "Could not revoke the IP ban. Run supabase-ip-bans.sql in Supabase, then try again.",
+        });
+      }
+
+      return json(res, 200, { ok: true, ip });
     }
 
     if (action === "delete_user") {

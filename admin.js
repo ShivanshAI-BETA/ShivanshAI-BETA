@@ -36,8 +36,8 @@ const state = {
   detailRequest: 0,
   passwordUser: null,
   passwordValue: "",
-  banUser: null,
-  revokeUser: null,
+  banTarget: null,
+  revokeTarget: null,
   deleteUser: null,
   impersonationLink: "",
 };
@@ -279,6 +279,7 @@ function renderList() {
     } else {
       copy.append(el("strong", "", `Guest ${shortId(item.device_id)}`));
       copy.append(el("span", "", item.ip ? `IP ${item.ip}` : "No IP recorded"));
+      if (item.ban?.active) side.append(el("span", "admin-badge danger", "Banned"));
       side.append(el("span", "admin-badge", "Guest"));
       side.append(el("small", "", `${Number(item.chat_count || 0)} chats`));
     }
@@ -396,8 +397,12 @@ function renderUserDetail(user, chats, ban) {
   if (!isOwner) {
     actions.append(
       ban?.active
-        ? button("Revoke ban", "admin-small-btn", () => openRevoke(user))
-        : button("Ban account", "admin-small-btn danger", () => openBan(user))
+        ? button("Revoke ban", "admin-small-btn", () =>
+            openRevoke({ type: "user", user, label: user.email || user.name || "This account" })
+          )
+        : button("Ban account", "admin-small-btn danger", () =>
+            openBan({ type: "user", user, label: user.email || user.name || "This account" })
+          )
     );
   }
   actions.append(button("Delete", "admin-small-btn danger", () => openDelete(user)));
@@ -452,7 +457,11 @@ function selectGuest(guest) {
   api("guest_detail", { guestId: guest.id })
     .then((data) => {
       if (requestId !== state.detailRequest) return;
-      renderGuestDetail(data.guest || guest, Array.isArray(data.chats) ? data.chats : []);
+      renderGuestDetail(
+        data.guest || guest,
+        Array.isArray(data.chats) ? data.chats : [],
+        data.ban || null
+      );
     })
     .catch((err) => {
       if (requestId !== state.detailRequest) return;
@@ -464,7 +473,7 @@ function selectGuest(guest) {
     });
 }
 
-function renderGuestDetail(guest, chats) {
+function renderGuestDetail(guest, chats, ban) {
   const detail = detailShell();
   const head = el("div", "admin-detail-head");
 
@@ -481,6 +490,17 @@ function renderGuestDetail(guest, chats) {
   );
   if (guest.ip) {
     actions.append(button("Copy IP", "admin-small-btn", () => copyText(guest.ip, "IP copied")));
+    const target = {
+      type: "ip",
+      ip: guest.ip,
+      label: `IP ${guest.ip}`,
+      deviceId: guest.device_id,
+    };
+    actions.append(
+      ban?.active
+        ? button("Revoke IP ban", "admin-small-btn", () => openRevoke(target))
+        : button("Ban IP", "admin-small-btn danger", () => openBan(target))
+    );
   }
   head.append(identity, actions);
 
@@ -495,8 +515,22 @@ function renderGuestDetail(guest, chats) {
   const note = el(
     "p",
     "admin-detail-note",
-    "Guest chats are saved with the request IP and a random device id. They are not linked to an account."
+    "Guest chats are saved with the request IP and a random device id. They are not linked to an account. Banning an IP blocks guest chat from that network; signed-in accounts are moderated separately."
   );
+
+  const parts = [head];
+  if (ban?.active) {
+    const status = el("div", "admin-ban-note");
+    status.append(el("strong", "", "IP banned"));
+    status.append(
+      el("span", "", ban.reason ? `Reason: ${ban.reason}` : "No reason given")
+    );
+    status.append(
+      el("span", "", ban.permanent ? "Permanent ban" : `Ends ${fmtDate(ban.expiresAt)}`)
+    );
+    if (ban.bannedBy) status.append(el("span", "", `By ${ban.bannedBy}`));
+    parts.push(status);
+  }
 
   const body = el("div", "admin-detail-body");
   if (guest.user_agent) {
@@ -508,7 +542,8 @@ function renderGuestDetail(guest, chats) {
     chats.forEach((chat) => body.append(chatBlock(chat)));
   }
 
-  detail.append(head, meta, note, body);
+  parts.push(meta, note, body);
+  detail.append(...parts);
 }
 
 /* ------------------------- clipboard ------------------------- */
@@ -732,52 +767,112 @@ async function deleteUser(event) {
 }
 
 /* ------------------------- ban dialogs ------------------------- */
-function openBan(user) {
-  state.banUser = user;
-  $("banFor").textContent = user.email || user.name || "This account";
-  $("adminBanDuration").value = "24h";
+const BAN_UNITS = {
+  minutes: 60 * 1000,
+  hours: 60 * 60 * 1000,
+  days: 24 * 60 * 60 * 1000,
+  weeks: 7 * 24 * 60 * 60 * 1000,
+};
+const MAX_BAN_MS = 5 * 365 * 24 * 60 * 60 * 1000;
+
+function syncBanDuration() {
+  const permanent = $("adminBanPermanent").checked;
+  $("adminBanAmount").disabled = permanent;
+  $("adminBanUnit").disabled = permanent;
+}
+
+function banWindow() {
+  if ($("adminBanPermanent").checked) return { permanent: true };
+  const amount = Math.floor(Number($("adminBanAmount").value));
+  const unit = BAN_UNITS[$("adminBanUnit").value] || BAN_UNITS.hours;
+  if (!Number.isFinite(amount) || amount < 1) {
+    throw new Error("Enter how long the ban should last.");
+  }
+  const durationMs = amount * unit;
+  if (durationMs < 60_000) throw new Error("The shortest ban is one minute.");
+  if (durationMs > MAX_BAN_MS) throw new Error("The longest ban is five years.");
+  return { durationMs };
+}
+
+function openBan(target) {
+  state.banTarget = target;
+  const isIp = target.type === "ip";
+  $("banTitle").textContent = isIp ? "Ban this IP address" : "Ban this account";
+  $("banFor").textContent = target.label || target.ip || "This account";
+  $("banHelp").textContent = isIp
+    ? "Guest access from this IP is blocked immediately and is shown the moderation notice. Signed-in accounts are not affected. You can revoke it at any time."
+    : "The ban takes effect immediately. The account is blocked from the app and from signing in, and is shown the moderation notice. You can revoke it at any time.";
+  $("adminBanAmount").value = "24";
+  $("adminBanUnit").value = "hours";
+  $("adminBanPermanent").checked = false;
+  syncBanDuration();
   $("adminBanReason").value = "";
   $("adminBanError").textContent = "";
   $("adminBanBtn").disabled = false;
-  $("adminBanBtn").textContent = "Ban account";
+  $("adminBanBtn").textContent = isIp ? "Ban IP" : "Ban account";
   $("banModal").showModal();
   setTimeout(() => $("adminBanReason").focus(), 40);
 }
 
+function refreshSelection(id, type) {
+  if (type === "user") {
+    const fresh = state.users.find((item) => item.id === id);
+    if (fresh) selectUser(fresh);
+    return;
+  }
+  const guest =
+    state.guests.find((item) => item.id === id) ||
+    state.guests.find((item) => item.ip === id);
+  if (guest) selectGuest(guest);
+}
+
 async function saveBan(event) {
   event.preventDefault();
-  const user = state.banUser;
-  if (!user) return;
+  const target = state.banTarget;
+  if (!target) return;
 
-  const duration = $("adminBanDuration").value;
   const reason = $("adminBanReason").value.trim();
   const submit = $("adminBanBtn");
-  submit.disabled = true;
-  submit.textContent = "Banning…";
   $("adminBanError").textContent = "";
 
+  let limit;
   try {
-    const data = await api("ban_user", { userId: user.id, duration, reason });
+    limit = banWindow();
+  } catch (err) {
+    $("adminBanError").textContent = err.message;
+    return;
+  }
+
+  submit.disabled = true;
+  submit.textContent = "Banning…";
+
+  try {
+    const isIp = target.type === "ip";
+    const data = await api(
+      isIp ? "ban_ip" : "ban_user",
+      isIp
+        ? { ip: target.ip, reason, ...limit }
+        : { userId: target.user.id, reason, ...limit }
+    );
     $("banModal").close();
-    state.banUser = null;
-    toast(duration === "perm" ? "Account banned permanently" : "Account banned");
+    state.banTarget = null;
+    if (isIp) toast(limit.permanent ? "IP banned permanently" : "IP banned");
+    else toast(limit.permanent ? "Account banned permanently" : "Account banned");
     if (data?.warning) toast(data.warning);
     await loadOverview({ quiet: true });
-    const fresh = state.users.find((item) => item.id === user.id) || {
-      ...user,
-      ban: data?.ban || { active: true, permanent: duration === "perm" },
-    };
-    selectUser(fresh);
+    refreshSelection(isIp ? target.ip : target.user.id, isIp ? "guest" : "user");
   } catch (err) {
-    $("adminBanError").textContent = err.message || "Could not ban this account.";
+    $("adminBanError").textContent = err.message || "Could not save this ban.";
     submit.disabled = false;
-    submit.textContent = "Ban account";
+    submit.textContent = target.type === "ip" ? "Ban IP" : "Ban account";
   }
 }
 
-function openRevoke(user) {
-  state.revokeUser = user;
-  $("revokeFor").textContent = user.email || user.name || "This account";
+function openRevoke(target) {
+  state.revokeTarget = target;
+  const isIp = target.type === "ip";
+  $("revokeTitle").textContent = isIp ? "Revoke this IP ban" : "Revoke this ban";
+  $("revokeFor").textContent = target.label || target.ip || "This account";
   $("adminRevokeError").textContent = "";
   $("adminRevokeBtn").disabled = false;
   $("adminRevokeBtn").textContent = "Revoke ban";
@@ -786,26 +881,26 @@ function openRevoke(user) {
 
 async function revokeBan(event) {
   event.preventDefault();
-  const user = state.revokeUser;
-  if (!user) return;
+  const target = state.revokeTarget;
+  if (!target) return;
 
+  const isIp = target.type === "ip";
   const submit = $("adminRevokeBtn");
   submit.disabled = true;
   submit.textContent = "Revoking…";
   $("adminRevokeError").textContent = "";
 
   try {
-    const data = await api("unban_user", { userId: user.id });
+    const data = await api(
+      isIp ? "unban_ip" : "unban_user",
+      isIp ? { ip: target.ip } : { userId: target.user.id }
+    );
     $("revokeModal").close();
-    state.revokeUser = null;
-    toast("Ban revoked — access restored");
+    state.revokeTarget = null;
+    toast(isIp ? "IP ban revoked — guest access restored" : "Ban revoked — access restored");
     if (data?.warning) toast(data.warning);
     await loadOverview({ quiet: true });
-    const fresh = state.users.find((item) => item.id === user.id) || {
-      ...user,
-      ban: null,
-    };
-    selectUser(fresh);
+    refreshSelection(isIp ? target.ip : target.user.id, isIp ? "guest" : "user");
   } catch (err) {
     $("adminRevokeError").textContent =
       err.message || "Could not revoke this ban.";
@@ -889,6 +984,15 @@ function bind() {
   $("adminBanReason").addEventListener("input", () => {
     $("adminBanError").textContent = "";
   });
+  $("adminBanPermanent").addEventListener("change", () => {
+    syncBanDuration();
+    $("adminBanError").textContent = "";
+  });
+  ["adminBanAmount", "adminBanUnit"].forEach((id) => {
+    $(id).addEventListener("change", () => {
+      $("adminBanError").textContent = "";
+    });
+  });
 
   $("adminPassword").addEventListener("input", () => {
     $("adminPasswordError").textContent = "";
@@ -920,9 +1024,9 @@ function bind() {
       } else if (id === "deleteModal") {
         state.deleteUser = null;
       } else if (id === "banModal") {
-        state.banUser = null;
+        state.banTarget = null;
       } else {
-        state.revokeUser = null;
+        state.revokeTarget = null;
       }
     });
   });

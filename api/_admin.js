@@ -258,7 +258,31 @@ function activeBanFromRow(row) {
     expiresAt: row.expires_at || null,
     permanent: !row.expires_at,
     bannedBy: row.banned_by || "",
+    ip: row.ip || "",
   };
+}
+
+function normalizeIp(value) {
+  return String(value || "").trim().toLowerCase().slice(0, 64);
+}
+
+function isIpLike(value) {
+  const ip = normalizeIp(value);
+  return ip.length >= 3 && ip !== "unknown" && /^[0-9a-f:.]+$/i.test(ip);
+}
+
+/* Guest bans are keyed by request IP because guest chats are not
+   tied to an account. Only used when the caller is not signed in. */
+async function ipBanForIp(value) {
+  const ip = normalizeIp(value);
+  if (!isIpLike(ip)) return null;
+  const res = await supabaseFetch(
+    `/rest/v1/ip_bans?select=*&ip=eq.${encodeURIComponent(ip)}&limit=1`,
+    { service: true }
+  );
+  if (!res.ok) return null;
+  const row = Array.isArray(res.data) ? res.data[0] : null;
+  return activeBanFromRow(row);
 }
 
 /* Check the ban table first, then fall back to Supabase Auth's own
@@ -306,4 +330,7 @@ module.exports = {
   accountFromToken,
   activeBanFromRow,
   banForUser,
+  normalizeIp,
+  isIpLike,
+  ipBanForIp,
 };
