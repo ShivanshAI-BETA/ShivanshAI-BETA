@@ -64,6 +64,18 @@ The owner console lives at `admin.html` and is inert without a server-verified o
 
 Bans can last any length from one minute to five years, or be permanent, and can be revoked at any time. An account ban is written to `user_bans` and mirrored to Supabase Auth's `ban_duration`, so it blocks new sign-ins and active sessions immediately. Guest chats are not tied to an account, so a guest ban blocks the request IP through `ip_bans`; signed-in accounts are moderated separately. Banned people see `banned.html`, which shows the reason, the end date, and returns them to the app within about two seconds once the ban is revoked or expires. The owner account cannot be banned from the console.
 
+**Automatic moderation:** every user message is screened by [`api/_moderation.js`](api/_moderation.js) before it reaches the model. Clear cases are caught instantly without a model call (a hate slur such as the n-word, or asking how to conceal a body), and everything else is classified by a small Groq model with a short timeout that fails open. A violation bans the sender on the spot and their next request shows `banned.html`:
+
+| Severity | Example | Ban length |
+| --- | --- | --- |
+| Hate slur | the n-word used as an insult | 1 minute |
+| Harassment | targeted bullying or demeaning insults | 15 minutes |
+| Harmful request | illegal help, doxxing, self-harm encouragement | 1 hour |
+| Violent threat | credible threat, weapons or bomb instructions | 24 hours |
+| Severe harm | how to kill someone or hide a body, mass violence, CSAM | Permanent |
+
+The owner account is never auto-banned. Bans are attributed to `auto-moderation` and can be revoked from the console like any other. The classifier is conservative and skips discussion, news, fiction, or prevention, and fails open on timeout so a slow model never blocks normal chat.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for the secret-rotation runbook, the Supabase dashboard checklist, and how to report a vulnerability. Security headers (`nosniff`, referrer policy, microphone-only permissions, frame denial) are set in `vercel.json`.
@@ -84,7 +96,7 @@ Answers now stream from **Groq**. The browser calls `/api/chat`; [`api/chat.js`]
 2. Add `GROQ_API_KEY` with your key from <https://console.groq.com/keys>.
 3. Redeploy. The key is read only by the serverless function; never put it in `app.js` or commit it.
 
-Optional overrides: `GROQ_MODEL_BASE`, `GROQ_MODEL_FAST`, `GROQ_MODEL_PRO` (useful if your Groq plan exposes different model IDs).
+Optional overrides: `GROQ_MODEL_BASE`, `GROQ_MODEL_FAST`, `GROQ_MODEL_PRO` (useful if your Groq plan exposes different model IDs). Automatic moderation uses `openai/gpt-oss-20b`; override it with `GROQ_MODERATION_MODEL`.
 
 **Voice input**
 

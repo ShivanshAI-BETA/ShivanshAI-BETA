@@ -32,6 +32,8 @@ const {
   normalizeIp,
   isIpLike,
   ipBanForIp,
+  goDuration,
+  PERMANENT_BAN_DURATION,
 } = require("./_admin.js");
 
 // Legacy preset values are still accepted so an old console tab cannot
@@ -44,21 +46,6 @@ const LEGACY_BAN_DURATIONS = {
 };
 const MIN_BAN_MS = 60 * 1000; // one minute
 const MAX_BAN_MS = 5 * 365 * 24 * 60 * 60 * 1000; // five years
-const PERMANENT_BAN_DURATION = "876000h"; // about 100 years
-
-// Supabase Auth reads ban_duration as a Go duration and has no "d" unit.
-function goDuration(ms) {
-  let seconds = Math.max(60, Math.round(ms / 1000));
-  const hours = Math.floor(seconds / 3600);
-  seconds -= hours * 3600;
-  const minutes = Math.floor(seconds / 60);
-  seconds -= minutes * 60;
-  let out = "";
-  if (hours) out += `${hours}h`;
-  if (minutes) out += `${minutes}m`;
-  if (seconds) out += `${seconds}s`;
-  return out || "1m";
-}
 
 function resolveBanWindow(body) {
   if (body?.permanent === true || body?.duration === "perm") {

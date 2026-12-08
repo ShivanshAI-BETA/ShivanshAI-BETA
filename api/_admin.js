@@ -14,6 +14,21 @@
 const ADMIN_EMAIL = "shivanshprint11@gmail.com";
 const DEFAULT_PROJECT_URL = "https://swzmttwzohfoglnpkfxh.supabase.co";
 const DEFAULT_PUBLISHABLE_KEY = "sb_publishable_91jCSQa_s-B_kuU_1g5HKg_9x0Pt1GD";
+const PERMANENT_BAN_DURATION = "876000h"; // about 100 years
+
+// Supabase Auth reads ban_duration as a Go duration and has no "d" unit.
+function goDuration(ms) {
+  let seconds = Math.max(60, Math.round(ms / 1000));
+  const hours = Math.floor(seconds / 3600);
+  seconds -= hours * 3600;
+  const minutes = Math.floor(seconds / 60);
+  seconds -= minutes * 60;
+  let out = "";
+  if (hours) out += `${hours}h`;
+  if (minutes) out += `${minutes}m`;
+  if (seconds) out += `${seconds}s`;
+  return out || "1m";
+}
 
 function getConfig() {
   return {
@@ -315,6 +330,8 @@ async function banForUser(user) {
 
 module.exports = {
   ADMIN_EMAIL,
+  PERMANENT_BAN_DURATION,
+  goDuration,
   getConfig,
   getBearer,
   json,

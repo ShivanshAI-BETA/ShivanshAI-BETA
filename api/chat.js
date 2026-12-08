@@ -32,6 +32,7 @@ const MODELS = {
 const DEFAULT_MODEL = "ShivanshAI-1.1";
 
 const { getBearer, accountFromToken, banForUser, ipBanForIp } = require("./_admin.js");
+const { moderateAndMaybeBan } = require("./_moderation.js");
 
 const SYSTEM_PROMPT = [
   "You are ShivanshAI, a thoughtful, private AI assistant.",
@@ -198,6 +199,7 @@ module.exports = async function handler(req, res) {
   // A signed-in account that is banned cannot use the model, even if
   // the browser skipped the ban screen.
   const token = getBearer(req);
+  let viewer = { userId: "", email: "", ip: "" };
   if (token) {
     const account = await accountFromToken(token);
     if (account.banned) {
@@ -219,6 +221,7 @@ module.exports = async function handler(req, res) {
         code: "session_invalid",
       });
     }
+    viewer = { userId: account.userId || "", email: account.email || "", ip: "" };
     const ban = await banForUser(account.user);
     if (ban) {
       return json(res, 403, {
@@ -232,7 +235,9 @@ module.exports = async function handler(req, res) {
     }
   } else {
     // Guests have no account, so a guest ban is keyed by request IP.
-    const ipBan = await ipBanForIp(clientIp(req));
+    const ip = clientIp(req);
+    viewer = { userId: "", email: "", ip };
+    const ipBan = await ipBanForIp(ip);
     if (ipBan) {
       return json(res, 403, {
         error: "You've been banned from ShivanshAI by its Moderation team.",
@@ -286,6 +291,25 @@ module.exports = async function handler(req, res) {
   const messages = cleanMessages(body.messages);
   if (!messages) {
     return json(res, 400, { error: "Send a message first." });
+  }
+
+  // Automatic moderation: a clear violation bans the sender on the
+  // spot, scaled by severity, before the message reaches the model.
+  const autoBan = await moderateAndMaybeBan({
+    messages,
+    userId: viewer.userId,
+    email: viewer.email,
+    ip: viewer.ip,
+  });
+  if (autoBan) {
+    return json(res, 403, {
+      error: "You've been banned from ShivanshAI by its Moderation team.",
+      code: "banned",
+      scope: autoBan.scope,
+      reason: autoBan.reason || "",
+      permanent: Boolean(autoBan.permanent),
+      expiresAt: autoBan.expiresAt || null,
+    });
   }
 
   const preset = MODELS[body.model] || MODELS[DEFAULT_MODEL];
