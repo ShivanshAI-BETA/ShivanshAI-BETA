@@ -43,4 +43,10 @@ alter table public.guest_chats enable row level security;
 revoke all on public.guest_sessions from anon, authenticated;
 revoke all on public.guest_chats from anon, authenticated;
 
+-- The server-side secret key acts as service_role. Newer Supabase projects
+-- no longer grant table access automatically, so grant it explicitly.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.guest_sessions to service_role;
+grant select, insert, update, delete on public.guest_chats to service_role;
+
 notify pgrst, 'reload schema';

@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.supabase-service-role
 node_modules/
 .vercel/
 *.log

@@ -57,6 +57,13 @@ grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.chats to authenticated;
 grant select, insert, update, delete on public.messages to authenticated;
 
+-- The owner console reads these with the server-side secret key. Newer
+-- Supabase projects require an explicit grant even though service_role
+-- bypasses RLS.
+grant select on public.profiles to service_role;
+grant select on public.chats to service_role;
+grant select on public.messages to service_role;
+
 -- =========================================================
 -- Read-only share links (same block as supabase-share.sql)
 -- =========================================================
