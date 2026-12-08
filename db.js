@@ -164,6 +164,16 @@
     isReady: () => Boolean(client),
     isSignedIn: () => Boolean(currentUser),
 
+    async getAccessToken() {
+      if (!client) return "";
+      const { data } = await client.auth.getSession();
+      return data?.session?.access_token || "";
+    },
+
+    getUserId() {
+      return currentUser?.id || "";
+    },
+
     loadTheme,
     saveTheme,
 

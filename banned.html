@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="Account moderation notice for ShivanshAI." />
+  <meta name="theme-color" content="#050506" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050506'/%3E%3Crect x='21' y='21' width='22' height='22' rx='6' fill='%23f4f4f5'/%3E%3C/svg%3E" />
+  <title>Account suspended — ShivanshAI</title>
+  <script>
+    try {
+      const saved = localStorage.getItem("shivanshai.theme");
+      if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    } catch { /* storage unavailable */ }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="banned.css" />
+</head>
+<body class="banned-page">
+  <main class="banned-card" aria-labelledby="bannedTitle">
+    <span class="banned-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M5.7 5.7l12.6 12.6" />
+      </svg>
+    </span>
+
+    <p class="banned-eyebrow">Moderation</p>
+    <h1 id="bannedTitle">You've been banned from ShivanshAI</h1>
+    <p class="banned-lead">Access to ShivanshAI has been suspended by its Moderation team.</p>
+
+    <dl class="banned-meta">
+      <div id="bannedReasonRow" hidden>
+        <dt>Reason</dt>
+        <dd id="bannedReason"></dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd id="bannedStatus">Checking your account…</dd>
+      </div>
+      <div id="bannedUntilRow" hidden>
+        <dt>Ends</dt>
+        <dd id="bannedUntil"></dd>
+      </div>
+    </dl>
+
+    <p class="banned-note" id="bannedNote">
+      This page checks automatically. If the ban is revoked or expires, you'll be taken back to the app.
+    </p>
+
+    <div class="banned-actions">
+      <button type="button" class="banned-btn primary" id="bannedRetry">Check again</button>
+      <button type="button" class="banned-btn" id="bannedSignOut">Sign out</button>
+    </div>
+
+    <p class="banned-foot">
+      If you believe this is a mistake, contact the moderation team at
+      <a href="mailto:privacy@shivanshai.app?subject=ShivanshAI%20ban%20review">privacy@shivanshai.app</a>.
+    </p>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="db-config.js"></script>
+  <script src="db.js"></script>
+  <script src="banned.js"></script>
+</body>
+</html>

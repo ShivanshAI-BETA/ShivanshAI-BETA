@@ -11,6 +11,8 @@
      guest_detail    one guest device and its saved chats
      set_password    replace an account password
      generate_link   create a one-time sign-in link for an account
+     ban_user        ban an account for a set time or permanently
+     unban_user      revoke an account ban immediately
      delete_user     remove an account and its data (email-confirmed)
    ========================================================= */
 
@@ -23,7 +25,25 @@ const {
   countRows,
   safeUser,
   requireAdmin,
+  banForUser,
+  activeBanFromRow,
 } = require("./_admin.js");
+
+const BAN_DURATIONS = {
+  "1h": 60 * 60 * 1000,
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "30d": 30 * 24 * 60 * 60 * 1000,
+};
+// Supabase Auth parses ban_duration with Go durations, which have no
+// "d" unit, so longer bans are sent in hours.
+const BAN_AUTH_DURATIONS = {
+  "1h": "1h",
+  "24h": "24h",
+  "7d": "168h",
+  "30d": "720h",
+};
+const PERMANENT_BAN_DURATION = "876000h"; // about 100 years
 
 async function listAllUsers() {
   const users = [];
@@ -96,25 +116,38 @@ module.exports = async function handler(req, res) {
 
   try {
     if (action === "overview") {
-      const [users, chatsRes, guestsRes, accountCount, chatCount, messageCount, guestCount] =
-        await Promise.all([
-          listAllUsers(),
-          supabaseFetch(
-            "/rest/v1/chats?select=id,user_id,title,model,created_at,updated_at&order=updated_at.desc&limit=500",
-            { service: true }
-          ),
-          supabaseFetch(
-            "/rest/v1/guest_sessions?select=*&order=last_seen.desc&limit=500",
-            { service: true }
-          ),
-          countRows("profiles"),
-          countRows("chats"),
-          countRows("messages"),
-          countRows("guest_sessions"),
-        ]);
+      const [
+        users,
+        chatsRes,
+        guestsRes,
+        bansRes,
+        accountCount,
+        chatCount,
+        messageCount,
+        guestCount,
+      ] = await Promise.all([
+        listAllUsers(),
+        supabaseFetch(
+          "/rest/v1/chats?select=id,user_id,title,model,created_at,updated_at&order=updated_at.desc&limit=500",
+          { service: true }
+        ),
+        supabaseFetch(
+          "/rest/v1/guest_sessions?select=*&order=last_seen.desc&limit=500",
+          { service: true }
+        ),
+        supabaseFetch(
+          "/rest/v1/user_bans?select=*&order=banned_at.desc&limit=2000",
+          { service: true }
+        ),
+        countRows("profiles"),
+        countRows("chats"),
+        countRows("messages"),
+        countRows("guest_sessions"),
+      ]);
 
       const chats = Array.isArray(chatsRes.data) ? chatsRes.data : [];
       const guests = Array.isArray(guestsRes.data) ? guestsRes.data : [];
+      const banRows = Array.isArray(bansRes.data) ? bansRes.data : [];
 
       const chatsByUser = new Map();
       for (const chat of chats) {
@@ -130,6 +163,14 @@ module.exports = async function handler(req, res) {
         chatsByUser.set(chat.user_id, list);
       }
 
+      // One active ban per account; the newest row wins.
+      const bansByUser = new Map();
+      for (const row of banRows) {
+        if (bansByUser.has(row.user_id)) continue;
+        const active = activeBanFromRow(row);
+        if (active) bansByUser.set(row.user_id, active);
+      }
+
       return json(res, 200, {
         ok: true,
         admin: admin.email,
@@ -138,10 +179,12 @@ module.exports = async function handler(req, res) {
           chats: chatCount,
           messages: messageCount,
           guests: guestCount,
+          banned: bansByUser.size,
         },
         users: users.map((user) => ({
           ...safeUser(user),
           chats: chatsByUser.get(user.id) || [],
+          ban: bansByUser.get(user.id) || null,
         })),
         guests,
       });
@@ -153,15 +196,21 @@ module.exports = async function handler(req, res) {
         return json(res, 400, { error: "Missing or invalid userId." });
       }
 
-      const [userRes, chats] = await Promise.all([
-        supabaseFetch(`/auth/v1/admin/users/${encodeURIComponent(userId)}`, { service: true }),
-        loadChatsForUser(userId),
-      ]);
+      const userRes = await supabaseFetch(
+        `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+        { service: true }
+      );
       if (!userRes.ok) return json(res, 404, { error: "User not found." });
+
+      const [chats, ban] = await Promise.all([
+        loadChatsForUser(userId),
+        banForUser(userRes.data),
+      ]);
 
       return json(res, 200, {
         ok: true,
         user: safeUser(userRes.data),
+        ban,
         chats,
       });
     }
@@ -253,6 +302,125 @@ module.exports = async function handler(req, res) {
       const link = result.data?.action_link || result.data?.properties?.action_link || "";
       if (!link) return json(res, 400, { error: "No sign-in link was returned." });
       return json(res, 200, { ok: true, link, email });
+    }
+
+    if (action === "ban_user") {
+      const userId = String(body?.userId || "").trim();
+      const duration = String(body?.duration || "").trim();
+      const reason = String(body?.reason || "").trim().slice(0, 300);
+      if (!/^[a-f0-9-]{36}$/i.test(userId)) {
+        return json(res, 400, { error: "Missing or invalid userId." });
+      }
+      if (duration !== "perm" && !BAN_DURATIONS[duration]) {
+        return json(res, 400, { error: "Choose a ban length." });
+      }
+
+      const userRes = await supabaseFetch(
+        `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+        { service: true }
+      );
+      if (!userRes.ok) return json(res, 404, { error: "User not found." });
+
+      const email = String(userRes.data?.email || "").toLowerCase();
+      if (email && email === admin.email.toLowerCase()) {
+        return json(res, 400, { error: "You cannot ban the owner account." });
+      }
+
+      const now = new Date();
+      const expiresAt =
+        duration === "perm"
+          ? null
+          : new Date(now.getTime() + BAN_DURATIONS[duration]).toISOString();
+
+      const write = await supabaseFetch("/rest/v1/user_bans?on_conflict=user_id", {
+        method: "POST",
+        service: true,
+        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+        body: [
+          {
+            user_id: userId,
+            reason,
+            banned_at: now.toISOString(),
+            expires_at: expiresAt,
+            banned_by: admin.email,
+            revoked_at: null,
+            revoked_by: null,
+            updated_at: now.toISOString(),
+          },
+        ],
+      });
+      if (!write.ok) {
+        return json(res, 500, {
+          error:
+            "Could not save the ban. Run supabase-bans.sql in Supabase, then try again.",
+        });
+      }
+
+      // Also block new sign-ins at Supabase Auth. App-level enforcement
+      // already works even if this call fails.
+      const authRes = await supabaseFetch(
+        `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+        {
+          method: "PUT",
+          service: true,
+          body: {
+            ban_duration:
+              duration === "perm"
+                ? PERMANENT_BAN_DURATION
+                : BAN_AUTH_DURATIONS[duration],
+          },
+        }
+      );
+
+      const row = Array.isArray(write.data) ? write.data[0] : write.data;
+      return json(res, 200, {
+        ok: true,
+        ban: activeBanFromRow(row),
+        authBanned: authRes.ok,
+        warning: authRes.ok
+          ? ""
+          : "The ban is active in the app, but the sign-in block could not be applied.",
+      });
+    }
+
+    if (action === "unban_user") {
+      const userId = String(body?.userId || "").trim();
+      if (!/^[a-f0-9-]{36}$/i.test(userId)) {
+        return json(res, 400, { error: "Missing or invalid userId." });
+      }
+
+      const now = new Date().toISOString();
+      const write = await supabaseFetch(
+        `/rest/v1/user_bans?user_id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: "PATCH",
+          service: true,
+          body: {
+            revoked_at: now,
+            revoked_by: admin.email,
+            updated_at: now,
+          },
+        }
+      );
+      if (!write.ok) {
+        return json(res, 500, {
+          error:
+            "Could not revoke the ban. Run supabase-bans.sql in Supabase, then try again.",
+        });
+      }
+
+      const authRes = await supabaseFetch(
+        `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+        { method: "PUT", service: true, body: { ban_duration: "none" } }
+      );
+
+      return json(res, 200, {
+        ok: true,
+        authUnbanned: authRes.ok,
+        warning: authRes.ok
+          ? ""
+          : "The app ban is cleared, but the Supabase sign-in block could not be removed.",
+      });
     }
 
     if (action === "delete_user") {

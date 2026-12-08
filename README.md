@@ -56,6 +56,14 @@ Sharing requires an account because the snapshot is stored in Supabase. Open a c
 
 **Existing projects:** run [`supabase-share.sql`](supabase-share.sql) once in Supabase → **SQL Editor** to add the `chat_shares` table and the `get_shared_chat()` public read function. Fresh projects get the same block from `supabase-schema.sql`. Guest chats stay local and cannot be shared until they are signed in and saved.
 
+## Owner console and moderation
+
+The owner console lives at `admin.html` and is inert without a server-verified owner session. Accounts, chats, guest snapshots, password resets, impersonation, and bans are handled through `POST /api/admin`; every action is re-checked on the server against `shivanshprint11@gmail.com`.
+
+**Existing projects:** run [`supabase-admin.sql`](supabase-admin.sql) once to add the guest tables, then [`supabase-bans.sql`](supabase-bans.sql) for `user_bans`, and [`supabase-grants.sql`](supabase-grants.sql) so the server-side secret key can read profiles/chats/messages and read/write the guest and ban tables.
+
+Bans can be timed (1 hour, 24 hours, 7 days, 30 days) or permanent, and can be revoked at any time. A ban is written to `user_bans` and mirrored to Supabase Auth's `ban_duration`, so it blocks new sign-ins and active sessions immediately. Banned accounts see `banned.html`, which shows the reason, the end date, and returns them to the app automatically once the ban is revoked or expires. The owner account cannot be banned from the console.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for the secret-rotation runbook, the Supabase dashboard checklist, and how to report a vulnerability. Security headers (`nosniff`, referrer policy, microphone-only permissions, frame denial) are set in `vercel.json`.

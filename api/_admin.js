@@ -206,9 +206,93 @@ async function requireAdmin(req, res) {
   return { email, userId: data.id, token };
 }
 
+/* Decode a JWT payload without trusting it. Only used after Supabase
+   itself has confirmed the token is valid but the account is banned. */
+function decodeJwtPayload(token) {
+  try {
+    const part = String(token || "").split(".")[1];
+    if (!part) return null;
+    const json = Buffer.from(
+      part.replace(/-/g, "+").replace(/_/g, "/"),
+      "base64"
+    ).toString("utf8");
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+/* Resolve a token to an account. A banned account gets a distinct
+   result because Supabase answers its user lookup with 403
+   user_banned instead of a user object. */
+async function accountFromToken(token) {
+  if (!token) return { ok: false, banned: false, user: null, userId: "", email: "" };
+  const res = await supabaseFetch("/auth/v1/user", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.ok && res.data?.id) {
+    return { ok: true, banned: false, user: res.data, userId: res.data.id, email: res.data.email || "" };
+  }
+  if (res.status === 403 && res.data?.error_code === "user_banned") {
+    const payload = decodeJwtPayload(token) || {};
+    return {
+      ok: false,
+      banned: true,
+      user: null,
+      userId: typeof payload.sub === "string" ? payload.sub : "",
+      email: typeof payload.email === "string" ? payload.email : "",
+    };
+  }
+  return { ok: false, banned: false, user: null, userId: "", email: "" };
+}
+
+/* Turn a user_bans row into an active ban, or null when it is
+   revoked or expired. */
+function activeBanFromRow(row) {
+  if (!row || row.revoked_at) return null;
+  if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
+  return {
+    active: true,
+    reason: String(row.reason || ""),
+    bannedAt: row.banned_at || null,
+    expiresAt: row.expires_at || null,
+    permanent: !row.expires_at,
+    bannedBy: row.banned_by || "",
+  };
+}
+
+/* Check the ban table first, then fall back to Supabase Auth's own
+   banned_until so a ban set in the dashboard is respected too. */
+async function banForUser(user) {
+  if (!user?.id) return null;
+  const res = await supabaseFetch(
+    `/rest/v1/user_bans?select=*&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+    { service: true }
+  );
+  if (res.ok) {
+    const row = Array.isArray(res.data) ? res.data[0] : null;
+    const active = activeBanFromRow(row);
+    if (active) return active;
+  }
+  const until = user.banned_until ? new Date(user.banned_until).getTime() : 0;
+  if (until && until > Date.now()) {
+    return {
+      active: true,
+      reason: "",
+      bannedAt: null,
+      expiresAt: user.banned_until,
+      permanent: false,
+      bannedBy: "",
+      source: "auth",
+    };
+  }
+  return null;
+}
+
 module.exports = {
   ADMIN_EMAIL,
   getConfig,
+  getBearer,
   json,
   readBody,
   sameOrigin,
@@ -219,4 +303,7 @@ module.exports = {
   countRows,
   safeUser,
   requireAdmin,
+  accountFromToken,
+  activeBanFromRow,
+  banForUser,
 };

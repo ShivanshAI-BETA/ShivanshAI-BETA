@@ -1,0 +1,167 @@
+/* ================= ShivanshAI — ban notice ================= */
+.banned-page {
+  min-height: 100dvh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px 18px;
+  background:
+    radial-gradient(90% 60% at 50% -12%, var(--bg-glow-1), transparent 62%),
+    radial-gradient(70% 50% at 86% 110%, var(--bg-glow-2), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+.banned-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 38px 34px 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  background: var(--glass-strong);
+  box-shadow: var(--shadow-md);
+  -webkit-backdrop-filter: blur(30px) saturate(125%);
+  backdrop-filter: blur(30px) saturate(125%);
+  text-align: center;
+  animation: bannedIn .35s ease both;
+}
+
+@keyframes bannedIn {
+  from { opacity: 0; transform: translateY(8px) scale(.99); }
+  to { opacity: 1; transform: none; }
+}
+
+.banned-mark {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--hover);
+  color: var(--text);
+  box-shadow: 0 0 0 6px var(--glass), 0 0 36px var(--mark-glow);
+}
+.banned-mark svg { width: 28px; height: 28px; }
+
+.banned-eyebrow {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.banned-card h1 {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 5vw, 37px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+
+.banned-lead {
+  margin: 0 auto 24px;
+  max-width: 40ch;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text-soft);
+  text-wrap: pretty;
+}
+
+.banned-meta {
+  margin: 0 0 18px;
+  padding: 4px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--glass);
+  text-align: left;
+}
+.banned-meta > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.banned-meta > div:last-child { border-bottom: 0; }
+.banned-meta > div[hidden] { display: none; }
+.banned-meta dt {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.banned-meta dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.banned-note {
+  margin: 0 0 22px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+.banned-note.error { color: var(--text-soft); }
+
+.banned-actions {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.banned-btn {
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, transform .15s ease;
+}
+.banned-btn:hover { background: var(--hover); color: var(--text); }
+.banned-btn:active { transform: translateY(1px); }
+.banned-btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.banned-btn.primary:hover { opacity: .92; background: var(--accent); color: var(--accent-text); }
+.banned-btn:disabled { opacity: .55; cursor: default; transform: none; }
+
+.banned-foot {
+  margin: 24px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+.banned-foot a {
+  color: var(--text-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.banned-foot a:hover { color: var(--text); }
+
+@media (max-width: 480px) {
+  .banned-card { padding: 30px 20px 24px; border-radius: 20px; }
+  .banned-actions { flex-direction: column; }
+  .banned-btn { width: 100%; }
+}

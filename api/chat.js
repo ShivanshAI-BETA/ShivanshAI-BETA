@@ -31,6 +31,8 @@ const MODELS = {
 };
 const DEFAULT_MODEL = "ShivanshAI-1.1";
 
+const { getBearer, accountFromToken, banForUser } = require("./_admin.js");
+
 const SYSTEM_PROMPT = [
   "You are ShivanshAI, a thoughtful, private AI assistant.",
   "Your name is ShivanshAI. You were created and are made by Shivansh Rai.",
@@ -191,6 +193,41 @@ module.exports = async function handler(req, res) {
   }
   if (!sameOrigin(req)) {
     return json(res, 403, { error: "Cross-origin requests are not allowed." });
+  }
+
+  // A signed-in account that is banned cannot use the model, even if
+  // the browser skipped the ban screen.
+  const token = getBearer(req);
+  if (token) {
+    const account = await accountFromToken(token);
+    if (account.banned) {
+      const ban = account.userId
+        ? await banForUser({ id: account.userId })
+        : null;
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        reason: ban?.reason || "",
+        permanent: Boolean(ban?.permanent),
+        expiresAt: ban?.expiresAt || null,
+      });
+    }
+    if (!account.ok) {
+      return json(res, 401, {
+        error: "Your session is invalid. Sign in again.",
+        code: "session_invalid",
+      });
+    }
+    const ban = await banForUser(account.user);
+    if (ban) {
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        reason: ban.reason || "",
+        permanent: Boolean(ban.permanent),
+        expiresAt: ban.expiresAt || null,
+      });
+    }
   }
 
   const key = process.env.GROQ_API_KEY;

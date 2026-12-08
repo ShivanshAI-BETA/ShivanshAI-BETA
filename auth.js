@@ -243,6 +243,7 @@ els.signOutBtn.addEventListener("click", async () => {
 
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem("shivanshai.chats.v1");
+  localStorage.setItem("shivanshai.chats.owner.v1", "guest");
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
   updateSessionUI();
   renderGoogleButton();
@@ -382,6 +383,7 @@ function authErrorMessage(err) {
   const message = String(err?.message || err || "").toLowerCase();
 
   if (message.includes("invalid login credentials")) return "Wrong email or password.";
+  if (message.includes("banned")) return "This account has been banned from ShivanshAI by its Moderation team.";
   if (message.includes("email not confirmed")) return "Please confirm your email first — check your inbox.";
   if (message.includes("user already registered")) return "That email already has an account. Log in instead.";
   if (message.includes("password should be at least")) return "Use a stronger password (at least 8 characters).";

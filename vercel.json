@@ -24,6 +24,9 @@
     },
     "api/guest-sync.js": {
       "maxDuration": 30
+    },
+    "api/ban-status.js": {
+      "maxDuration": 15
     }
   }
 }

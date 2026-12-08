@@ -36,6 +36,8 @@ const state = {
   detailRequest: 0,
   passwordUser: null,
   passwordValue: "",
+  banUser: null,
+  revokeUser: null,
   deleteUser: null,
   impersonationLink: "",
 };
@@ -181,6 +183,7 @@ function renderStats(stats) {
   set("statChats", stats?.chats);
   set("statMessages", stats?.messages);
   set("statGuests", stats?.guests);
+  set("statBanned", stats?.banned);
 }
 
 async function loadOverview({ quiet = false } = {}) {
@@ -270,6 +273,7 @@ function renderList() {
       copy.append(el("strong", "", item.name || item.email || "Unnamed account"));
       copy.append(el("span", "", item.email || "No email"));
       const provider = item.provider === "google" ? "Gmail" : item.provider || "Email";
+      if (item.ban?.active) side.append(el("span", "admin-badge danger", "Banned"));
       side.append(el("span", "admin-badge", provider));
       side.append(el("small", "", `${(item.chats || []).length} chats`));
     } else {
@@ -357,7 +361,11 @@ function selectUser(user) {
   api("user_detail", { userId: user.id })
     .then((data) => {
       if (requestId !== state.detailRequest) return;
-      renderUserDetail(data.user || user, Array.isArray(data.chats) ? data.chats : []);
+      renderUserDetail(
+        data.user || user,
+        Array.isArray(data.chats) ? data.chats : [],
+        data.ban || null
+      );
     })
     .catch((err) => {
       if (requestId !== state.detailRequest) return;
@@ -369,7 +377,7 @@ function selectUser(user) {
     });
 }
 
-function renderUserDetail(user, chats) {
+function renderUserDetail(user, chats, ban) {
   const detail = detailShell();
   const head = el("div", "admin-detail-head");
 
@@ -380,9 +388,18 @@ function renderUserDetail(user, chats) {
   copy.append(el("p", "", user.email || "No email on file"));
   identity.append(copy);
 
+  const isOwner =
+    String(user.email || "").trim().toLowerCase() === "shivanshprint11@gmail.com";
   const actions = el("div", "admin-detail-actions");
   actions.append(button("Sign in as user", "admin-small-btn primary", () => signInAs(user)));
   actions.append(button("Set password", "admin-small-btn", () => openPassword(user)));
+  if (!isOwner) {
+    actions.append(
+      ban?.active
+        ? button("Revoke ban", "admin-small-btn", () => openRevoke(user))
+        : button("Ban account", "admin-small-btn danger", () => openBan(user))
+    );
+  }
   actions.append(button("Delete", "admin-small-btn danger", () => openDelete(user)));
   head.append(identity, actions);
 
@@ -407,7 +424,22 @@ function renderUserDetail(user, chats) {
     chats.forEach((chat) => body.append(chatBlock(chat)));
   }
 
-  detail.append(head, meta, note, body);
+  const parts = [head];
+  if (ban?.active) {
+    const status = el("div", "admin-ban-note");
+    status.append(el("strong", "", "Banned"));
+    status.append(
+      el("span", "", ban.reason ? `Reason: ${ban.reason}` : "No reason given")
+    );
+    status.append(
+      el("span", "", ban.permanent ? "Permanent ban" : `Ends ${fmtDate(ban.expiresAt)}`)
+    );
+    if (ban.bannedBy) status.append(el("span", "", `By ${ban.bannedBy}`));
+    parts.push(status);
+  }
+  parts.push(meta, note, body);
+
+  detail.append(...parts);
 }
 
 function selectGuest(guest) {
@@ -699,6 +731,89 @@ async function deleteUser(event) {
   }
 }
 
+/* ------------------------- ban dialogs ------------------------- */
+function openBan(user) {
+  state.banUser = user;
+  $("banFor").textContent = user.email || user.name || "This account";
+  $("adminBanDuration").value = "24h";
+  $("adminBanReason").value = "";
+  $("adminBanError").textContent = "";
+  $("adminBanBtn").disabled = false;
+  $("adminBanBtn").textContent = "Ban account";
+  $("banModal").showModal();
+  setTimeout(() => $("adminBanReason").focus(), 40);
+}
+
+async function saveBan(event) {
+  event.preventDefault();
+  const user = state.banUser;
+  if (!user) return;
+
+  const duration = $("adminBanDuration").value;
+  const reason = $("adminBanReason").value.trim();
+  const submit = $("adminBanBtn");
+  submit.disabled = true;
+  submit.textContent = "Banning…";
+  $("adminBanError").textContent = "";
+
+  try {
+    const data = await api("ban_user", { userId: user.id, duration, reason });
+    $("banModal").close();
+    state.banUser = null;
+    toast(duration === "perm" ? "Account banned permanently" : "Account banned");
+    if (data?.warning) toast(data.warning);
+    await loadOverview({ quiet: true });
+    const fresh = state.users.find((item) => item.id === user.id) || {
+      ...user,
+      ban: data?.ban || { active: true, permanent: duration === "perm" },
+    };
+    selectUser(fresh);
+  } catch (err) {
+    $("adminBanError").textContent = err.message || "Could not ban this account.";
+    submit.disabled = false;
+    submit.textContent = "Ban account";
+  }
+}
+
+function openRevoke(user) {
+  state.revokeUser = user;
+  $("revokeFor").textContent = user.email || user.name || "This account";
+  $("adminRevokeError").textContent = "";
+  $("adminRevokeBtn").disabled = false;
+  $("adminRevokeBtn").textContent = "Revoke ban";
+  $("revokeModal").showModal();
+}
+
+async function revokeBan(event) {
+  event.preventDefault();
+  const user = state.revokeUser;
+  if (!user) return;
+
+  const submit = $("adminRevokeBtn");
+  submit.disabled = true;
+  submit.textContent = "Revoking…";
+  $("adminRevokeError").textContent = "";
+
+  try {
+    const data = await api("unban_user", { userId: user.id });
+    $("revokeModal").close();
+    state.revokeUser = null;
+    toast("Ban revoked — access restored");
+    if (data?.warning) toast(data.warning);
+    await loadOverview({ quiet: true });
+    const fresh = state.users.find((item) => item.id === user.id) || {
+      ...user,
+      ban: null,
+    };
+    selectUser(fresh);
+  } catch (err) {
+    $("adminRevokeError").textContent =
+      err.message || "Could not revoke this ban.";
+    submit.disabled = false;
+    submit.textContent = "Revoke ban";
+  }
+}
+
 /* ------------------------- bindings ------------------------- */
 function bind() {
   $("adminThemeBtn").addEventListener("click", () => {
@@ -768,7 +883,12 @@ function bind() {
 
   $("passwordForm").addEventListener("submit", savePassword);
   $("deleteForm").addEventListener("submit", deleteUser);
+  $("banForm").addEventListener("submit", saveBan);
+  $("revokeForm").addEventListener("submit", revokeBan);
   $("adminDeleteConfirm").addEventListener("input", syncDeleteButton);
+  $("adminBanReason").addEventListener("input", () => {
+    $("adminBanError").textContent = "";
+  });
 
   $("adminPassword").addEventListener("input", () => {
     $("adminPasswordError").textContent = "";
@@ -786,7 +906,7 @@ function bind() {
     });
   });
 
-  ["passwordModal", "deleteModal"].forEach((id) => {
+  ["passwordModal", "deleteModal", "banModal", "revokeModal"].forEach((id) => {
     const dialog = $(id);
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) dialog.close();
@@ -797,8 +917,12 @@ function bind() {
         state.passwordValue = "";
         $("adminPassword").value = "";
         $("adminPasswordConfirm").value = "";
-      } else {
+      } else if (id === "deleteModal") {
         state.deleteUser = null;
+      } else if (id === "banModal") {
+        state.banUser = null;
+      } else {
+        state.revokeUser = null;
       }
     });
   });

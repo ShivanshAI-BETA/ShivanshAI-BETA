@@ -7,6 +7,7 @@
    ========================================================= */
 
 const STORAGE_KEY = "shivanshai.chats.v1";
+const CHAT_OWNER_KEY = "shivanshai.chats.owner.v1";
 const USAGE_KEY = "shivanshai.usageUntil.v1";
 
 const $ = (id) => document.getElementById(id);
@@ -76,6 +77,8 @@ const state = {
   usageUntil: readUsageUntil(),
 };
 
+let banRedirecting = false;
+
 const MAX_RECORD_MS = 120_000;
 const voice = {
   recorder: null,
@@ -102,7 +105,18 @@ function loadChats() {
 }
 
 function saveChats() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.chats)); } catch { /* storage unavailable */ }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.chats));
+    // Remember whose chats these are so a different account signing in on
+    // this device never adopts them.
+    const userId = window.SHIVANSHAI_DB?.getUserId?.() || "";
+    localStorage.setItem(CHAT_OWNER_KEY, userId || "guest");
+  } catch { /* storage unavailable */ }
+}
+
+function chatOwner() {
+  try { return localStorage.getItem(CHAT_OWNER_KEY) || "guest"; }
+  catch { return "guest"; }
 }
 
 function setSyncStatus(text) {
@@ -211,13 +225,21 @@ async function syncFromDb() {
   try {
     await db.ready();
     if (!db.isSignedIn()) return;
+    const userId = db.getUserId?.() || "";
+    const owner = chatOwner();
     const remote = await db.loadChats();
     if (remote && remote.length) {
       state.chats = remote;
       state.currentId = remote[0].id;
-    } else {
+    } else if (owner === "guest" || (userId && owner === userId)) {
+      // First sign-in on this device, or this account's own local copy:
+      // keep those chats and attach them to the account.
       state.chats = await db.migrateLocalChats(state.chats);
       state.currentId = state.chats[0]?.id || null;
+    } else {
+      // The local chats belong to a different account. Never copy them.
+      state.chats = [];
+      state.currentId = null;
     }
     saveChats();
     renderChatList();
@@ -499,9 +521,14 @@ async function streamAssistant(messages, model, onDelta, signal) {
 
   let response;
   try {
+    const headers = { "Content-Type": "application/json" };
+    try {
+      const token = await window.SHIVANSHAI_DB?.getAccessToken?.();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch { /* guest or storage unavailable */ }
     response = await fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ messages, model }),
       signal: controller.signal,
     });
@@ -526,6 +553,7 @@ async function streamAssistant(messages, model, onDelta, signal) {
     }
     const error = new Error(data?.error || `The model returned ${response.status}.`);
     error.status = response.status;
+    error.code = data?.code || "";
     error.retryAfterMs = Number(data?.retryAfterMs) || 0;
     throw error;
   }
@@ -881,6 +909,17 @@ function sendPrompt(text) {
     } catch (error) {
       if (state.stopped) {
         settle(assistantMsg.content.trim() ? assistantMsg.content : "**Stopped.**");
+        return;
+      }
+
+      if (error?.code === "banned") {
+        window.location.replace("banned.html");
+        return;
+      }
+
+      if (error?.code === "session_invalid") {
+        toast("Your session expired — sign in again");
+        window.location.replace("signup.html?mode=login&next=app.html");
         return;
       }
 
@@ -1383,12 +1422,54 @@ function applySessionToChat() {
   });
 }
 
+/* ------------------------- account ban gate ------------------------- */
+async function checkAccountBan() {
+  if (banRedirecting) return true;
+  let token = "";
+  try {
+    token = (await window.SHIVANSHAI_DB?.getAccessToken?.()) || "";
+  } catch {
+    return false;
+  }
+  // Guests have no account token and cannot be banned.
+  if (!token) return false;
+
+  try {
+    const response = await fetch("/api/ban-status", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: "{}",
+      cache: "no-store",
+    });
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    if (data?.banned) {
+      banRedirecting = true;
+      window.location.replace("banned.html");
+      return true;
+    }
+  } catch {
+    /* Offline or transient failure: do not lock a working app. */
+  }
+  return false;
+}
+
 /* ------------------------- init ------------------------- */
 (function init() {
   const prefs = window.SHIVANSHAI_PREFS;
   const savedTheme = prefs?.getTheme();
   if (savedTheme) prefs.applyTheme(savedTheme);
   else if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+
+  checkAccountBan();
+  setInterval(checkAccountBan, 15_000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkAccountBan();
+  });
+  window.addEventListener("focus", checkAccountBan);
 
   setSidebar(!isMobile());
   renderChatList();

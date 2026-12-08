@@ -89,6 +89,7 @@
             <div class="admin-stat"><strong id="statChats">—</strong><span>Chats</span></div>
             <div class="admin-stat"><strong id="statMessages">—</strong><span>Messages</span></div>
             <div class="admin-stat"><strong id="statGuests">—</strong><span>Guests</span></div>
+            <div class="admin-stat"><strong id="statBanned">—</strong><span>Banned</span></div>
           </div>
         </div>
 
@@ -195,6 +196,64 @@
       <div class="admin-modal-actions">
         <button type="button" class="admin-ghost" data-close="deleteModal">Cancel</button>
         <button class="admin-danger" type="submit" id="adminDeleteBtn" disabled>Delete account</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Ban account ============ -->
+  <dialog class="admin-modal" id="banModal" aria-labelledby="banTitle">
+    <form method="dialog" class="admin-modal-card" id="banForm">
+      <div class="admin-modal-head">
+        <div>
+          <p class="admin-eyebrow">Moderation</p>
+          <h2 id="banTitle">Ban this account</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="banModal" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="admin-modal-note" id="banFor"></p>
+      <p class="admin-modal-help">The ban takes effect immediately. The account is blocked from the app and from signing in, and is shown the moderation notice. You can revoke it at any time.</p>
+      <label class="admin-field">
+        <span>Ban length</span>
+        <select id="adminBanDuration">
+          <option value="1h">1 hour</option>
+          <option value="24h" selected>24 hours</option>
+          <option value="7d">7 days</option>
+          <option value="30d">30 days</option>
+          <option value="perm">Permanent</option>
+        </select>
+      </label>
+      <label class="admin-field">
+        <span>Reason (optional)</span>
+        <input type="text" id="adminBanReason" maxlength="300" autocomplete="off" placeholder="Shown to the person on the ban screen" />
+      </label>
+      <p class="admin-form-error" id="adminBanError" role="alert"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="admin-ghost" data-close="banModal">Cancel</button>
+        <button class="admin-danger" type="submit" id="adminBanBtn">Ban account</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Revoke ban ============ -->
+  <dialog class="admin-modal" id="revokeModal" aria-labelledby="revokeTitle">
+    <form method="dialog" class="admin-modal-card" id="revokeForm">
+      <div class="admin-modal-head">
+        <div>
+          <p class="admin-eyebrow">Moderation</p>
+          <h2 id="revokeTitle">Revoke this ban</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="revokeModal" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="admin-modal-note" id="revokeFor"></p>
+      <p class="admin-modal-help">Access is restored immediately. The person can use ShivanshAI and sign in again as soon as this is done.</p>
+      <p class="admin-form-error" id="adminRevokeError" role="alert"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="admin-ghost" data-close="revokeModal">Cancel</button>
+        <button class="admin-primary" type="submit" id="adminRevokeBtn">Revoke ban</button>
       </div>
     </form>
   </dialog>
