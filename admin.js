@@ -89,12 +89,28 @@ function toast(message) {
 }
 
 function show(name) {
-  const names = ["loading", "locked", "denied", "setup", "dashboard"];
+  const names = ["loading", "denied", "setup", "dashboard"];
   names.forEach((key) => {
     const node = $(`admin${key.charAt(0).toUpperCase()}${key.slice(1)}`);
     if (node) node.hidden = key !== name;
   });
   $("adminSignOut").hidden = name !== "dashboard";
+}
+
+/* The console uses the owner's existing session. There is no separate
+   sign-in screen: if the session is missing or expired, drop the stale
+   local session and go straight to the site sign-in, then come back. */
+let signInRedirecting = false;
+function goToSignIn() {
+  if (signInRedirecting) return;
+  signInRedirecting = true;
+  try {
+    localStorage.removeItem("shivanshai.session.v1");
+    Object.keys(localStorage).forEach((key) => {
+      if (key.startsWith("sb-")) localStorage.removeItem(key);
+    });
+  } catch { /* ignore storage errors */ }
+  window.location.replace("signup.html?mode=login&next=admin.html");
 }
 
 function setSetup(title, text, eyebrow = "Setup needed") {
@@ -150,7 +166,7 @@ async function api(action, payload = {}) {
 async function handleError(err, quiet = false) {
   const message = err?.message || "The console could not load. Try again.";
   if (err?.status === 401) {
-    show("locked");
+    goToSignIn();
     return;
   }
   if (err?.status === 403) {
@@ -1051,12 +1067,12 @@ function bind() {
 
   const { data } = await client.auth.getSession();
   if (!data?.session) {
-    show("locked");
+    goToSignIn();
     return;
   }
 
   client.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT" || !session) show("locked");
+    if (event === "SIGNED_OUT" || !session) goToSignIn();
   });
 
   await loadOverview();
