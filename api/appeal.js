@@ -248,27 +248,13 @@ module.exports = async function handler(req, res) {
     created_at: now,
     updated_at: now,
   };
-  // Keep the whole chat with the ticket. Older bans have no transcript,
-  // and a project that has not run the migration yet simply omits it.
-  if (Array.isArray(ban.transcript) && ban.transcript.length) {
-    row.transcript = ban.transcript;
-  }
 
-  let write = await supabaseFetch("/rest/v1/ban_appeals", {
+  const write = await supabaseFetch("/rest/v1/ban_appeals", {
     method: "POST",
     service: true,
     headers: { Prefer: "return=representation" },
     body: [row],
   });
-  if (!write.ok && row.transcript) {
-    const { transcript, ...legacy } = row;
-    write = await supabaseFetch("/rest/v1/ban_appeals", {
-      method: "POST",
-      service: true,
-      headers: { Prefer: "return=representation" },
-      body: [legacy],
-    });
-  }
 
   if (!write.ok) {
     // A simultaneous submit (or a duplicate open ticket) is fine.
