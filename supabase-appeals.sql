@@ -35,13 +35,19 @@ create table if not exists public.ban_appeals (
   decision_note text not null default ''
 );
 
--- One open ticket per account / IP keeps the queue readable.
-create unique index if not exists ban_appeals_open_account_idx
-  on public.ban_appeals (user_id)
-  where status = 'open' and scope = 'account';
-create unique index if not exists ban_appeals_open_ip_idx
-  on public.ban_appeals (ip)
-  where status = 'open' and scope = 'ip';
+-- One open ticket per ban, not one per person. A person who is banned
+-- again can open a fresh ticket even if an older one is still open.
+-- Dropping the old per-person indexes makes this file safe to rerun on
+-- projects created before re-bans were supported.
+drop index if exists public.ban_appeals_open_account_idx;
+drop index if exists public.ban_appeals_open_ip_idx;
+
+create unique index if not exists ban_appeals_open_account_ban_idx
+  on public.ban_appeals (user_id, ban_banned_at)
+  where status = 'open' and scope = 'account' and ban_banned_at is not null;
+create unique index if not exists ban_appeals_open_ip_ban_idx
+  on public.ban_appeals (ip, ban_banned_at)
+  where status = 'open' and scope = 'ip' and ban_banned_at is not null;
 
 create index if not exists ban_appeals_created_idx
   on public.ban_appeals (created_at desc);

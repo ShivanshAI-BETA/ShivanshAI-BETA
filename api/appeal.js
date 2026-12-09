@@ -82,17 +82,58 @@ function subjectFrom(viewer) {
     : { scope: "ip", userId: "", ip: viewer.ip };
 }
 
-async function latestAppealFor(subject) {
-  const filter =
-    subject.scope === "account"
-      ? `user_id=eq.${encodeURIComponent(subject.userId)}`
-      : `ip=eq.${encodeURIComponent(subject.ip)}`;
+function subjectFilter(subject) {
+  return subject.scope === "account"
+    ? `user_id=eq.${encodeURIComponent(subject.userId)}`
+    : `ip=eq.${encodeURIComponent(subject.ip)}`;
+}
+
+/* A ticket belongs to one ban. The ban's started-at timestamp is the
+   snapshot, so a later ban always gets a fresh ticket instead of
+   inheriting an old accepted or denied decision. */
+async function appealForBan(subject, ban) {
+  if (!ban?.bannedAt) return null;
   const res = await supabaseFetch(
-    `/rest/v1/ban_appeals?select=*&${filter}&order=created_at.desc&limit=1`,
+    `/rest/v1/ban_appeals?select=*&${subjectFilter(subject)}` +
+      `&ban_banned_at=eq.${encodeURIComponent(ban.bannedAt)}` +
+      `&order=created_at.desc&limit=1`,
     { service: true }
   );
   if (!res.ok) return null;
   return Array.isArray(res.data) ? res.data[0] || null : null;
+}
+
+/* Older versions allowed only one open ticket per person. If a new ban
+   arrives while an older ticket is still open, close the old one so the
+   unique index cannot block the new ticket. The old ban is no longer
+   active, and the owner console says the ticket was closed automatically. */
+async function closeStaleOpenAppeals(subject, ban) {
+  if (!ban?.bannedAt) return;
+  const res = await supabaseFetch(
+    `/rest/v1/ban_appeals?select=*&${subjectFilter(subject)}&status=eq.open`,
+    { service: true }
+  );
+  if (!res.ok) return;
+  const rows = Array.isArray(res.data) ? res.data : [];
+  const now = new Date().toISOString();
+  for (const row of rows) {
+    if (isSameBan(row, ban)) continue;
+    await supabaseFetch(
+      `/rest/v1/ban_appeals?id=eq.${encodeURIComponent(row.id)}&status=eq.open`,
+      {
+        method: "PATCH",
+        service: true,
+        body: {
+          status: "denied",
+          resolved_at: now,
+          resolved_by: "system",
+          decision_note:
+            "Closed automatically because this appeal was for an earlier ban.",
+          updated_at: now,
+        },
+      }
+    );
+  }
 }
 
 function publicAppeal(appeal) {
@@ -156,7 +197,7 @@ module.exports = async function handler(req, res) {
   );
 
   if (action === "status") {
-    const appeal = canAppeal || ban ? await latestAppealFor(subject) : null;
+    const appeal = canAppeal ? await appealForBan(subject, ban) : null;
     return json(res, 200, {
       ok: true,
       banned: Boolean(ban?.active),
@@ -179,8 +220,9 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const existing = await latestAppealFor(subject);
-  if (existing && isSameBan(existing, ban)) {
+  await closeStaleOpenAppeals(subject, ban);
+  const existing = await appealForBan(subject, ban);
+  if (existing) {
     return json(res, 200, {
       ok: true,
       alreadyOpen: existing.status === "open",
@@ -216,8 +258,8 @@ module.exports = async function handler(req, res) {
 
   if (!write.ok) {
     // A simultaneous submit (or a duplicate open ticket) is fine.
-    const again = await latestAppealFor(subject);
-    if (again && again.status === "open" && isSameBan(again, ban)) {
+    const again = await appealForBan(subject, ban);
+    if (again && again.status === "open") {
       return json(res, 200, {
         ok: true,
         alreadyOpen: true,
