@@ -199,7 +199,7 @@ module.exports = async function handler(req, res) {
           { service: true }
         ),
         supabaseFetch(
-          "/rest/v1/ban_appeals?select=*&order=created_at.desc&limit=300",
+          "/rest/v1/ban_appeals?select=id,scope,user_id,ip,email,evidence,ban_reason,ban_banned_at,message,status,created_at,updated_at,resolved_at,resolved_by,decision_note&order=created_at.desc&limit=300",
           { service: true }
         ),
         countRows("profiles"),
@@ -270,6 +270,32 @@ module.exports = async function handler(req, res) {
           ...guest,
           ban: ipBans.get(normalizeIp(guest.ip)) || null,
         })),
+      });
+    }
+
+    if (action === "appeal_detail") {
+      const appealId = String(body?.appealId || "").trim();
+      if (!/^[a-f0-9-]{36}$/i.test(appealId)) {
+        return json(res, 400, { error: "Missing or invalid appealId." });
+      }
+      const result = await supabaseFetch(
+        `/rest/v1/ban_appeals?select=*&id=eq.${encodeURIComponent(appealId)}&limit=1`,
+        { service: true }
+      );
+      if (!result.ok) {
+        return json(res, 503, {
+          error:
+            "Could not read the ticket. Run supabase-appeals.sql in Supabase, then try again.",
+        });
+      }
+      const appeal = Array.isArray(result.data) ? result.data[0] : null;
+      if (!appeal) return json(res, 404, { error: "Ticket not found." });
+      return json(res, 200, {
+        ok: true,
+        appeal: {
+          ...appeal,
+          transcript: Array.isArray(appeal.transcript) ? appeal.transcript : [],
+        },
       });
     }
 

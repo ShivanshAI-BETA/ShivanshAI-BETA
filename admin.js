@@ -560,6 +560,9 @@ function renderUserDetail(user, chats, ban) {
     );
     if (ban.bannedBy) status.append(el("span", "", `By ${ban.bannedBy}`));
     parts.push(status);
+    if (Array.isArray(ban.transcript) && ban.transcript.length) {
+      parts.push(banChatBlock(ban));
+    }
   }
   parts.push(meta, note, body);
 
@@ -649,6 +652,9 @@ function renderGuestDetail(guest, chats, ban) {
     );
     if (ban.bannedBy) status.append(el("span", "", `By ${ban.bannedBy}`));
     parts.push(status);
+    if (Array.isArray(ban.transcript) && ban.transcript.length) {
+      parts.push(banChatBlock(ban));
+    }
   }
 
   const body = el("div", "admin-detail-body");
@@ -666,11 +672,68 @@ function renderGuestDetail(guest, chats, ban) {
 }
 
 /* ------------------------- tickets ------------------------- */
+function transcriptView(transcript, evidence) {
+  const wrap = el("div", "admin-ticket-chat");
+  const flagged = String(evidence || "").trim();
+  const lastUser = transcript.map((turn) => turn.role).lastIndexOf("user");
+  transcript.forEach((turn, index) => {
+    const item = el("div", `admin-ticket-turn ${turn.role}`);
+    if (
+      index === lastUser &&
+      flagged &&
+      String(turn.content || "").trim() === flagged
+    ) {
+      item.classList.add("flagged");
+    }
+    item.append(
+      el(
+        "span",
+        "admin-ticket-turn-role",
+        turn.role === "user" ? "User" : "ShivanshAI"
+      )
+    );
+    item.append(el("p", "admin-ticket-turn-text", turn.content));
+    wrap.append(item);
+  });
+  return wrap;
+}
+
+function banChatBlock(ban) {
+  const section = el("div", "admin-ticket-section admin-ban-chat");
+  section.append(
+    el(
+      "span",
+      "admin-ticket-label",
+      `Chat at the time of the ban (${ban.transcript.length} messages)`
+    )
+  );
+  section.append(transcriptView(ban.transcript, ban.evidence));
+  return section;
+}
+
 function selectAppeal(appeal) {
   state.selectedType = "appeal";
   state.selectedId = appeal.id;
   markActiveRow();
   renderAppealDetail(appeal);
+  if (Array.isArray(appeal.transcript)) return;
+
+  const requestId = ++state.detailRequest;
+  api("appeal_detail", { appealId: appeal.id })
+    .then((data) => {
+      if (requestId !== state.detailRequest) return;
+      if (state.selectedType !== "appeal" || state.selectedId !== appeal.id) return;
+      appeal.transcript = Array.isArray(data?.appeal?.transcript)
+        ? data.appeal.transcript
+        : [];
+      renderAppealDetail(appeal);
+    })
+    .catch(() => {
+      if (requestId !== state.detailRequest) return;
+      if (state.selectedType !== "appeal" || state.selectedId !== appeal.id) return;
+      appeal.transcript = [];
+      renderAppealDetail(appeal);
+    });
 }
 
 function renderAppealDetail(appeal) {
@@ -743,6 +806,28 @@ function renderAppealDetail(appeal) {
     );
   }
   body.append(evidenceSection);
+
+  const chatSection = el("div", "admin-ticket-section");
+  const transcript = Array.isArray(appeal.transcript) ? appeal.transcript : null;
+  if (transcript === null) {
+    chatSection.append(el("span", "admin-ticket-label", "Full chat"));
+    chatSection.append(el("p", "admin-ticket-empty", "Loading the conversation…"));
+  } else if (!transcript.length) {
+    chatSection.append(el("span", "admin-ticket-label", "Full chat"));
+    chatSection.append(
+      el("p", "admin-ticket-empty", "No chat was stored for this ban.")
+    );
+  } else {
+    chatSection.append(
+      el(
+        "span",
+        "admin-ticket-label",
+        `Full chat (${transcript.length} message${transcript.length === 1 ? "" : "s"})`
+      )
+    );
+    chatSection.append(transcriptView(transcript, appeal.evidence));
+  }
+  body.append(chatSection);
 
   const noteSection = el("div", "admin-ticket-section");
   noteSection.append(el("span", "admin-ticket-label", "What they said"));

@@ -182,6 +182,27 @@ function cleanMessages(input) {
   return out.length ? out : null;
 }
 
+/* Snapshot the whole conversation the browser sent so a ban can keep
+   the context that led to the flagged message. This is intentionally
+   larger than the model window: the owner should see earlier turns
+   even when the model only receives the latest ones. */
+function transcriptFrom(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  let total = 0;
+  for (const raw of input.slice(-200)) {
+    if (!raw || typeof raw.content !== "string") continue;
+    const role = raw.role === "assistant" ? "assistant" : raw.role === "user" ? "user" : null;
+    if (!role) continue;
+    const content = raw.content.trim();
+    if (!content) continue;
+    if (content.length > 12_000 || total + content.length > 150_000) break;
+    total += content.length;
+    out.push({ role, content });
+  }
+  return out;
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -297,6 +318,7 @@ module.exports = async function handler(req, res) {
   // spot, scaled by severity, before the message reaches the model.
   const autoBan = await moderateAndMaybeBan({
     messages,
+    transcript: transcriptFrom(body.messages),
     userId: viewer.userId,
     email: viewer.email,
     ip: viewer.ip,
