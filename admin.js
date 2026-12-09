@@ -29,6 +29,9 @@ const client = configured
 const state = {
   users: [],
   guests: [],
+  appeals: [],
+  appealsReady: true,
+  openAppeals: 0,
   view: "users",
   search: "",
   selectedId: null,
@@ -202,6 +205,32 @@ function renderStats(stats) {
   set("statBanned", stats?.banned);
 }
 
+/* The visible notification for ban appeals: a header count on the
+   Tickets tab plus a banner above the data. */
+function renderTicketNotifications() {
+  const open = state.appeals.filter((appeal) => appeal.status === "open");
+  state.openAppeals = open.length;
+
+  const count = $("adminTicketCount");
+  if (count) {
+    count.textContent = open.length ? String(open.length) : "";
+    count.hidden = open.length === 0;
+  }
+
+  const banner = $("adminAppealBanner");
+  if (banner) banner.hidden = open.length === 0;
+  if (!open.length) return;
+
+  const latest = open[0];
+  const who = latest.email || (latest.ip ? `IP ${latest.ip}` : "A banned user");
+  $("adminAppealTitle").textContent = `${open.length} AI ban ${
+    open.length === 1 ? "ticket needs" : "tickets need"
+  } review`;
+  $("adminAppealText").textContent = latest.evidence
+    ? `${who} · flagged message saved for review`
+    : `${who} · no flagged message was stored`;
+}
+
 async function loadOverview({ quiet = false } = {}) {
   if (!quiet) show("loading");
   const refresh = $("adminRefresh");
@@ -213,7 +242,10 @@ async function loadOverview({ quiet = false } = {}) {
     const data = await api("overview");
     state.users = Array.isArray(data.users) ? data.users : [];
     state.guests = Array.isArray(data.guests) ? data.guests : [];
+    state.appeals = Array.isArray(data.appeals) ? data.appeals : [];
+    state.appealsReady = data.appealsReady !== false;
     renderStats(data.stats);
+    renderTicketNotifications();
     if (data.admin) {
       $("adminSub").textContent = `Signed in as ${data.admin}. Use this console only for support, safety, and maintenance.`;
     }
@@ -262,18 +294,89 @@ function markActiveRow() {
   });
 }
 
+function appealMatches(appeal, query) {
+  return (
+    matches(appeal.email, query) ||
+    matches(appeal.ip, query) ||
+    matches(appeal.evidence, query) ||
+    matches(appeal.message, query) ||
+    matches(appeal.ban_reason, query) ||
+    matches(appeal.status, query)
+  );
+}
+
+function ticketRow(appeal) {
+  const status = String(appeal.status || "open");
+  const row = el("button", "admin-list-row");
+  row.type = "button";
+  row.dataset.id = appeal.id;
+  row.dataset.type = "appeal";
+
+  const mark = status === "open" ? "!" : status === "accepted" ? "✓" : "—";
+  const avatar = el("span", "admin-avatar", mark);
+  const copy = el("span", "admin-list-copy");
+  copy.append(
+    el("strong", "", appeal.email || (appeal.ip ? `IP ${appeal.ip}` : "Ban appeal"))
+  );
+  const summary = String(appeal.evidence || appeal.message || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  copy.append(el("span", "", summary ? summary.slice(0, 90) : "No message saved"));
+
+  const side = el("span", "admin-list-side");
+  side.append(
+    el(
+      "span",
+      `admin-badge ${status === "open" ? "danger" : ""}`,
+      status === "open" ? "Open" : status === "accepted" ? "Lifted" : "Kept"
+    )
+  );
+  side.append(el("small", "", fmtDate(appeal.created_at)));
+
+  row.append(avatar, copy, side);
+  row.addEventListener("click", () => selectAppeal(appeal));
+  return row;
+}
+
 function renderList() {
   const list = $("adminList");
   list.textContent = "";
   const query = state.search.trim().toLowerCase();
+  const isTickets = state.view === "tickets";
   const isUsers = state.view === "users";
-  const rows = isUsers
-    ? state.users.filter((user) => !query || userMatches(user, query))
-    : state.guests.filter((guest) => !query || guestMatches(guest, query));
 
-  $("adminListLabel").textContent = isUsers ? "Accounts" : "Guests";
+  const rows = isTickets
+    ? state.appeals.filter((appeal) => !query || appealMatches(appeal, query))
+    : isUsers
+      ? state.users.filter((user) => !query || userMatches(user, query))
+      : state.guests.filter((guest) => !query || guestMatches(guest, query));
+
+  $("adminListLabel").textContent = isTickets
+    ? "Tickets"
+    : isUsers
+      ? "Accounts"
+      : "Guests";
   $("adminListCount").textContent = rows.length.toLocaleString();
-  $("adminListEmpty").hidden = rows.length > 0;
+
+  const empty = $("adminListEmpty");
+  if (isTickets && !state.appealsReady) {
+    empty.textContent =
+      "Tickets aren't set up yet. Run supabase-appeals.sql in Supabase, then refresh.";
+    empty.hidden = false;
+  } else {
+    empty.textContent = isTickets
+      ? "No tickets match this search."
+      : isUsers
+        ? "No accounts match this search."
+        : "No guests match this search.";
+    empty.hidden = rows.length > 0;
+  }
+
+  if (isTickets) {
+    rows.forEach((appeal) => list.append(ticketRow(appeal)));
+    markActiveRow();
+    return;
+  }
 
   rows.forEach((item) => {
     const row = el("button", "admin-list-row");
@@ -560,6 +663,157 @@ function renderGuestDetail(guest, chats, ban) {
 
   parts.push(meta, note, body);
   detail.append(...parts);
+}
+
+/* ------------------------- tickets ------------------------- */
+function selectAppeal(appeal) {
+  state.selectedType = "appeal";
+  state.selectedId = appeal.id;
+  markActiveRow();
+  renderAppealDetail(appeal);
+}
+
+function renderAppealDetail(appeal) {
+  const detail = detailShell();
+  const status = String(appeal.status || "open");
+  const scope = appeal.scope === "ip" ? "Guest network" : "Account";
+  const statusLabel =
+    status === "open" ? "Open" : status === "accepted" ? "Lifted" : "Kept";
+
+  const head = el("div", "admin-detail-head");
+  const identity = el("div", "admin-detail-id");
+  identity.append(
+    el("span", "admin-avatar", status === "open" ? "!" : status === "accepted" ? "✓" : "—")
+  );
+  const copy = el("div");
+  copy.append(
+    el("h2", "", appeal.email || (appeal.ip ? `IP ${appeal.ip}` : "Ban appeal"))
+  );
+  copy.append(
+    el("p", "", `${scope} · submitted ${fmtDate(appeal.created_at)}`)
+  );
+  identity.append(copy);
+
+  const actions = el("div", "admin-detail-actions");
+  if (status === "open") {
+    actions.append(
+      button("Accept & lift ban", "admin-small-btn primary", () =>
+        resolveAppeal(appeal, "accept")
+      )
+    );
+    actions.append(
+      button("Keep ban", "admin-small-btn danger", () => resolveAppeal(appeal, "deny"))
+    );
+  }
+  head.append(identity, actions);
+
+  const meta = metaLine([
+    ["Scope", scope],
+    ["Submitted", fmtDate(appeal.created_at)],
+    ["Ban reason", appeal.ban_reason || "—"],
+    ["Status", status === "open" ? "Waiting for review" : statusLabel],
+  ]);
+
+  const strip = el("div", `admin-ticket-status ${status}`);
+  strip.append(el("strong", "", statusLabel));
+  strip.append(
+    el(
+      "span",
+      "",
+      status === "open"
+        ? "Automatic moderation flagged this message. Lifting the ban restores access immediately."
+        : `Resolved ${fmtDate(appeal.resolved_at)} by ${appeal.resolved_by || "the owner"}`
+    )
+  );
+  if (appeal.decision_note) {
+    strip.append(el("span", "", `Note: ${appeal.decision_note}`));
+  }
+
+  const body = el("div", "admin-ticket-body");
+
+  const evidenceSection = el("div", "admin-ticket-section");
+  evidenceSection.append(
+    el("span", "admin-ticket-label", "Message that triggered the ban")
+  );
+  if (appeal.evidence) {
+    evidenceSection.append(el("blockquote", "admin-ticket-quote", appeal.evidence));
+  } else {
+    evidenceSection.append(
+      el("p", "admin-ticket-empty", "No message was stored for this ban.")
+    );
+  }
+  body.append(evidenceSection);
+
+  const noteSection = el("div", "admin-ticket-section");
+  noteSection.append(el("span", "admin-ticket-label", "What they said"));
+  if (appeal.message) {
+    noteSection.append(el("p", "admin-ticket-text", appeal.message));
+  } else {
+    noteSection.append(el("p", "admin-ticket-empty", "No note was added."));
+  }
+  body.append(noteSection);
+
+  if (status === "open") {
+    const noteWrap = el("label", "admin-ticket-note");
+    noteWrap.append(el("span", "", "Decision note (optional)"));
+    const input = el("input");
+    input.id = "adminTicketNote";
+    input.maxLength = 300;
+    input.placeholder = "Saved with the ticket";
+    noteWrap.append(input);
+    body.append(noteWrap);
+  }
+
+  const links = el("div", "admin-ticket-actions");
+  if (appeal.scope === "account" && appeal.user_id) {
+    const user = state.users.find((item) => item.id === appeal.user_id);
+    if (user) {
+      links.append(button("Open account", "admin-small-btn", () => selectUser(user)));
+    }
+  } else if (appeal.scope === "ip" && appeal.ip) {
+    const guest = state.guests.find((item) => item.ip === appeal.ip);
+    if (guest) {
+      links.append(button("Open guest", "admin-small-btn", () => selectGuest(guest)));
+    }
+  }
+  if (links.childElementCount) body.append(links);
+
+  detail.append(head, meta, strip, body);
+}
+
+async function resolveAppeal(appeal, decision) {
+  if (!appeal || appeal.status !== "open") return;
+  const noteInput = $("adminTicketNote");
+  const decisionNote = noteInput ? noteInput.value.trim() : "";
+  const buttons = document.querySelectorAll(
+    ".admin-detail-actions button, .admin-ticket-actions button"
+  );
+  buttons.forEach((node) => {
+    node.disabled = true;
+  });
+
+  try {
+    const data = await api("resolve_appeal", {
+      appealId: appeal.id,
+      decision,
+      decisionNote,
+    });
+    toast(
+      decision === "accept"
+        ? "Ban lifted — ticket accepted"
+        : "Ticket closed — ban kept"
+    );
+    if (data?.unbanWarning) toast(data.unbanWarning);
+    await loadOverview({ quiet: true });
+    const fresh = state.appeals.find((item) => item.id === appeal.id);
+    if (fresh) selectAppeal(fresh);
+    else renderList();
+  } catch (err) {
+    toast(err.message || "Could not resolve this ticket.");
+    buttons.forEach((node) => {
+      node.disabled = false;
+    });
+  }
 }
 
 /* ------------------------- clipboard ------------------------- */
@@ -926,6 +1180,51 @@ async function revokeBan(event) {
 }
 
 /* ------------------------- bindings ------------------------- */
+function setView(view) {
+  state.view =
+    view === "tickets" || view === "guests" ? view : "users";
+  document.querySelectorAll(".admin-tab").forEach((node) => {
+    const active = node.dataset.view === state.view;
+    node.classList.toggle("active", active);
+    node.setAttribute("aria-selected", active ? "true" : "false");
+  });
+
+  const search = $("adminSearch");
+  if (search) {
+    search.placeholder =
+      state.view === "tickets"
+        ? "Search tickets, email, IP or message"
+        : state.view === "guests"
+          ? "Search device, IP or browser"
+          : "Search email, name or ID";
+  }
+
+  renderList();
+  if (state.view === "tickets" && state.selectedType !== "appeal") {
+    const first =
+      state.appeals.find((appeal) => appeal.status === "open") || state.appeals[0];
+    if (first) selectAppeal(first);
+    else renderTicketEmpty();
+  }
+}
+
+function renderTicketEmpty() {
+  const detail = detailShell();
+  const wrap = el("div", "admin-detail-empty");
+  wrap.append(el("span", "admin-detail-mark"));
+  wrap.append(el("h2", "", state.appealsReady ? "No tickets yet" : "Tickets aren't set up"));
+  wrap.append(
+    el(
+      "p",
+      "",
+      state.appealsReady
+        ? "AI ban appeals will appear here with the exact message that triggered the ban."
+        : "Run supabase-appeals.sql in Supabase, then refresh this console."
+    )
+  );
+  detail.append(wrap);
+}
+
 function bind() {
   $("adminThemeBtn").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -959,16 +1258,10 @@ function bind() {
   );
 
   document.querySelectorAll(".admin-tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
-      state.view = tab.dataset.view === "guests" ? "guests" : "users";
-      document.querySelectorAll(".admin-tab").forEach((node) => {
-        const active = node === tab;
-        node.classList.toggle("active", active);
-        node.setAttribute("aria-selected", active ? "true" : "false");
-      });
-      renderList();
-    });
+    tab.addEventListener("click", () => setView(tab.dataset.view));
   });
+
+  $("adminReviewAppeals").addEventListener("click", () => setView("tickets"));
 
   $("adminSearch").addEventListener("input", () => {
     state.search = $("adminSearch").value;
@@ -1076,4 +1369,12 @@ function bind() {
   });
 
   await loadOverview();
+
+  // Ticket notifications stay fresh while the console is open.
+  setInterval(() => {
+    if (document.hidden) return;
+    if ($("adminDashboard")?.hidden) return;
+    if (document.querySelector("dialog[open]")) return;
+    loadOverview({ quiet: true });
+  }, 60_000);
 })();

@@ -52,12 +52,38 @@
       This page checks automatically. If the ban is revoked or expires, you'll be taken back to the app.
     </p>
 
+    <section class="banned-appeal" id="bannedAppeal" hidden aria-labelledby="bannedAppealTitle">
+      <h2 id="bannedAppealTitle">Request a human review</h2>
+      <p class="banned-appeal-lead">
+        Automatic moderation issued this ban. You can ask the owner to review it once. The exact
+        message that triggered it and your note are saved with the request.
+      </p>
+      <div class="banned-evidence" id="bannedEvidenceRow" hidden>
+        <span class="banned-evidence-label">Message that triggered this ban</span>
+        <blockquote class="banned-evidence-text" id="bannedEvidence"></blockquote>
+      </div>
+      <label class="banned-field" id="bannedAppealField">
+        <span>Anything the owner should know? <em>(optional)</em></span>
+        <textarea
+          id="bannedAppealNote"
+          maxlength="1000"
+          rows="3"
+          placeholder="For example: I was quoting a news article, or this was not aimed at anyone."
+        ></textarea>
+      </label>
+      <p class="banned-appeal-error" id="bannedAppealError" role="alert"></p>
+      <button type="button" class="banned-btn primary banned-appeal-btn" id="bannedAppealBtn">
+        Send for review
+      </button>
+      <p class="banned-appeal-done" id="bannedAppealDone" hidden></p>
+    </section>
+
     <div class="banned-actions">
       <button type="button" class="banned-btn" id="bannedSignOut">Sign out</button>
     </div>
 
     <p class="banned-foot">
-      If you believe this is a mistake, contact the moderation team at
+      If you believe this is a mistake, review the options above or contact the moderation team at
       <a href="mailto:privacy@shivanshai.app?subject=ShivanshAI%20ban%20review">privacy@shivanshai.app</a>.
     </p>
   </main>

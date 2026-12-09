@@ -1,0 +1,59 @@
+-- =========================================================
+-- ShivanshAI — AI ban appeals (human review tickets)
+-- Run once in Supabase → SQL Editor, after supabase-bans.sql
+-- and supabase-ip-bans.sql.
+--
+-- When automatic moderation bans someone, it now saves the exact
+-- message that triggered the ban in the ban row. The banned person
+-- can open one ticket per ban for the owner to review. The owner
+-- console reads and resolves tickets only through the server-side
+-- secret key; clients have no access.
+-- =========================================================
+
+-- The exact message that triggered an automatic ban. Manual bans
+-- leave this empty.
+alter table public.user_bans
+  add column if not exists evidence text not null default '';
+alter table public.ip_bans
+  add column if not exists evidence text not null default '';
+
+create table if not exists public.ban_appeals (
+  id uuid primary key default gen_random_uuid(),
+  scope text not null check (scope in ('account', 'ip')),
+  user_id uuid,
+  ip text not null default '',
+  email text not null default '',
+  evidence text not null default '',
+  ban_reason text not null default '',
+  ban_banned_at timestamptz,
+  message text not null default '',
+  status text not null default 'open' check (status in ('open', 'accepted', 'denied')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  resolved_at timestamptz,
+  resolved_by text,
+  decision_note text not null default ''
+);
+
+-- One open ticket per account / IP keeps the queue readable.
+create unique index if not exists ban_appeals_open_account_idx
+  on public.ban_appeals (user_id)
+  where status = 'open' and scope = 'account';
+create unique index if not exists ban_appeals_open_ip_idx
+  on public.ban_appeals (ip)
+  where status = 'open' and scope = 'ip';
+
+create index if not exists ban_appeals_created_idx
+  on public.ban_appeals (created_at desc);
+
+alter table public.ban_appeals enable row level security;
+
+-- No policies on purpose: clients cannot read or write tickets.
+revoke all on public.ban_appeals from anon, authenticated;
+
+-- Newer Supabase projects require an explicit grant even though
+-- service_role bypasses RLS.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.ban_appeals to service_role;
+
+notify pgrst, 'reload schema';

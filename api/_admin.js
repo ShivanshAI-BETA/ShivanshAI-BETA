@@ -269,6 +269,7 @@ function activeBanFromRow(row) {
   return {
     active: true,
     reason: String(row.reason || ""),
+    evidence: String(row.evidence || ""),
     bannedAt: row.banned_at || null,
     expiresAt: row.expires_at || null,
     permanent: !row.expires_at,

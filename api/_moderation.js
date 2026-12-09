@@ -180,23 +180,44 @@ async function classify(text, context) {
   );
 }
 
-async function saveAccountBan({ userId, reason, permanent, expiresAt, durationMs, now }) {
-  const write = await supabaseFetch("/rest/v1/user_bans?on_conflict=user_id", {
+/* The evidence column is added by supabase-appeals.sql. Until that
+   migration runs, retry without it so a real violation still bans. */
+async function writeBanRow(path, row) {
+  const write = await supabaseFetch(path, {
     method: "POST",
     service: true,
     headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-    body: [
-      {
-        user_id: userId,
-        reason,
-        banned_at: now.toISOString(),
-        expires_at: expiresAt,
-        banned_by: "auto-moderation",
-        revoked_at: null,
-        revoked_by: null,
-        updated_at: now.toISOString(),
-      },
-    ],
+    body: [row],
+  });
+  if (write.ok || !("evidence" in row)) return write;
+  const { evidence, ...legacy } = row;
+  return supabaseFetch(path, {
+    method: "POST",
+    service: true,
+    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+    body: [legacy],
+  });
+}
+
+async function saveAccountBan({
+  userId,
+  reason,
+  evidence,
+  permanent,
+  expiresAt,
+  durationMs,
+  now,
+}) {
+  const write = await writeBanRow("/rest/v1/user_bans?on_conflict=user_id", {
+    user_id: userId,
+    reason,
+    evidence,
+    banned_at: now.toISOString(),
+    expires_at: expiresAt,
+    banned_by: "auto-moderation",
+    revoked_at: null,
+    revoked_by: null,
+    updated_at: now.toISOString(),
   });
   if (!write.ok) return null;
 
@@ -215,34 +236,29 @@ async function saveAccountBan({ userId, reason, permanent, expiresAt, durationMs
     active: true,
     scope: "account",
     reason,
+    evidence,
     permanent,
     expiresAt,
   };
 }
 
-async function saveIpBan({ ip, reason, permanent, expiresAt, now }) {
-  const write = await supabaseFetch("/rest/v1/ip_bans?on_conflict=ip", {
-    method: "POST",
-    service: true,
-    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-    body: [
-      {
-        ip,
-        reason,
-        banned_at: now.toISOString(),
-        expires_at: expiresAt,
-        banned_by: "auto-moderation",
-        revoked_at: null,
-        revoked_by: null,
-        updated_at: now.toISOString(),
-      },
-    ],
+async function saveIpBan({ ip, reason, evidence, permanent, expiresAt, now }) {
+  const write = await writeBanRow("/rest/v1/ip_bans?on_conflict=ip", {
+    ip,
+    reason,
+    evidence,
+    banned_at: now.toISOString(),
+    expires_at: expiresAt,
+    banned_by: "auto-moderation",
+    revoked_at: null,
+    revoked_by: null,
+    updated_at: now.toISOString(),
   });
   if (!write.ok) return null;
-  return { active: true, scope: "ip", ip, reason, permanent, expiresAt };
+  return { active: true, scope: "ip", ip, reason, evidence, permanent, expiresAt };
 }
 
-async function applyBan({ userId, ip, level, reason }) {
+async function applyBan({ userId, ip, level, reason, evidence }) {
   const policy = POLICY[level];
   if (!policy) return null;
 
@@ -259,6 +275,7 @@ async function applyBan({ userId, ip, level, reason }) {
     return saveAccountBan({
       userId,
       reason: banReason,
+      evidence,
       permanent,
       expiresAt,
       durationMs: policy.ms,
@@ -266,7 +283,7 @@ async function applyBan({ userId, ip, level, reason }) {
     });
   }
   if (ip && isIpLike(ip)) {
-    return saveIpBan({ ip, reason: banReason, permanent, expiresAt, now });
+    return saveIpBan({ ip, reason: banReason, evidence, permanent, expiresAt, now });
   }
   return null;
 }
@@ -290,7 +307,13 @@ async function moderateAndMaybeBan({ messages, userId = "", email = "", ip = "" 
   if (level < 1) return null;
   if (clampConfidence(verdict.confidence) < 0.7) return null;
 
-  return applyBan({ userId, ip, level, reason: verdict.reason });
+  return applyBan({
+    userId,
+    ip,
+    level,
+    reason: verdict.reason,
+    evidence: text.slice(0, 12_000),
+  });
 }
 
 module.exports = {

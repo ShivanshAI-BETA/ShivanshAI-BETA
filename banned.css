@@ -160,6 +160,96 @@
 }
 .banned-foot a:hover { color: var(--text); }
 
+/* ---------- appeal ---------- */
+.banned-appeal {
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--glass);
+  text-align: left;
+}
+.banned-appeal[hidden] { display: none; }
+.banned-appeal h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.banned-appeal-lead {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+.banned-evidence[hidden] { display: none; }
+.banned-evidence { margin-bottom: 14px; }
+.banned-evidence-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.banned-evidence-text {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 2px solid var(--border-strong);
+  border-radius: 0 9px 9px 0;
+  background: var(--hover);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.banned-field { display: block; margin-bottom: 12px; }
+.banned-field[hidden] { display: none; }
+.banned-field span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-soft);
+}
+.banned-field em { font-style: normal; color: var(--text-muted); }
+.banned-field textarea {
+  width: 100%;
+  min-height: 82px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  outline: 0;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.banned-field textarea:focus { border-color: var(--border-strong); }
+.banned-field textarea:disabled { opacity: .65; }
+.banned-appeal-btn { width: 100%; }
+.banned-appeal-btn[hidden] { display: none; }
+.banned-appeal-error {
+  min-height: 14px;
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #e06a6a;
+}
+.banned-appeal-error:empty { min-height: 0; margin: 0; }
+.banned-appeal-done {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+.banned-appeal-done[hidden] { display: none; }
+
 @media (max-width: 480px) {
   .banned-card { padding: 30px 20px 24px; border-radius: 20px; }
   .banned-actions { flex-direction: column; }

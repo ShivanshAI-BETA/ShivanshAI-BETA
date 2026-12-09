@@ -59,6 +59,7 @@ module.exports = async function handler(req, res) {
       banned: true,
       scope: "ip",
       reason: ipBan.reason || "",
+      evidence: ipBan.evidence || "",
       permanent: Boolean(ipBan.permanent),
       expiresAt: ipBan.expiresAt || null,
       bannedAt: ipBan.bannedAt || null,
@@ -91,6 +92,7 @@ module.exports = async function handler(req, res) {
     ? (await banForUser(user)) || {
         active: true,
         reason: "",
+        evidence: "",
         bannedAt: null,
         expiresAt: user.banned_until || null,
         permanent: false,
@@ -113,6 +115,7 @@ module.exports = async function handler(req, res) {
     banned: true,
     scope: "account",
     reason: ban.reason || "",
+    evidence: ban.evidence || "",
     permanent: Boolean(ban.permanent),
     expiresAt: ban.expiresAt || null,
     bannedAt: ban.bannedAt || null,

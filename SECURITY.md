@@ -70,18 +70,19 @@ These settings cannot be changed from this repo:
   - Run `supabase-admin.sql` once to create `guest_sessions` and `guest_chats` with RLS enabled and no client policies.
   - Run `supabase-bans.sql` once to create `user_bans` with RLS enabled and no client policies.
   - Run `supabase-ip-bans.sql` once to create `ip_bans` for guest IP bans, with RLS enabled and no client policies.
-  - Run `supabase-grants.sql` once so the server-side secret key can read profiles, chats and messages and read/write the guest and ban tables.
+  - Run `supabase-appeals.sql` once to add the `evidence` columns and `ban_appeals` for human review tickets, with RLS enabled and no client policies.
+  - Run `supabase-grants.sql` once so the server-side secret key can read profiles, chats and messages and read/write the guest tables. The ban and appeal migrations grant their own tables to the service role.
 
 ## Owner console
 
 The console lives at `admin.html` but is inert without a server-verified owner session.
 
 1. Add `SUPABASE_SERVICE_ROLE_KEY` to Vercel → Settings → Environment Variables (and local `.env.local`). Without it, `/api/admin`, `/api/guest-sync`, and `/api/ban-status` return `503` instead of leaking data or guessing at account state.
-2. Run `supabase-admin.sql`, `supabase-bans.sql`, and `supabase-ip-bans.sql` in Supabase.
+2. Run `supabase-admin.sql`, `supabase-bans.sql`, `supabase-ip-bans.sql`, and `supabase-appeals.sql` in Supabase.
 3. Sign in at `signup.html?mode=login&next=admin.html` with `shivanshprint11@gmail.com`.
 4. Open `admin.html`.
 
-Passwords are stored by Supabase as one-way hashes. The console can set a new password but can never display an existing one. “Sign in as user” creates a one-time magic link, opens it in a new tab, and offers a restore button for the owner session. Bans are issued from the account detail pane; `banned.html` shows the reason and end date and re-checks so a revoked or expired ban restores access automatically.
+Passwords are stored by Supabase as one-way hashes. The console can set a new password but can never display an existing one. “Sign in as user” creates a one-time magic link, opens it in a new tab, and offers a restore button for the owner session. Bans are issued from the account detail pane; `banned.html` shows the reason and end date and re-checks so a revoked or expired ban restores access automatically. Automatic bans can be appealed once from that screen: the **Tickets** tab shows each request with the exact flagged message, and accepting it lifts the ban.
 
 ## Application safeguards already in place
 
@@ -92,6 +93,7 @@ Passwords are stored by Supabase as one-way hashes. The console can set a new pa
 - `/api/admin` is gated on the server: it verifies the caller's Supabase access token and allows only `shivanshprint11@gmail.com`. Bypassing the UI with JavaScript grants nothing.
 - Bans are stored in `user_bans` and mirrored to Supabase Auth's `ban_duration`. Guest bans are stored in `ip_bans` and enforced for unauthenticated requests only. `/api/ban-status`, `/api/chat`, and `/api/guest-sync` verify server-side, so an active session is blocked immediately even if the browser skips the notice. The owner account cannot be banned from the console.
 - `/api/chat` screens each user message with `api/_moderation.js` before calling the model and bans the sender on the spot for clear violations. Slurs and body-concealment requests are matched locally; other messages go to a small Groq classifier with a short timeout that fails open. Automatic bans are written with `banned_by = 'auto-moderation'`, appear in the console like any other ban, and are never applied to the owner account.
+- `/api/appeal` lets a banned account or guest IP open one review ticket per automatic ban. The caller is verified with the same server-side token/IP checks as `/api/ban-status`; tickets are stored in `ban_appeals` with RLS enabled and no client policies. The exact flagged message is copied from the ban row at request time, and only `/api/admin` can list or resolve tickets.
 - Admin responses are allow-listed and never return password hashes, refresh tokens, or raw provider metadata.
 - `/api/guest-sync` is write-only from the public side, rate-limited, and uses the service role server-side. Guest tables have RLS enabled with no client policies.
 - Share links use a random 192-bit URL token, are read-only, and can be revoked or given an expiry. The snapshot is frozen when the link is created, so later messages are never exposed through an old link. The public database function returns only the snapshot and never exposes user ids, emails, or profiles.

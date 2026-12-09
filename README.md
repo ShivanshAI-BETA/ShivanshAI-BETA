@@ -60,9 +60,11 @@ Sharing requires an account because the snapshot is stored in Supabase. Open a c
 
 The owner console lives at `admin.html` and is inert without a server-verified owner session. Accounts, chats, guest snapshots, password resets, impersonation, and bans are handled through `POST /api/admin`; every action is re-checked on the server against `shivanshprint11@gmail.com`.
 
-**Existing projects:** run [`supabase-admin.sql`](supabase-admin.sql) once to add the guest tables, then [`supabase-bans.sql`](supabase-bans.sql) for `user_bans`, [`supabase-ip-bans.sql`](supabase-ip-bans.sql) for guest IP bans, and [`supabase-grants.sql`](supabase-grants.sql) so the server-side secret key can read profiles/chats/messages and read/write the guest and ban tables.
+**Existing projects:** run [`supabase-admin.sql`](supabase-admin.sql) once to add the guest tables, then [`supabase-bans.sql`](supabase-bans.sql) for `user_bans`, [`supabase-ip-bans.sql`](supabase-ip-bans.sql) for guest IP bans, [`supabase-appeals.sql`](supabase-appeals.sql) for ban appeals, and [`supabase-grants.sql`](supabase-grants.sql) so the server-side secret key can read profiles, chats, and messages and read/write the guest tables. Each ban and appeal migration grants its own table to the server-side key.
 
 Bans can last any length from one minute to five years, or be permanent, and can be revoked at any time. An account ban is written to `user_bans` and mirrored to Supabase Auth's `ban_duration`, so it blocks new sign-ins and active sessions immediately. Guest chats are not tied to an account, so a guest ban blocks the request IP through `ip_bans`; signed-in accounts are moderated separately. Banned people see `banned.html`, which shows the reason, the end date, and returns them to the app within about two seconds once the ban is revoked or expires. The owner account cannot be banned from the console.
+
+**Ban appeals:** a person banned by automatic moderation can request one human review from `banned.html`. The ticket stores the exact message that triggered the ban, the moderation reason, and an optional note. Tickets wait in the **Tickets** tab in the owner console, with a count and banner notification; accepting one lifts the account or IP ban immediately, and keeping it closes the ticket without changing the ban. Manual bans are not appealable through this form because a human already made that decision.
 
 **Automatic moderation:** every user message is screened by [`api/_moderation.js`](api/_moderation.js) before it reaches the model. Clear cases are caught instantly without a model call (a hate slur such as the n-word, or asking how to conceal a body), and everything else is classified by a small Groq model with a short timeout that fails open. A violation bans the sender on the spot and their next request shows `banned.html`:
 
@@ -74,7 +76,7 @@ Bans can last any length from one minute to five years, or be permanent, and can
 | Violent threat | credible threat, weapons or bomb instructions | 24 hours |
 | Severe harm | how to kill someone or hide a body, mass violence, CSAM | Permanent |
 
-The owner account is never auto-banned. Bans are attributed to `auto-moderation` and can be revoked from the console like any other. The classifier is conservative and skips discussion, news, fiction, or prevention, and fails open on timeout so a slow model never blocks normal chat.
+The owner account is never auto-banned. Bans are attributed to `auto-moderation` and can be revoked from the console like any other. The classifier is conservative and skips discussion, news, fiction, or prevention, and fails open on timeout so a slow model never blocks normal chat. Every automatic ban stores the exact flagged message in its ban row, and [`api/appeal.js`](api/appeal.js) lets the banned person open one review ticket per ban; the client never reads or writes tickets directly.
 
 ## Security
 

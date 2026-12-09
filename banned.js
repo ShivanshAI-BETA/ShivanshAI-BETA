@@ -18,6 +18,14 @@ const view = {
   until: $("bannedUntil"),
   note: $("bannedNote"),
   signOut: $("bannedSignOut"),
+  appeal: $("bannedAppeal"),
+  appealField: $("bannedAppealField"),
+  appealNote: $("bannedAppealNote"),
+  appealBtn: $("bannedAppealBtn"),
+  appealDone: $("bannedAppealDone"),
+  appealError: $("bannedAppealError"),
+  evidenceRow: $("bannedEvidenceRow"),
+  evidence: $("bannedEvidence"),
 };
 
 const state = {
@@ -26,6 +34,9 @@ const state = {
   lastCheck: 0,
   expiredHandled: false,
   signedIn: true,
+  formReady: false,
+  appealStatusLoaded: false,
+  appealSending: false,
 };
 
 function projectRef() {
@@ -137,6 +148,128 @@ function renderBan(data) {
       "This page checks automatically. If the ban is revoked or expires, you'll be taken back to the app.";
   }
   view.note.classList.remove("error");
+  syncAppealForm(data);
+}
+
+/* The review form is shown only for automatic moderation bans. It
+   is filled once so the 2-second status check never wipes a draft. */
+function syncAppealForm(data) {
+  if (state.formReady) return;
+  state.formReady = true;
+
+  const isAuto = data.bannedBy === "auto-moderation";
+  view.appeal.hidden = !isAuto;
+  if (!isAuto) return;
+
+  const evidence = String(data.evidence || "").trim();
+  view.evidenceRow.hidden = !evidence;
+  view.evidence.textContent = evidence;
+}
+
+function showAppealDone(text) {
+  view.appealDone.textContent = text;
+  view.appealDone.hidden = false;
+  view.appealField.hidden = true;
+  view.appealBtn.hidden = true;
+  view.appealNote.disabled = true;
+  view.appealError.textContent = "";
+}
+
+function setAppealUnavailable() {
+  if (view.appealBtn.hidden) return;
+  view.appealError.textContent =
+    "Human review isn't available right now. You can try sending again in a moment.";
+}
+
+async function loadAppealStatus() {
+  if (view.appeal.hidden) return;
+  const token = await readAccessToken();
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  try {
+    const response = await fetch("/api/appeal", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "status" }),
+      cache: "no-store",
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      setAppealUnavailable();
+      return;
+    }
+    if (!data.canAppeal) {
+      view.appeal.hidden = true;
+      return;
+    }
+    if (data.appeal?.status === "open") {
+      showAppealDone(
+        "Your request is already with the owner for review. If they lift the ban, this page returns you to the app automatically."
+      );
+    } else if (data.appeal?.status === "denied") {
+      showAppealDone(
+        "The owner reviewed this ban and kept it. If you think something new should be considered, contact privacy@shivanshai.app."
+      );
+    }
+  } catch {
+    setAppealUnavailable();
+  }
+}
+
+async function submitAppeal() {
+  if (state.appealSending || view.appealBtn.hidden) return;
+  state.appealSending = true;
+  view.appealError.textContent = "";
+  view.appealBtn.disabled = true;
+  view.appealBtn.textContent = "Sending…";
+
+  const token = await readAccessToken();
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  try {
+    const response = await fetch("/api/appeal", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ message: view.appealNote.value.trim() }),
+      cache: "no-store",
+    });
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok || !data?.ok) {
+      if (data?.code === "manual_ban") {
+        view.appeal.hidden = true;
+        return;
+      }
+      if (data?.code === "not_banned") {
+        check(true);
+        return;
+      }
+      throw new Error(data?.error || "Could not send the request. Try again.");
+    }
+
+    if (data.alreadyOpen) {
+      showAppealDone(
+        "Your request is already with the owner for review. If they lift the ban, this page returns you to the app automatically."
+      );
+    } else if (data.alreadyReviewed) {
+      showAppealDone(
+        "The owner already reviewed this ban and kept it. If you think something new should be considered, contact privacy@shivanshai.app."
+      );
+    } else {
+      showAppealDone(
+        "Sent. The owner will review this ban. If they lift it, this page returns you to the app automatically."
+      );
+    }
+  } catch (err) {
+    view.appealError.textContent =
+      err?.message || "Could not send the request. Try again.";
+    view.appealBtn.disabled = false;
+    view.appealBtn.textContent = "Send for review";
+  } finally {
+    state.appealSending = false;
+  }
 }
 
 function redirectToSignIn() {
@@ -194,6 +327,10 @@ async function check(force = false) {
       return;
     }
     renderBan(data);
+    if (!state.appealStatusLoaded) {
+      state.appealStatusLoaded = true;
+      loadAppealStatus();
+    }
   } catch {
     showRetryError();
   } finally {
@@ -211,6 +348,7 @@ function signOut() {
 }
 
 view.signOut.addEventListener("click", signOut);
+view.appealBtn.addEventListener("click", submitAppeal);
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") check(true);

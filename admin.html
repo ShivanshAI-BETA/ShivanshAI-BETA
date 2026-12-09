@@ -93,10 +93,21 @@
           </div>
         </div>
 
+        <div class="admin-banner admin-appeal-banner" id="adminAppealBanner" hidden>
+          <div>
+            <strong id="adminAppealTitle">AI ban appeals need review</strong>
+            <span id="adminAppealText">Open the Tickets tab to review the exact flagged message and lift a ban if it was wrong.</span>
+          </div>
+          <div class="admin-banner-actions">
+            <button class="admin-small-btn primary" id="adminReviewAppeals">Review tickets</button>
+          </div>
+        </div>
+
         <div class="admin-toolbar">
           <div class="admin-tabs" role="tablist" aria-label="Data type">
             <button class="admin-tab active" id="tabUsers" role="tab" aria-selected="true" data-view="users">Accounts</button>
             <button class="admin-tab" id="tabGuests" role="tab" aria-selected="false" data-view="guests">Guests</button>
+            <button class="admin-tab" id="tabTickets" role="tab" aria-selected="false" data-view="tickets">Tickets <span class="admin-tab-count" id="adminTicketCount" hidden>0</span></button>
           </div>
           <label class="admin-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
