@@ -18,6 +18,8 @@ const {
   getConfig,
   supabaseFetch,
   ipBanForIp,
+  deviceBanForId,
+  normalizeDeviceId,
 } = require("./_admin.js");
 
 const MAX_CHATS = 200;
@@ -66,6 +68,21 @@ module.exports = async function handler(req, res) {
     return json(res, 429, { error: "Too many requests." });
   }
 
+  let body;
+  try {
+    body = await readBody(req);
+  } catch {
+    return json(res, 400, { error: "Bad request." });
+  }
+
+  const deviceId = normalizeDeviceId(body?.deviceId);
+  if (!deviceId) {
+    return json(res, 400, { error: "Invalid device id." });
+  }
+
+  // Block by network first, then by browser. A guest who changes
+  // networks keeps the device ban; changing both evades these keys,
+  // but the account/IP history still records the activity.
   const ipBan = await ipBanForIp(ip);
   if (ipBan) {
     return json(res, 403, {
@@ -77,17 +94,16 @@ module.exports = async function handler(req, res) {
       expiresAt: ipBan.expiresAt || null,
     });
   }
-
-  let body;
-  try {
-    body = await readBody(req);
-  } catch {
-    return json(res, 400, { error: "Bad request." });
-  }
-
-  const deviceId = String(body?.deviceId || "").trim().slice(0, 120);
-  if (!/^[a-zA-Z0-9._-]{8,120}$/.test(deviceId)) {
-    return json(res, 400, { error: "Invalid device id." });
+  const deviceBan = await deviceBanForId(deviceId);
+  if (deviceBan) {
+    return json(res, 403, {
+      error: "You've been banned from ShivanshAI by its Moderation team.",
+      code: "banned",
+      scope: "device",
+      reason: deviceBan.reason || "",
+      permanent: Boolean(deviceBan.permanent),
+      expiresAt: deviceBan.expiresAt || null,
+    });
   }
 
   const userAgent = String(req.headers["user-agent"] || "").slice(0, 300);

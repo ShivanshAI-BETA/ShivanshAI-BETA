@@ -3,11 +3,11 @@
 -- Run once in Supabase → SQL Editor, after supabase-bans.sql
 -- and supabase-ip-bans.sql.
 --
--- When automatic moderation bans someone, it now saves the exact
--- message that triggered the ban in the ban row. The banned person
--- can open one ticket per ban for the owner to review. The owner
--- console reads and resolves tickets only through the server-side
--- secret key; clients have no access.
+-- When automatic moderation bans someone, it saves the exact message
+-- that triggered the ban, plus the whole chat around it, in the ban
+-- row. The banned person can open one ticket per ban for the owner to
+-- review. The owner console reads and resolves tickets only through
+-- the server-side secret key; clients have no access.
 -- =========================================================
 
 -- The exact message that triggered an automatic ban. Manual bans
@@ -17,6 +17,13 @@ alter table public.user_bans
 alter table public.ip_bans
   add column if not exists evidence text not null default '';
 
+-- The whole chat the person sent with the flagged message, kept as
+-- [{ role, content }] turns so the owner can read the context.
+alter table public.user_bans
+  add column if not exists transcript jsonb not null default '[]'::jsonb;
+alter table public.ip_bans
+  add column if not exists transcript jsonb not null default '[]'::jsonb;
+
 create table if not exists public.ban_appeals (
   id uuid primary key default gen_random_uuid(),
   scope text not null check (scope in ('account', 'ip')),
@@ -24,6 +31,7 @@ create table if not exists public.ban_appeals (
   ip text not null default '',
   email text not null default '',
   evidence text not null default '',
+  transcript jsonb not null default '[]'::jsonb,
   ban_reason text not null default '',
   ban_banned_at timestamptz,
   message text not null default '',
@@ -34,6 +42,10 @@ create table if not exists public.ban_appeals (
   resolved_by text,
   decision_note text not null default ''
 );
+
+-- Projects that created tickets before transcripts were saved.
+alter table public.ban_appeals
+  add column if not exists transcript jsonb not null default '[]'::jsonb;
 
 -- One open ticket per ban, not one per person. A person who is banned
 -- again can open a fresh ticket even if an older one is still open.

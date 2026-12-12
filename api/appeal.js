@@ -19,6 +19,8 @@ const {
   accountFromToken,
   banForUser,
   ipBanForIp,
+  deviceBanForId,
+  normalizeDeviceId,
   supabaseFetch,
   clientIp,
   rateLimit,
@@ -31,8 +33,10 @@ const MAX_NOTE = 1000;
 const UUID = /^[a-f0-9-]{36}$/i;
 
 /* Resolve the caller the same way /api/ban-status does, then load
-   their active ban from the server-side table. */
-async function banForRequest(req) {
+   their active ban. A device ban can apply even when the current
+   account is clean, so it is checked as a fallback. */
+async function banForRequest(req, deviceId = "") {
+  const ip = normalizeIp(clientIp(req));
   const token = getBearer(req);
   if (token) {
     const account = await accountFromToken(token);
@@ -45,47 +49,70 @@ async function banForRequest(req) {
         invalid: false,
         userId: account.userId,
         email: account.email,
-        ip: "",
+        ip,
+        deviceId,
         ban,
       };
     }
     if (!account.ok) {
-      return { signedIn: true, invalid: true, userId: "", email: "", ip: "", ban: null };
+      return {
+        signedIn: true,
+        invalid: true,
+        userId: "",
+        email: "",
+        ip,
+        deviceId,
+        ban: null,
+      };
     }
-    const ban = await banForUser(account.user);
+    const ban =
+      (await banForUser(account.user)) || (await deviceBanForId(deviceId));
     return {
       signedIn: true,
       invalid: false,
       userId: account.userId,
       email: account.email,
-      ip: "",
+      ip,
+      deviceId,
       ban,
     };
   }
 
-  const ip = normalizeIp(clientIp(req));
-  const ban = await ipBanForIp(ip);
+  const ipBan = isIpLike(ip) ? await ipBanForIp(ip) : null;
+  const ban = ipBan || (await deviceBanForId(deviceId));
   return {
     signedIn: false,
     invalid: false,
     userId: "",
     email: "",
     ip,
-    ban: isIpLike(ip) ? ban : null,
-    banIp: ip,
+    deviceId,
+    ban,
   };
 }
 
 function subjectFrom(viewer) {
+  if (viewer.ban?.scope === "device" && viewer.deviceId) {
+    return {
+      scope: "device",
+      userId: viewer.signedIn ? viewer.userId : "",
+      ip: viewer.ip,
+      deviceId: viewer.deviceId,
+    };
+  }
   return viewer.signedIn
-    ? { scope: "account", userId: viewer.userId, ip: "" }
-    : { scope: "ip", userId: "", ip: viewer.ip };
+    ? { scope: "account", userId: viewer.userId, ip: "", deviceId: "" }
+    : { scope: "ip", userId: "", ip: viewer.ip, deviceId: "" };
 }
 
 function subjectFilter(subject) {
-  return subject.scope === "account"
-    ? `user_id=eq.${encodeURIComponent(subject.userId)}`
-    : `ip=eq.${encodeURIComponent(subject.ip)}`;
+  if (subject.scope === "account") {
+    return `user_id=eq.${encodeURIComponent(subject.userId)}`;
+  }
+  if (subject.scope === "device") {
+    return `device_id=eq.${encodeURIComponent(subject.deviceId)}`;
+  }
+  return `ip=eq.${encodeURIComponent(subject.ip)}`;
 }
 
 /* A ticket belongs to one ban. The ban's started-at timestamp is the
@@ -184,8 +211,9 @@ module.exports = async function handler(req, res) {
     return json(res, 400, { error: "Bad request." });
   }
   const action = body?.action === "status" ? "status" : "create";
+  const deviceId = normalizeDeviceId(body?.deviceId);
 
-  const viewer = await banForRequest(req);
+  const viewer = await banForRequest(req, deviceId);
   if (viewer.invalid) {
     return json(res, 401, { error: "Your session is invalid. Sign in again." });
   }
@@ -235,7 +263,7 @@ module.exports = async function handler(req, res) {
   const row = {
     scope: subject.scope,
     user_id:
-      subject.scope === "account" && UUID.test(subject.userId)
+      subject.scope !== "ip" && UUID.test(subject.userId)
         ? subject.userId
         : null,
     ip: subject.scope === "ip" ? subject.ip : "",
@@ -248,13 +276,37 @@ module.exports = async function handler(req, res) {
     created_at: now,
     updated_at: now,
   };
+  // Only device tickets carry a device id, so projects that have not
+  // run supabase-device-bans.sql can still save account/IP tickets.
+  if (subject.scope === "device") row.device_id = subject.deviceId;
+  // Keep the whole chat with the ticket. Older bans have no transcript,
+  // and a project that has not run the migration yet simply omits it.
+  if (Array.isArray(ban.transcript) && ban.transcript.length) {
+    row.transcript = ban.transcript;
+  }
 
-  const write = await supabaseFetch("/rest/v1/ban_appeals", {
-    method: "POST",
-    service: true,
-    headers: { Prefer: "return=representation" },
-    body: [row],
-  });
+  // Each optional column is stripped in turn so a missing migration
+  // never blocks a ticket for a ban that is already in force.
+  const payload = { ...row };
+  let write = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    write = await supabaseFetch("/rest/v1/ban_appeals", {
+      method: "POST",
+      service: true,
+      headers: { Prefer: "return=representation" },
+      body: [payload],
+    });
+    if (write.ok) break;
+    if ("transcript" in payload) {
+      delete payload.transcript;
+      continue;
+    }
+    if ("device_id" in payload) {
+      delete payload.device_id;
+      continue;
+    }
+    break;
+  }
 
   if (!write.ok) {
     // A simultaneous submit (or a duplicate open ticket) is fine.

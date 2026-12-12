@@ -3,9 +3,10 @@
 
    Every user message is classified before it reaches the model.
    A clear violation is banned on the spot: account bans for
-   signed-in users, IP bans for guests. Durations scale with
-   severity, from one minute for a hate slur to permanent for
-   asking how to kill or conceal a body.
+   signed-in users, IP bans for guests, and a device ban for the
+   browser in both cases so signing out does not lift it. Durations
+   scale with severity, from one minute for a hate slur to permanent
+   for asking how to kill or conceal a body.
 
    The classifier fails open: if Groq is slow or unavailable, the
    message is allowed rather than guessing at a ban.
@@ -180,29 +181,58 @@ async function classify(text, context) {
   );
 }
 
-/* The evidence column is added by supabase-appeals.sql. Until that
-   migration runs, retry without it so a real violation still bans. */
+/* The transcript columns are added by supabase-appeals.sql. Until that
+   migration runs, strip the optional fields and retry so a real
+   violation still bans. */
 async function writeBanRow(path, row) {
-  const write = await supabaseFetch(path, {
-    method: "POST",
-    service: true,
-    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-    body: [row],
-  });
-  if (write.ok || !("evidence" in row)) return write;
-  const { evidence, ...legacy } = row;
-  return supabaseFetch(path, {
-    method: "POST",
-    service: true,
-    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-    body: [legacy],
-  });
+  let body = { ...row };
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const write = await supabaseFetch(path, {
+      method: "POST",
+      service: true,
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: [body],
+    });
+    if (write.ok) return write;
+    if ("transcript" in body) {
+      delete body.transcript;
+      continue;
+    }
+    if ("evidence" in body) {
+      delete body.evidence;
+      continue;
+    }
+    return write;
+  }
+  return { ok: false, status: 0, data: null };
+}
+
+/* Keep only real conversation turns. The client sends the whole chat,
+   so this gives the owner the full context behind the flagged message
+   without allowing unbounded writes. */
+function cleanTranscript(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  let total = 0;
+  for (const raw of input.slice(-200)) {
+    if (!raw || typeof raw.content !== "string") continue;
+    const role =
+      raw.role === "assistant" ? "assistant" : raw.role === "user" ? "user" : null;
+    if (!role) continue;
+    const content = raw.content.trim();
+    if (!content) continue;
+    if (content.length > 12_000 || total + content.length > 150_000) break;
+    total += content.length;
+    out.push({ role, content });
+  }
+  return out;
 }
 
 async function saveAccountBan({
   userId,
   reason,
   evidence,
+  transcript,
   permanent,
   expiresAt,
   durationMs,
@@ -212,6 +242,7 @@ async function saveAccountBan({
     user_id: userId,
     reason,
     evidence,
+    transcript,
     banned_at: now.toISOString(),
     expires_at: expiresAt,
     banned_by: "auto-moderation",
@@ -237,16 +268,26 @@ async function saveAccountBan({
     scope: "account",
     reason,
     evidence,
+    transcript,
     permanent,
     expiresAt,
   };
 }
 
-async function saveIpBan({ ip, reason, evidence, permanent, expiresAt, now }) {
+async function saveIpBan({
+  ip,
+  reason,
+  evidence,
+  transcript,
+  permanent,
+  expiresAt,
+  now,
+}) {
   const write = await writeBanRow("/rest/v1/ip_bans?on_conflict=ip", {
     ip,
     reason,
     evidence,
+    transcript,
     banned_at: now.toISOString(),
     expires_at: expiresAt,
     banned_by: "auto-moderation",
@@ -255,10 +296,68 @@ async function saveIpBan({ ip, reason, evidence, permanent, expiresAt, now }) {
     updated_at: now.toISOString(),
   });
   if (!write.ok) return null;
-  return { active: true, scope: "ip", ip, reason, evidence, permanent, expiresAt };
+  return {
+    active: true,
+    scope: "ip",
+    ip,
+    reason,
+    evidence,
+    transcript,
+    permanent,
+    expiresAt,
+  };
 }
 
-async function applyBan({ userId, ip, level, reason, evidence }) {
+async function saveDeviceBan({
+  deviceId,
+  reason,
+  evidence,
+  transcript,
+  permanent,
+  expiresAt,
+  lastIp,
+  lastEmail,
+  now,
+}) {
+  if (!/^[a-zA-Z0-9._-]{8,120}$/.test(String(deviceId || ""))) return null;
+  const write = await writeBanRow("/rest/v1/device_bans?on_conflict=device_id", {
+    device_id: deviceId,
+    reason,
+    evidence,
+    transcript,
+    last_ip: String(lastIp || "").slice(0, 64),
+    last_email: String(lastEmail || "").slice(0, 200),
+    banned_at: now.toISOString(),
+    expires_at: expiresAt,
+    banned_by: "auto-moderation",
+    revoked_at: null,
+    revoked_by: null,
+    updated_at: now.toISOString(),
+  });
+  if (!write.ok) return null;
+  return {
+    active: true,
+    scope: "device",
+    deviceId,
+    reason,
+    evidence,
+    transcript,
+    permanent,
+    expiresAt,
+    bannedAt: now.toISOString(),
+  };
+}
+
+async function applyBan({
+  userId,
+  ip,
+  deviceId,
+  email,
+  level,
+  reason,
+  evidence,
+  transcript,
+}) {
   const policy = POLICY[level];
   if (!policy) return null;
 
@@ -271,26 +370,60 @@ async function applyBan({ userId, ip, level, reason, evidence }) {
     reason ? ` — ${reason}` : ""
   }`.slice(0, 300);
 
+  // The account or IP ban is the primary record that owns the appeal.
+  // The device ban is saved at the same instant as a second lock so
+  // signing out, switching accounts, or continuing as a guest cannot
+  // lift the restriction. If a migration is missing, each write fails
+  // independently and the other still applies.
+  let primary = null;
   if (userId) {
-    return saveAccountBan({
+    primary = await saveAccountBan({
       userId,
       reason: banReason,
       evidence,
+      transcript,
       permanent,
       expiresAt,
       durationMs: policy.ms,
       now,
     });
+  } else if (ip && isIpLike(ip)) {
+    primary = await saveIpBan({
+      ip,
+      reason: banReason,
+      evidence,
+      transcript,
+      permanent,
+      expiresAt,
+      now,
+    });
   }
-  if (ip && isIpLike(ip)) {
-    return saveIpBan({ ip, reason: banReason, evidence, permanent, expiresAt, now });
-  }
-  return null;
+
+  const deviceBan = await saveDeviceBan({
+    deviceId,
+    reason: banReason,
+    evidence,
+    transcript,
+    permanent,
+    expiresAt,
+    lastIp: ip,
+    lastEmail: email,
+    now,
+  });
+
+  return primary || deviceBan;
 }
 
 /* Classify the latest user message and ban the sender when it is a
    clear violation. Returns the ban, or null to let the message through. */
-async function moderateAndMaybeBan({ messages, userId = "", email = "", ip = "" }) {
+async function moderateAndMaybeBan({
+  messages,
+  transcript,
+  userId = "",
+  email = "",
+  ip = "",
+  deviceId = "",
+}) {
   // Never auto-ban the owner account.
   if (email && email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) return null;
 
@@ -310,9 +443,12 @@ async function moderateAndMaybeBan({ messages, userId = "", email = "", ip = "" 
   return applyBan({
     userId,
     ip,
+    deviceId,
+    email,
     level,
     reason: verdict.reason,
     evidence: text.slice(0, 12_000),
+    transcript: cleanTranscript(transcript),
   });
 }
 

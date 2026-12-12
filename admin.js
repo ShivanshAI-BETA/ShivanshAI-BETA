@@ -298,6 +298,7 @@ function appealMatches(appeal, query) {
   return (
     matches(appeal.email, query) ||
     matches(appeal.ip, query) ||
+    matches(appeal.device_id, query) ||
     matches(appeal.evidence, query) ||
     matches(appeal.message, query) ||
     matches(appeal.ban_reason, query) ||
@@ -316,7 +317,16 @@ function ticketRow(appeal) {
   const avatar = el("span", "admin-avatar", mark);
   const copy = el("span", "admin-list-copy");
   copy.append(
-    el("strong", "", appeal.email || (appeal.ip ? `IP ${appeal.ip}` : "Ban appeal"))
+    el(
+      "strong",
+      "",
+      appeal.email ||
+        (appeal.ip
+          ? `IP ${appeal.ip}`
+          : appeal.device_id
+            ? `Device ${shortId(appeal.device_id)}`
+            : "Ban appeal")
+    )
   );
   const summary = String(appeal.evidence || appeal.message || "")
     .replace(/\s+/g, " ")
@@ -484,7 +494,8 @@ function selectUser(user) {
       renderUserDetail(
         data.user || user,
         Array.isArray(data.chats) ? data.chats : [],
-        data.ban || null
+        data.ban || null,
+        Array.isArray(data.devices) ? data.devices : []
       );
     })
     .catch((err) => {
@@ -497,7 +508,7 @@ function selectUser(user) {
     });
 }
 
-function renderUserDetail(user, chats, ban) {
+function renderUserDetail(user, chats, ban, devices = []) {
   const detail = detailShell();
   const head = el("div", "admin-detail-head");
 
@@ -561,9 +572,76 @@ function renderUserDetail(user, chats, ban) {
     if (ban.bannedBy) status.append(el("span", "", `By ${ban.bannedBy}`));
     parts.push(status);
   }
-  parts.push(meta, note, body);
+  parts.push(meta, note);
+  if (devices.length) parts.push(devicesSection(devices));
+  parts.push(body);
 
   detail.append(...parts);
+}
+
+/* Browsers and IPs this account has used. Each row can be banned on its
+   own so signing out and continuing as a guest is still blocked. */
+function devicesSection(devices) {
+  const section = el("div", "admin-device-section");
+  section.append(el("h3", "admin-device-title", "Devices & IPs"));
+  const list = el("div", "admin-device-list");
+
+  devices.forEach((device) => {
+    const row = el("div", "admin-device-row");
+    const info = el("div", "admin-device-info");
+    info.append(
+      el("strong", "", device.ip ? `IP ${device.ip}` : "No IP recorded")
+    );
+    info.append(
+      el(
+        "span",
+        "",
+        `Device ${shortId(device.device_id)} · Last seen ${fmtDate(
+          device.last_seen
+        )}`
+      )
+    );
+    if (device.user_agent) {
+      info.append(el("span", "admin-device-agent", device.user_agent));
+    }
+    if (device.ban?.active) {
+      info.append(
+        el(
+          "span",
+          "admin-device-banned",
+          device.ban.permanent
+            ? "Device banned permanently"
+            : `Device banned until ${fmtDate(device.ban.expiresAt)}`
+        )
+      );
+    }
+
+    const actions = el("div", "admin-device-actions");
+    actions.append(
+      button("Copy ID", "admin-small-btn", () =>
+        copyText(device.device_id, "Device id copied")
+      )
+    );
+    const target = {
+      type: "device",
+      deviceId: device.device_id,
+      label: `Device ${shortId(device.device_id)}${
+        device.ip ? ` · ${device.ip}` : ""
+      }`,
+    };
+    actions.append(
+      device.ban?.active
+        ? button("Revoke device ban", "admin-small-btn", () =>
+            openRevoke(target)
+          )
+        : button("Ban device", "admin-small-btn danger", () => openBan(target))
+    );
+    row.append(info, actions);
+    list.append(row);
+  });
+
+  section.append(list);
+  return section;
 }
 
 function selectGuest(guest) {
@@ -579,7 +657,8 @@ function selectGuest(guest) {
       renderGuestDetail(
         data.guest || guest,
         Array.isArray(data.chats) ? data.chats : [],
-        data.ban || null
+        data.ban || null,
+        data.deviceBan || null
       );
     })
     .catch((err) => {
@@ -592,7 +671,7 @@ function selectGuest(guest) {
     });
 }
 
-function renderGuestDetail(guest, chats, ban) {
+function renderGuestDetail(guest, chats, ban, deviceBan = null) {
   const detail = detailShell();
   const head = el("div", "admin-detail-head");
 
@@ -662,6 +741,21 @@ function renderGuestDetail(guest, chats, ban) {
   }
 
   parts.push(meta, note, body);
+  if (guest.device_id) {
+    parts.splice(
+      1,
+      0,
+      devicesSection([
+        {
+          device_id: guest.device_id,
+          ip: guest.ip || "",
+          user_agent: guest.user_agent || "",
+          last_seen: guest.last_seen || null,
+          ban: deviceBan,
+        },
+      ])
+    );
+  }
   detail.append(...parts);
 }
 
@@ -671,12 +765,29 @@ function selectAppeal(appeal) {
   state.selectedId = appeal.id;
   markActiveRow();
   renderAppealDetail(appeal);
+
+  // The list omits transcripts because they can be large. Load the one
+  // ticket being read, then repaint it with the saved conversation.
+  if (Array.isArray(appeal.transcript)) return;
+  const requestId = ++state.detailRequest;
+  api("appeal_detail", { appealId: appeal.id })
+    .then((data) => {
+      if (requestId !== state.detailRequest) return;
+      if (state.selectedType !== "appeal" || state.selectedId !== appeal.id) return;
+      if (data?.appeal) renderAppealDetail(data.appeal);
+    })
+    .catch(() => null);
 }
 
 function renderAppealDetail(appeal) {
   const detail = detailShell();
   const status = String(appeal.status || "open");
-  const scope = appeal.scope === "ip" ? "Guest network" : "Account";
+  const scope =
+    appeal.scope === "ip"
+      ? "Guest network"
+      : appeal.scope === "device"
+        ? "Browser device"
+        : "Account";
   const statusLabel =
     status === "open" ? "Open" : status === "accepted" ? "Lifted" : "Kept";
 
@@ -687,7 +798,16 @@ function renderAppealDetail(appeal) {
   );
   const copy = el("div");
   copy.append(
-    el("h2", "", appeal.email || (appeal.ip ? `IP ${appeal.ip}` : "Ban appeal"))
+    el(
+      "h2",
+      "",
+      appeal.email ||
+        (appeal.ip
+          ? `IP ${appeal.ip}`
+          : appeal.device_id
+            ? `Device ${shortId(appeal.device_id)}`
+            : "Ban appeal")
+    )
   );
   copy.append(
     el("p", "", `${scope} · submitted ${fmtDate(appeal.created_at)}`)
@@ -744,6 +864,32 @@ function renderAppealDetail(appeal) {
   }
   body.append(evidenceSection);
 
+  const transcript = Array.isArray(appeal.transcript) ? appeal.transcript : [];
+  if (transcript.length) {
+    const transcriptSection = el("div", "admin-ticket-section");
+    transcriptSection.append(
+      el("span", "admin-ticket-label", "Chat at the time of the ban")
+    );
+    const thread = el("div", "admin-ticket-transcript");
+    transcript.forEach((turn) => {
+      const row = el(
+        "div",
+        `admin-ticket-turn ${turn.role === "assistant" ? "assistant" : "user"}`
+      );
+      row.append(
+        el(
+          "span",
+          "admin-ticket-role",
+          turn.role === "assistant" ? "ShivanshAI" : "User"
+        )
+      );
+      row.append(el("p", "admin-ticket-text", turn.content || ""));
+      thread.append(row);
+    });
+    transcriptSection.append(thread);
+    body.append(transcriptSection);
+  }
+
   const noteSection = el("div", "admin-ticket-section");
   noteSection.append(el("span", "admin-ticket-label", "What they said"));
   if (appeal.message) {
@@ -774,6 +920,20 @@ function renderAppealDetail(appeal) {
     const guest = state.guests.find((item) => item.ip === appeal.ip);
     if (guest) {
       links.append(button("Open guest", "admin-small-btn", () => selectGuest(guest)));
+    }
+  } else if (appeal.scope === "device" && appeal.device_id) {
+    const guest = state.guests.find((item) => item.device_id === appeal.device_id);
+    if (guest) {
+      links.append(button("Open guest", "admin-small-btn", () => selectGuest(guest)));
+    } else {
+      const user = state.users.find((item) =>
+        (item.devices || []).some((device) => device.device_id === appeal.device_id)
+      );
+      if (user) {
+        links.append(
+          button("Open account", "admin-small-btn", () => selectUser(user))
+        );
+      }
     }
   }
   if (links.childElementCount) body.append(links);
@@ -1066,12 +1226,20 @@ function banWindow() {
 
 function openBan(target) {
   state.banTarget = target;
+  const isDevice = target.type === "device";
   const isIp = target.type === "ip";
-  $("banTitle").textContent = isIp ? "Ban this IP address" : "Ban this account";
-  $("banFor").textContent = target.label || target.ip || "This account";
-  $("banHelp").textContent = isIp
-    ? "Guest access from this IP is blocked immediately and is shown the moderation notice. Signed-in accounts are not affected. You can revoke it at any time."
-    : "The ban takes effect immediately. The account is blocked from the app and from signing in, and is shown the moderation notice. You can revoke it at any time.";
+  $("banTitle").textContent = isDevice
+    ? "Ban this device"
+    : isIp
+      ? "Ban this IP address"
+      : "Ban this account";
+  $("banFor").textContent =
+    target.label || target.deviceId || target.ip || "This account";
+  $("banHelp").textContent = isDevice
+    ? "This browser is blocked immediately, even if someone signs out, switches accounts, or continues as a guest. You can revoke it at any time."
+    : isIp
+      ? "Guest access from this IP is blocked immediately and is shown the moderation notice. Signed-in accounts are not affected. You can revoke it at any time."
+      : "The ban takes effect immediately. The account is blocked from the app and from signing in, and every browser it has used is blocked too. You can revoke it at any time.";
   $("adminBanAmount").value = "24";
   $("adminBanUnit").value = "hours";
   $("adminBanPermanent").checked = false;
@@ -1079,21 +1247,25 @@ function openBan(target) {
   $("adminBanReason").value = "";
   $("adminBanError").textContent = "";
   $("adminBanBtn").disabled = false;
-  $("adminBanBtn").textContent = isIp ? "Ban IP" : "Ban account";
+  $("adminBanBtn").textContent = isDevice
+    ? "Ban device"
+    : isIp
+      ? "Ban IP"
+      : "Ban account";
   $("banModal").showModal();
   setTimeout(() => $("adminBanReason").focus(), 40);
 }
 
-function refreshSelection(id, type) {
-  if (type === "user") {
-    const fresh = state.users.find((item) => item.id === id);
-    if (fresh) selectUser(fresh);
+function refreshCurrent() {
+  if (state.selectedType === "user") {
+    const user = state.users.find((item) => item.id === state.selectedId);
+    if (user) selectUser(user);
     return;
   }
-  const guest =
-    state.guests.find((item) => item.id === id) ||
-    state.guests.find((item) => item.ip === id);
-  if (guest) selectGuest(guest);
+  if (state.selectedType === "guest") {
+    const guest = state.guests.find((item) => item.id === state.selectedId);
+    if (guest) selectGuest(guest);
+  }
 }
 
 async function saveBan(event) {
@@ -1117,32 +1289,51 @@ async function saveBan(event) {
   submit.textContent = "Banning…";
 
   try {
-    const isIp = target.type === "ip";
-    const data = await api(
-      isIp ? "ban_ip" : "ban_user",
-      isIp
-        ? { ip: target.ip, reason, ...limit }
-        : { userId: target.user.id, reason, ...limit }
-    );
+    const type = target.type;
+    const action =
+      type === "device" ? "ban_device" : type === "ip" ? "ban_ip" : "ban_user";
+    const payload =
+      type === "device"
+        ? { deviceId: target.deviceId, reason, ...limit }
+        : type === "ip"
+          ? { ip: target.ip, reason, ...limit }
+          : { userId: target.user.id, reason, ...limit };
+    const data = await api(action, payload);
     $("banModal").close();
     state.banTarget = null;
-    if (isIp) toast(limit.permanent ? "IP banned permanently" : "IP banned");
-    else toast(limit.permanent ? "Account banned permanently" : "Account banned");
+    if (type === "device") {
+      toast(limit.permanent ? "Device banned permanently" : "Device banned");
+    } else if (type === "ip") {
+      toast(limit.permanent ? "IP banned permanently" : "IP banned");
+    } else {
+      toast(limit.permanent ? "Account banned permanently" : "Account banned");
+    }
     if (data?.warning) toast(data.warning);
     await loadOverview({ quiet: true });
-    refreshSelection(isIp ? target.ip : target.user.id, isIp ? "guest" : "user");
+    refreshCurrent();
   } catch (err) {
     $("adminBanError").textContent = err.message || "Could not save this ban.";
     submit.disabled = false;
-    submit.textContent = target.type === "ip" ? "Ban IP" : "Ban account";
+    submit.textContent =
+      target.type === "device"
+        ? "Ban device"
+        : target.type === "ip"
+          ? "Ban IP"
+          : "Ban account";
   }
 }
 
 function openRevoke(target) {
   state.revokeTarget = target;
+  const isDevice = target.type === "device";
   const isIp = target.type === "ip";
-  $("revokeTitle").textContent = isIp ? "Revoke this IP ban" : "Revoke this ban";
-  $("revokeFor").textContent = target.label || target.ip || "This account";
+  $("revokeTitle").textContent = isDevice
+    ? "Revoke this device ban"
+    : isIp
+      ? "Revoke this IP ban"
+      : "Revoke this ban";
+  $("revokeFor").textContent =
+    target.label || target.deviceId || target.ip || "This account";
   $("adminRevokeError").textContent = "";
   $("adminRevokeBtn").disabled = false;
   $("adminRevokeBtn").textContent = "Revoke ban";
@@ -1154,23 +1345,38 @@ async function revokeBan(event) {
   const target = state.revokeTarget;
   if (!target) return;
 
-  const isIp = target.type === "ip";
+  const type = target.type;
   const submit = $("adminRevokeBtn");
   submit.disabled = true;
   submit.textContent = "Revoking…";
   $("adminRevokeError").textContent = "";
 
   try {
-    const data = await api(
-      isIp ? "unban_ip" : "unban_user",
-      isIp ? { ip: target.ip } : { userId: target.user.id }
-    );
+    const action =
+      type === "device"
+        ? "unban_device"
+        : type === "ip"
+          ? "unban_ip"
+          : "unban_user";
+    const payload =
+      type === "device"
+        ? { deviceId: target.deviceId }
+        : type === "ip"
+          ? { ip: target.ip }
+          : { userId: target.user.id };
+    const data = await api(action, payload);
     $("revokeModal").close();
     state.revokeTarget = null;
-    toast(isIp ? "IP ban revoked — guest access restored" : "Ban revoked — access restored");
+    toast(
+      type === "device"
+        ? "Device ban revoked — browser access restored"
+        : type === "ip"
+          ? "IP ban revoked — guest access restored"
+          : "Ban revoked — access restored"
+    );
     if (data?.warning) toast(data.warning);
     await loadOverview({ quiet: true });
-    refreshSelection(isIp ? target.ip : target.user.id, isIp ? "guest" : "user");
+    refreshCurrent();
   } catch (err) {
     $("adminRevokeError").textContent =
       err.message || "Could not revoke this ban.";

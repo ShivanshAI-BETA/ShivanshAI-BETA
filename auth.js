@@ -449,12 +449,50 @@ els.form.addEventListener("submit", async (e) => {
   }
 });
 
+/* ------------------------- moderation ban gate ------------------------- */
+/* A banned device or guest network should not even reach the sign-in
+   form. Signed-in accounts are checked too, so a still-valid session
+   lands on the notice instead of the app. */
+async function checkBanGate() {
+  let token = "";
+  try {
+    token = (await window.SHIVANSHAI_DB?.getAccessToken?.()) || "";
+  } catch {
+    /* treat as a guest */
+  }
+
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  try {
+    const response = await fetch("/api/ban-status", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        deviceId: window.SHIVANSHAI_PREFS?.deviceId || "",
+      }),
+      cache: "no-store",
+    });
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    if (data?.banned) {
+      window.location.replace("banned.html");
+      return true;
+    }
+  } catch {
+    /* Offline or transient failure: keep the form usable. */
+  }
+  return false;
+}
+
 /* ------------------------- init ------------------------- */
-(function init() {
+(async function init() {
   const prefs = window.SHIVANSHAI_PREFS;
   const saved = prefs?.getTheme();
   if (saved) prefs.applyTheme(saved);
   else document.documentElement.dataset.theme = "dark";
+
+  if (await checkBanGate()) return;
 
   els.strength.setAttribute("aria-hidden", "false");
   updateSessionUI();

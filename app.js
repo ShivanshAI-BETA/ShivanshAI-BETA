@@ -536,7 +536,11 @@ async function streamAssistant(messages, model, onDelta, signal) {
     response = await fetch("/api/chat", {
       method: "POST",
       headers,
-      body: JSON.stringify({ messages, model }),
+      body: JSON.stringify({
+        messages,
+        model,
+        deviceId: window.SHIVANSHAI_PREFS?.deviceId || "",
+      }),
       signal: controller.signal,
     });
   } catch (error) {
@@ -1439,7 +1443,8 @@ async function checkAccountBan() {
     /* fall through: treat as a guest */
   }
 
-  // Signed-in accounts are checked by token; guests are checked by IP.
+  // Signed-in accounts are checked by token; guests are checked by IP
+  // and both are checked by this browser's device id.
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -1447,7 +1452,9 @@ async function checkAccountBan() {
     const response = await fetch("/api/ban-status", {
       method: "POST",
       headers,
-      body: "{}",
+      body: JSON.stringify({
+        deviceId: window.SHIVANSHAI_PREFS?.deviceId || "",
+      }),
       cache: "no-store",
     });
     if (!response.ok) return false;

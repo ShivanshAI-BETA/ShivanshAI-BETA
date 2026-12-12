@@ -122,6 +122,10 @@ function updateCountdown() {
   view.until.textContent = `${fmtDate(state.expiresAt)} · ${humanLeft(left)} left`;
 }
 
+function deviceId() {
+  return window.SHIVANSHAI_PREFS?.deviceId || "";
+}
+
 function renderBan(data) {
   const reason = String(data.reason || "").trim();
   view.reasonRow.hidden = !reason;
@@ -131,9 +135,12 @@ function renderBan(data) {
   state.expiredHandled = false;
 
   const isGuest = data.scope === "ip";
-  view.lead.textContent = isGuest
-    ? "Access from this network has been suspended by its Moderation team."
-    : "Access to ShivanshAI has been suspended by its Moderation team.";
+  const isDevice = data.scope === "device";
+  view.lead.textContent = isDevice
+    ? "This browser has been suspended by its Moderation team."
+    : isGuest
+      ? "Access from this network has been suspended by its Moderation team."
+      : "Access to ShivanshAI has been suspended by its Moderation team.";
 
   if (data.permanent || !state.expiresAt) {
     view.status.textContent = "Permanent ban";
@@ -191,7 +198,7 @@ async function loadAppealStatus() {
     const response = await fetch("/api/appeal", {
       method: "POST",
       headers,
-      body: JSON.stringify({ action: "status" }),
+      body: JSON.stringify({ action: "status", deviceId: deviceId() }),
       cache: "no-store",
     });
     const data = await response.json().catch(() => null);
@@ -232,7 +239,10 @@ async function submitAppeal() {
     const response = await fetch("/api/appeal", {
       method: "POST",
       headers,
-      body: JSON.stringify({ message: view.appealNote.value.trim() }),
+      body: JSON.stringify({
+        message: view.appealNote.value.trim(),
+        deviceId: deviceId(),
+      }),
       cache: "no-store",
     });
     const data = await response.json().catch(() => null);
@@ -299,7 +309,7 @@ async function check(force = false) {
     const response = await fetch("/api/ban-status", {
       method: "POST",
       headers,
-      body: "{}",
+      body: JSON.stringify({ deviceId: deviceId() }),
       cache: "no-store",
     });
 

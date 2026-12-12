@@ -261,6 +261,24 @@ async function accountFromToken(token) {
   return { ok: false, banned: false, user: null, userId: "", email: "" };
 }
 
+/* Keep only real conversation turns and cap the stored size. */
+function cleanTranscript(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (turn) =>
+        turn &&
+        (turn.role === "user" || turn.role === "assistant") &&
+        typeof turn.content === "string" &&
+        turn.content.trim()
+    )
+    .map((turn) => ({
+      role: turn.role,
+      content: String(turn.content).slice(0, 12_000),
+    }))
+    .slice(0, 200);
+}
+
 /* Turn a user_bans row into an active ban, or null when it is
    revoked or expired. */
 function activeBanFromRow(row) {
@@ -270,6 +288,7 @@ function activeBanFromRow(row) {
     active: true,
     reason: String(row.reason || ""),
     evidence: String(row.evidence || ""),
+    transcript: cleanTranscript(row.transcript),
     bannedAt: row.banned_at || null,
     expiresAt: row.expires_at || null,
     permanent: !row.expires_at,
@@ -280,6 +299,11 @@ function activeBanFromRow(row) {
 
 function normalizeIp(value) {
   return String(value || "").trim().toLowerCase().slice(0, 64);
+}
+
+function normalizeDeviceId(value) {
+  const id = String(value || "").trim().slice(0, 120);
+  return /^[a-zA-Z0-9._-]{8,120}$/.test(id) ? id : "";
 }
 
 function isIpLike(value) {
@@ -299,6 +323,76 @@ async function ipBanForIp(value) {
   if (!res.ok) return null;
   const row = Array.isArray(res.data) ? res.data[0] : null;
   return activeBanFromRow(row);
+}
+
+/* Device bans survive signing out, switching accounts, and continuing
+   as a guest. The id is the random value this browser stores, so it is
+   a strong second signal next to the account and IP checks. */
+async function deviceBanForId(value) {
+  const deviceId = normalizeDeviceId(value);
+  if (!deviceId) return null;
+  const res = await supabaseFetch(
+    `/rest/v1/device_bans?select=*&device_id=eq.${encodeURIComponent(
+      deviceId
+    )}&limit=1`,
+    { service: true }
+  );
+  if (!res.ok) return null;
+  const row = Array.isArray(res.data) ? res.data[0] : null;
+  const ban = activeBanFromRow(row);
+  if (!ban) return null;
+  ban.scope = "device";
+  ban.deviceId = deviceId;
+  ban.ip = row.last_ip || "";
+  ban.email = row.last_email || "";
+  return ban;
+}
+
+/* One row per account + browser, refreshed on signed-in requests. The
+   owner console uses this to see which IPs and browsers an account
+   actually uses, and to ban a specific device. */
+async function logAccountDevice({ userId, deviceId, ip, userAgent }) {
+  const id = normalizeDeviceId(deviceId);
+  if (!userId || !id) return false;
+  const write = await supabaseFetch(
+    "/rest/v1/account_devices?on_conflict=user_id,device_id",
+    {
+      method: "POST",
+      service: true,
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: [
+        {
+          user_id: userId,
+          device_id: id,
+          ip: normalizeIp(ip),
+          user_agent: String(userAgent || "").slice(0, 300),
+          last_seen: new Date().toISOString(),
+        },
+      ],
+    }
+  );
+  return write.ok;
+}
+
+/* Revoke a device ban, or every device ban sharing a timestamp (the
+   siblings an automatic account/IP ban wrote at the same instant). */
+async function revokeDeviceBan(value, revokedBy, bannedAt = "") {
+  const deviceId = normalizeDeviceId(value);
+  const now = new Date().toISOString();
+  const filter = bannedAt
+    ? `banned_at=eq.${encodeURIComponent(
+        new Date(bannedAt).toISOString()
+      )}&banned_by=eq.auto-moderation`
+    : deviceId
+      ? `device_id=eq.${encodeURIComponent(deviceId)}`
+      : "";
+  if (!filter) return { tableOk: false };
+  const write = await supabaseFetch(`/rest/v1/device_bans?${filter}`, {
+    method: "PATCH",
+    service: true,
+    body: { revoked_at: now, revoked_by: revokedBy, updated_at: now },
+  });
+  return { tableOk: write.ok };
 }
 
 /* Check the ban table first, then fall back to Supabase Auth's own
@@ -349,6 +443,10 @@ module.exports = {
   activeBanFromRow,
   banForUser,
   normalizeIp,
+  normalizeDeviceId,
   isIpLike,
   ipBanForIp,
+  deviceBanForId,
+  logAccountDevice,
+  revokeDeviceBan,
 };

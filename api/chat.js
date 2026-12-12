@@ -31,7 +31,15 @@ const MODELS = {
 };
 const DEFAULT_MODEL = "ShivanshAI-1.1";
 
-const { getBearer, accountFromToken, banForUser, ipBanForIp } = require("./_admin.js");
+const {
+  getBearer,
+  accountFromToken,
+  banForUser,
+  ipBanForIp,
+  deviceBanForId,
+  logAccountDevice,
+  normalizeDeviceId,
+} = require("./_admin.js");
 const { moderateAndMaybeBan } = require("./_moderation.js");
 
 const SYSTEM_PROMPT = [
@@ -182,6 +190,27 @@ function cleanMessages(input) {
   return out.length ? out : null;
 }
 
+/* Snapshot the whole conversation the browser sent so a ban can keep
+   the context that led to the flagged message. This is intentionally
+   larger than the model window: the owner should see earlier turns
+   even when the model only receives the latest ones. */
+function transcriptFrom(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  let total = 0;
+  for (const raw of input.slice(-200)) {
+    if (!raw || typeof raw.content !== "string") continue;
+    const role = raw.role === "assistant" ? "assistant" : raw.role === "user" ? "user" : null;
+    if (!role) continue;
+    const content = raw.content.trim();
+    if (!content) continue;
+    if (content.length > 12_000 || total + content.length > 150_000) break;
+    total += content.length;
+    out.push({ role, content });
+  }
+  return out;
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -196,10 +225,37 @@ module.exports = async function handler(req, res) {
     return json(res, 403, { error: "Cross-origin requests are not allowed." });
   }
 
-  // A signed-in account that is banned cannot use the model, even if
-  // the browser skipped the ban screen.
+  // Read the request once, up front: the device id lives in the body and
+  // must be checked before any message reaches the model, even when the
+  // browser skipped the ban screen.
+  let body = req.body;
+  if (body === undefined) {
+    try {
+      body = await readBody(req);
+    } catch {
+      return json(res, 413, { error: "That message is too long." });
+    }
+  }
+  if (Buffer.isBuffer(body)) body = body.toString("utf8");
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return json(res, 400, { error: "Invalid JSON body." });
+    }
+  }
+  if (!body || typeof body !== "object") {
+    return json(res, 400, { error: "Missing request body." });
+  }
+
+  const deviceId = normalizeDeviceId(body.deviceId);
+  const ip = clientIp(req);
+  const userAgent = String(req.headers["user-agent"] || "").slice(0, 300);
+
+  // A banned account, device, or guest network cannot use the model even
+  // if the browser skipped the ban screen or signed out and came back.
   const token = getBearer(req);
-  let viewer = { userId: "", email: "", ip: "" };
+  let viewer = { userId: "", email: "", ip, deviceId };
   if (token) {
     const account = await accountFromToken(token);
     if (account.banned) {
@@ -221,7 +277,24 @@ module.exports = async function handler(req, res) {
         code: "session_invalid",
       });
     }
-    viewer = { userId: account.userId || "", email: account.email || "", ip: "" };
+    viewer = {
+      userId: account.userId || "",
+      email: account.email || "",
+      ip,
+      deviceId,
+    };
+
+    // Record where this account is being used so the owner can see the
+    // IP/device history and ban a device directly.
+    if (viewer.userId && deviceId) {
+      await logAccountDevice({
+        userId: viewer.userId,
+        deviceId,
+        ip,
+        userAgent,
+      }).catch(() => null);
+    }
+
     const ban = await banForUser(account.user);
     if (ban) {
       return json(res, 403, {
@@ -233,10 +306,21 @@ module.exports = async function handler(req, res) {
         expiresAt: ban.expiresAt || null,
       });
     }
+
+    const deviceBan = await deviceBanForId(deviceId);
+    if (deviceBan) {
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "device",
+        reason: deviceBan.reason || "",
+        permanent: Boolean(deviceBan.permanent),
+        expiresAt: deviceBan.expiresAt || null,
+      });
+    }
   } else {
-    // Guests have no account, so a guest ban is keyed by request IP.
-    const ip = clientIp(req);
-    viewer = { userId: "", email: "", ip };
+    // Guests have no account, so check the request IP first, then the
+    // browser's device id so changing networks does not lift the ban.
     const ipBan = await ipBanForIp(ip);
     if (ipBan) {
       return json(res, 403, {
@@ -248,6 +332,17 @@ module.exports = async function handler(req, res) {
         expiresAt: ipBan.expiresAt || null,
       });
     }
+    const deviceBan = await deviceBanForId(deviceId);
+    if (deviceBan) {
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "device",
+        reason: deviceBan.reason || "",
+        permanent: Boolean(deviceBan.permanent),
+        expiresAt: deviceBan.expiresAt || null,
+      });
+    }
   }
 
   const key = process.env.GROQ_API_KEY;
@@ -257,7 +352,7 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const wait = overLimit(clientIp(req));
+  const wait = overLimit(ip);
   if (wait) {
     res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
     return json(res, 429, {
@@ -266,26 +361,6 @@ module.exports = async function handler(req, res) {
       retryAfterMs: wait,
       resetAt: Date.now() + wait,
     });
-  }
-
-  let body = req.body;
-  if (body === undefined) {
-    try {
-      body = await readBody(req);
-    } catch {
-      return json(res, 413, { error: "That message is too long." });
-    }
-  }
-  if (Buffer.isBuffer(body)) body = body.toString("utf8");
-  if (typeof body === "string") {
-    try {
-      body = JSON.parse(body);
-    } catch {
-      return json(res, 400, { error: "Invalid JSON body." });
-    }
-  }
-  if (!body || typeof body !== "object") {
-    return json(res, 400, { error: "Missing request body." });
   }
 
   const messages = cleanMessages(body.messages);
@@ -297,9 +372,11 @@ module.exports = async function handler(req, res) {
   // spot, scaled by severity, before the message reaches the model.
   const autoBan = await moderateAndMaybeBan({
     messages,
+    transcript: transcriptFrom(body.messages),
     userId: viewer.userId,
     email: viewer.email,
     ip: viewer.ip,
+    deviceId: viewer.deviceId,
   });
   if (autoBan) {
     return json(res, 403, {

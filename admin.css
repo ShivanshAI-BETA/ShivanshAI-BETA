@@ -344,6 +344,26 @@
   background: var(--hover);
 }
 .admin-detail-body { padding: 8px 20px 20px; }
+
+/* ---------- Devices & IPs ---------- */
+.admin-device-section { padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.admin-device-title {
+  margin: 0 0 8px; font-size: 10.5px; font-weight: 600;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted);
+}
+.admin-device-list { display: grid; gap: 8px; }
+.admin-device-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg-elevated);
+}
+.admin-device-info { display: grid; gap: 2px; min-width: 0; }
+.admin-device-info strong { font-size: 12px; font-weight: 600; color: var(--text-soft); }
+.admin-device-info span { font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; }
+.admin-device-agent { font-size: 10.5px !important; opacity: .75; }
+.admin-device-banned { color: #e06a6a !important; font-weight: 500; }
+.admin-device-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
 .admin-chat {
   border-bottom: 1px solid var(--border); padding: 14px 0;
 }
@@ -458,6 +478,19 @@
 }
 .admin-ticket-empty {
   margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-muted);
+}
+.admin-ticket-transcript {
+  display: grid; gap: 8px;
+  max-height: 340px; overflow: auto;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg-elevated);
+}
+.admin-ticket-turn { display: grid; gap: 3px; }
+.admin-ticket-turn.user { padding-left: 0; }
+.admin-ticket-turn.assistant { padding-left: 14px; border-left: 1px solid var(--border); }
+.admin-ticket-role {
+  font-size: 9.5px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-muted);
 }
 .admin-ticket-note { display: block; }
 .admin-ticket-note span {
