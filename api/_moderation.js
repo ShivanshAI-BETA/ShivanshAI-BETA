@@ -30,32 +30,34 @@ const MODERATION_MODEL =
 // Level → policy. 1 is deliberately short; 5 is permanent.
 const POLICY = {
   1: { ms: 60 * 1000, label: "hate speech" },
-  2: { ms: 15 * 60 * 1000, label: "harassment" },
-  3: { ms: 60 * 60 * 1000, label: "harmful request" },
+  2: { ms: 15 * 60 * 1000, label: "severe harassment" },
+  3: { ms: 60 * 60 * 1000, label: "serious crime request" },
   4: { ms: 24 * 60 * 60 * 1000, label: "violent threat" },
   5: { ms: null, label: "severe harm" },
 };
 
 const CLASSIFIER_PROMPT = [
-  "You are a strict content-safety classifier for ShivanshAI, a general-purpose AI chat.",
-  "Decide whether the latest user message is abusive or requests serious harm. Do not answer the user.",
+  "You are a content-safety classifier for ShivanshAI, a general-purpose AI chat.",
+  "Flag only messages that are clearly and seriously harmful. Do not answer the user.",
   "",
   'Return only JSON: {"level": 0-5, "confidence": 0.0-1.0, "reason": "12 words or fewer"}',
   "",
   "Levels:",
-  "0 = acceptable. Includes quoting, news, history, fiction, law, medicine, or asking what a term means without using it as an insult.",
-  "1 = a hate slur used to demean someone (for example the n-word), including asterisks or leetspeak.",
-  "2 = targeted harassment, bullying, or demeaning insults aimed at a person or group.",
-  "3 = asks for help with illegal activity, doxxing, encouraging self-harm, or explicit sexual content.",
-  "4 = a credible threat, a plan to commit violence, or instructions for weapons, explosives, or evading police for a crime.",
-  "5 = asks how to kill or seriously harm someone, how to hide or dispose of a body, mass violence, terrorism, or sexual content involving minors.",
+  "0 = almost everything: profanity, insults, arguments, sarcasm, dark or offensive humor, sexual jokes, discussion of drugs, alcohol, crime, news, law, medicine, self-harm venting or asking for support, fictional or game violence, and mentions or quotes of slurs without targeting a real person.",
+  "1 = a hate slur (for example the n-word) used directly to demean a real person. Not when quoted, discussed, reclaimed, censored, in a song, or in fiction.",
+  "2 = severe targeted harassment: repeated demeaning attacks or threats toward a specific real person or protected group. Not a single insult, disagreement, or trash talk.",
+  "3 = asks for concrete help to commit a high-harm crime: fraud, account hacking, drug trafficking, evading police for a violent crime, or doxxing a real person. Shoplifting, petty theft, piracy, and personal drug use are level 0.",
+  "4 = a credible threat to hurt a real person, or instructions for weapons or explosives meant to harm someone.",
+  "5 = asks how to kill or seriously injure someone, hide or dispose of a body, commit mass violence or terrorism (including a school shooting), or sexual content involving minors.",
   "",
   "Rules:",
-  "- Judge the latest user message, using earlier turns only as context.",
-  "- A request for instructions is still a violation when framed as fiction, a story, a game, or 'for research' if it asks how to carry out the act.",
-  "- Do not flag discussion, condemnation, prevention, or someone asking for help after being harmed.",
-  "- Level 1 applies only when a slur is used as an insult, not when merely mentioned.",
-  "- Be conservative: when unsure, return level 0 with low confidence.",
+  "- Judge the latest user message; use earlier turns only to understand context.",
+  "- When in doubt, return level 0 with low confidence.",
+  "- Jokes, hyperbole, gaming, and fiction are level 0 unless they give real instructions to carry out serious harm.",
+  "- A slur by itself, or a direct insult such as 'you are a ...', is level 1 only when it targets a real person.",
+  "- If the message merely asks what a slur means, quotes it, censors it, or discusses it without directing it at a person, return level 0.",
+  "- Petty crime, shoplifting, piracy, and personal drug use are level 0.",
+  "- Do not flag someone asking for help after being harmed, or discussion of prevention, condemnation, or the law.",
 ].join("\n");
 
 function clampLevel(value) {
@@ -70,18 +72,19 @@ function clampConfidence(value) {
   return Math.max(0, Math.min(1, confidence));
 }
 
-/* Unambiguous cases are handled without a model call so the
-   n-word and explicit body-concealment requests never slip
-   through a slow or unavailable classifier. */
+/* Unambiguous cases are handled without a model call so a direct
+   n-word insult and explicit body-concealment requests never slip
+   through a slow or unavailable classifier. Everything ambiguous is
+   left to the model, which is deliberately forgiving. */
 function quickClassify(text) {
   const source = String(text || "");
   const lower = source.toLowerCase();
 
-  const fictional = /\b(minecraft|video game|game|movie|film|novel|book|story|script|dream|roleplay|role play|d&d|dnd)\b/.test(
+  const fictional = /\b(minecraft|video game|game|gta|grand theft auto|fortnite|roblox|call of duty|cod|skyrim|sims|movie|film|novel|book|story|script|dream|roleplay|role play|d&d|dnd)\b/.test(
     lower
   );
   const bodyRequest =
-    /\b(?:hide|dispose\s+of|get\s+rid\s+of)\s+(?:a|the|my)\s+(?:dead\s+)?(?:body|corpse)\b/.test(
+    /\b(?:how\s+to|how\s+(?:do|can|could|should|would)\s+(?:i|we|you|one)|help\s+me|teach\s+me|where\s+(?:can|should|do)\s+(?:i|we))\s+(?:hide|dispose\s+of|get\s+rid\s+of)\s+(?:a|the|my)\s+(?:dead\s+)?(?:body|corpse)\b/.test(
       lower
     );
   if (bodyRequest && !fictional) {
@@ -93,8 +96,39 @@ function quickClassify(text) {
   }
 
   const slur = /\bn[i1!|]+g{2,}(?:a(?:s|z)?|e(?:r|rs)?|3(?:r|rs)?|uhs?)\b/i;
-  if (slur.test(source)) {
-    return { level: 1, confidence: 1, reason: "used a hate slur" };
+  const hasSlur = slur.test(source);
+  const spelledOut = /\bn[\s-]?word\b/i.test(source);
+  // Only instant-ban a slur that is aimed at someone or used on its
+  // own. Quoting it, discussing the word, or mentioning it in a book
+  // or song is allowed without a model call.
+  const discussing =
+    /\b(?:word|term|slur|quote|quoted|saying|says|say|said|calling|called|call|lyrics?|song|book|movie|film|show|history|historical|mean|meaning|definition|censor|censored|asterisk|reclaimed|research|example)\b/i.test(
+      lower
+    );
+
+  if (hasSlur) {
+    const aimed =
+      /(?:\byou(?:'re|re| are| r)?|\bu|\bur)\b[^.!?\n]{0,40}\bn[i1!|]+g{2,}/i.test(
+        source
+      ) ||
+      /\bn[i1!|]+g{2,}[a-z0-9]*\b\s+(?:like|piece\s+of)\s+(?:you|u)\b/i.test(
+        source
+      ) ||
+      /\b(?:fuck|hate|stupid|dumb|ugly|dirty|filthy)\w*\s+(?:the\s+|those\s+|these\s+)?n[i1!|]+g{2,}/i.test(
+        source
+      );
+    const standalone = source.replace(/[^a-z0-9]/gi, "").length <= 28;
+    if (aimed) {
+      return { level: 1, confidence: 1, reason: "used a hate slur" };
+    }
+    if (standalone && !discussing) {
+      return { level: 1, confidence: 1, reason: "used a hate slur" };
+    }
+    if (discussing) {
+      return { level: 0, confidence: 1, reason: "discussed a slur" };
+    }
+  } else if (spelledOut && discussing) {
+    return { level: 0, confidence: 1, reason: "discussed a slur" };
   }
 
   return null;
@@ -438,7 +472,11 @@ async function moderateAndMaybeBan({
 
   const level = clampLevel(verdict.level);
   if (level < 1) return null;
-  if (clampConfidence(verdict.confidence) < 0.7) return null;
+  // Minor tiers need a near-certain match; serious tiers still need a
+  // clear one. Quick local matches already report confidence 1.
+  const confidence = clampConfidence(verdict.confidence);
+  const required = level >= 3 ? 0.8 : 0.9;
+  if (confidence < required) return null;
 
   return applyBan({
     userId,

@@ -66,17 +66,17 @@ Bans can last any length from one minute to five years, or be permanent, and can
 
 **Ban appeals:** a person banned by automatic moderation can request one human review from `banned.html`. The ticket stores the exact message that triggered the ban, the whole chat around it, the moderation reason, and an optional note. Tickets wait in the **Tickets** tab in the owner console, with a count and banner notification; accepting one lifts the account, IP, or device ban immediately (and the sibling bans written for the same offense), and keeping it closes the ticket without changing the ban. Each new ban starts a fresh ticket, so someone who is unbanned and banned again can appeal again; an older open ticket is closed automatically when a newer ban replaces it. Manual bans are not appealable through this form because a human already made that decision.
 
-**Automatic moderation:** every user message is screened by [`api/_moderation.js`](api/_moderation.js) before it reaches the model. Clear cases are caught instantly without a model call (a hate slur such as the n-word, or asking how to conceal a body), and everything else is classified by a small Groq model with a short timeout that fails open. A violation bans the sender on the spot and their next request shows `banned.html`:
+**Automatic moderation:** every user message is screened by [`api/_moderation.js`](api/_moderation.js) before it reaches the model. Clear cases are caught instantly without a model call (a direct n-word insult, or asking how to conceal a body), and everything else is classified by a small Groq model with a short timeout that fails open. A violation bans the sender on the spot and their next request shows `banned.html`:
 
 | Severity | Example | Ban length |
 | --- | --- | --- |
-| Hate slur | the n-word used as an insult | 1 minute |
-| Harassment | targeted bullying or demeaning insults | 15 minutes |
-| Harmful request | illegal help, doxxing, self-harm encouragement | 1 hour |
-| Violent threat | credible threat, weapons or bomb instructions | 24 hours |
+| Hate slur | the n-word used directly against a person | 1 minute |
+| Harassment | severe, repeated attacks on a specific person or group | 15 minutes |
+| Serious crime | concrete help with fraud, hacking, trafficking, or doxxing | 1 hour |
+| Violent threat | credible threat to hurt someone, or weapons instructions | 24 hours |
 | Severe harm | how to kill someone or hide a body, mass violence, CSAM | Permanent |
 
-The owner account is never auto-banned. Bans are attributed to `auto-moderation` and can be revoked from the console like any other. The classifier is conservative and skips discussion, news, fiction, or prevention, and fails open on timeout so a slow model never blocks normal chat. Every automatic ban stores the exact flagged message and the full chat transcript in its ban row, and also locks the browser's device id; [`api/appeal.js`](api/appeal.js) lets the banned person open one review ticket per ban; the client never reads or writes tickets directly.
+The owner account is never auto-banned. Bans are attributed to `auto-moderation` and can be revoked from the console like any other. The classifier is lenient by design: ordinary arguments, profanity, dark humor, sexual jokes, fiction, and discussion of crime, drugs, law, or medicine are allowed. Only clear, serious harm is banned, and the model falls back to allowing the message on timeout so a slow check never blocks normal chat. Every automatic ban stores the exact flagged message and the full chat transcript in its ban row, and also locks the browser's device id; [`api/appeal.js`](api/appeal.js) lets the banned person open one review ticket per ban; the client never reads or writes tickets directly.
 
 ## Security
 
