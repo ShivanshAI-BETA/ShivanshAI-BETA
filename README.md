@@ -105,7 +105,7 @@ Optional overrides: `GROQ_MODEL_BASE`, `GROQ_MODEL_FAST`, `GROQ_MODEL_PRO` (usef
 
 **Image generation**
 
-Tap the image icon in the composer to switch to image mode, pick a size, and send a description. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks and automatic moderation as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account/device, and 60 image loads per minute per IP.
+Tap the image icon in the composer to switch to image mode, pick a size, and send a description. Clear requests typed in chat mode (“make an image of an apple”) go to the image model automatically, so the chat model never invents a picture link. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks and automatic moderation as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account/device, and 60 image loads per minute per IP.
 
 Providers are tried in order:
 

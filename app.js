@@ -892,6 +892,39 @@ function preloadImage(url, signal) {
 }
 
 /* ------------------------- sending + streaming ------------------------- */
+/* A plain "make me an image" typed in chat mode should paint, not make
+   the model invent a picture link. Only obvious, imperative requests
+   match, and questions about images are left to chat. */
+const IMAGE_REQUEST = new RegExp(
+  "^(?:hey\\s+shivanshai[,!]?\\s*)?(?:please\\s+)?" +
+    "(?:can\\s+you\\s+|could\\s+you\\s+|would\\s+you\\s+)?" +
+    "(?:" +
+      "(?:make|create|generate|render|produce|design)\\b[^\\n]{0,80}\\b" +
+        "(?:image|picture|pic|photo|photograph|illustration|drawing|painting|" +
+        "art|artwork|poster|wallpaper|logo|icon|avatar|sticker)\\b" +
+      "|(?:draw|paint|sketch)\\s+(?:me\\s+)?(?:a|an|the|this|that)\\b" +
+      "|(?:give|show)\\s+me\\s+(?:a\\s+|an\\s+|the\\s+)?(?:image|picture|pic|photo|" +
+        "illustration|drawing|poster|logo|wallpaper)\\b" +
+      "|(?:an?\\s+)?(?:image|picture|photo|illustration|drawing|painting|" +
+        "poster|logo|wallpaper)\\s+of\\b" +
+      "|(?:i\\s+(?:want|need)|i'd\\s+like)\\s+(?:an?\\s+)?(?:image|picture|" +
+        "photo|illustration|drawing|poster|logo|wallpaper)\\b" +
+    ")",
+  "i"
+);
+const IMAGE_TALK = /\b(?:image|picture)\s+(?:generation|model|models|api|prompt|prompts|pipeline|code|script|editor|gallery|button|format|file|quality|size)\b/i;
+const NOT_AN_IMAGE = /^draw\s+a\s+conclusion\b/i;
+
+function looksLikeImageRequest(text) {
+  const value = String(text || "").trim();
+  if (!value || value.length > 400) return false;
+  if (/^(?:how|what|why|when|where|who|which|explain|describe|tell\s+me\s+about)\b/i.test(value)) {
+    return false;
+  }
+  if (IMAGE_TALK.test(value) || NOT_AN_IMAGE.test(value)) return false;
+  return IMAGE_REQUEST.test(value);
+}
+
 function sendPrompt(text, options = {}) {
   const prompt = text.trim();
   if (!prompt || state.streaming) return;
@@ -901,7 +934,7 @@ function sendPrompt(text, options = {}) {
     toast("ShivanshAI usage over — wait for the reset.");
     return;
   }
-  if (options.image ?? state.imageMode) {
+  if ((options.image ?? state.imageMode) || looksLikeImageRequest(prompt)) {
     sendImagePrompt(prompt);
     return;
   }
