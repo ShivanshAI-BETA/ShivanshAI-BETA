@@ -506,37 +506,7 @@ svg { width: 20px; height: 20px; flex: none; }
 .composer-inner > .composer-icon { margin-bottom: 1px; }
 .composer-icon:hover { background: var(--hover); color: var(--text); }
 .composer-icon:disabled { opacity: .45; cursor: not-allowed; }
-#imageBtn.active { background: var(--active); color: var(--text); }
 
-/* Image size row, shown above the composer while image mode is on. */
-.image-options {
-  max-width: 800px; margin: 0 auto 8px;
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 7px 10px;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(20px) saturate(125%);
-  backdrop-filter: blur(20px) saturate(125%);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-}
-.image-options[hidden] { display: none; }
-.image-options-label {
-  font-size: 11px; font-weight: 600; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--text-muted);
-}
-.image-size-group { display: flex; gap: 4px; }
-.image-size {
-  padding: 5px 10px; border-radius: 8px;
-  font-size: 12px; font-weight: 500; color: var(--text-muted);
-  border: 1px solid transparent;
-  transition: background .15s ease, color .15s ease, border-color .15s ease;
-}
-.image-size:hover { background: var(--hover); color: var(--text); }
-.image-size.active {
-  background: var(--hover); color: var(--text);
-  border-color: var(--border-strong);
-}
-.image-options-hint { margin-left: auto; font-size: 11.5px; color: var(--text-muted); }
 #micBtn { position: relative; }
 #micBtn.recording { background: var(--accent); color: var(--accent-text); }
 #micBtn.recording:hover { background: var(--accent); color: var(--accent-text); }

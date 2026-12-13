@@ -38,8 +38,6 @@ const els = {
   promptInput: $("promptInput"),
   sendBtn: $("sendBtn"),
   micBtn: $("micBtn"),
-  imageBtn: $("imageBtn"),
-  imageOptions: $("imageOptions"),
   themeBtn: $("themeBtn"),
   statusPill: $("statusPill"),
   statusText: $("statusText"),
@@ -77,8 +75,6 @@ const state = {
   stopped: false,
   abort: null,
   usageUntil: readUsageUntil(),
-  imageMode: false,
-  imageSize: "square",
 };
 
 let banRedirecting = false;
@@ -315,7 +311,6 @@ function applyUsageLock(until = state.usageUntil) {
       : defaultPlaceholder();
   }
   if (els.micBtn) els.micBtn.disabled = locked || voice.busy;
-  if (els.imageBtn) els.imageBtn.disabled = locked;
   if (locked) els.sendBtn.disabled = true;
   if (locked && voice.recorder) stopRecording({ discard: true });
 
@@ -345,9 +340,7 @@ function applyUsageLock(until = state.usageUntil) {
 
 /* ------------------------- voice input ------------------------- */
 function defaultPlaceholder() {
-  return state.imageMode
-    ? "Describe the image you want"
-    : "Ask ShivanshAI anything";
+  return "Ask anything, or describe an image to make";
 }
 
 function restorePromptPlaceholder() {
@@ -901,14 +894,14 @@ const IMAGE_REQUEST = new RegExp(
     "(?:" +
       "(?:make|create|generate|render|produce|design)\\b[^\\n]{0,80}\\b" +
         "(?:image|picture|pic|photo|photograph|illustration|drawing|painting|" +
-        "art|artwork|poster|wallpaper|logo|icon|avatar|sticker)\\b" +
+        "art|artwork|poster|wallpaper|logo|icon|avatar|sticker|portrait|landscape|scene)\\b" +
       "|(?:draw|paint|sketch)\\s+(?:me\\s+)?(?:a|an|the|this|that)\\b" +
       "|(?:give|show)\\s+me\\s+(?:a\\s+|an\\s+|the\\s+)?(?:image|picture|pic|photo|" +
         "illustration|drawing|poster|logo|wallpaper)\\b" +
       "|(?:an?\\s+)?(?:image|picture|photo|illustration|drawing|painting|" +
-        "poster|logo|wallpaper)\\s+of\\b" +
+        "poster|logo|wallpaper|portrait|landscape)\\s+of\\b" +
       "|(?:i\\s+(?:want|need)|i'd\\s+like)\\s+(?:an?\\s+)?(?:image|picture|" +
-        "photo|illustration|drawing|poster|logo|wallpaper)\\b" +
+        "photo|illustration|drawing|poster|logo|wallpaper|portrait|landscape)\\b" +
     ")",
   "i"
 );
@@ -925,6 +918,18 @@ function looksLikeImageRequest(text) {
   return IMAGE_REQUEST.test(value);
 }
 
+/* The size is inferred from the words, since there is no image mode. */
+function imageSizeFor(text) {
+  const value = String(text || "");
+  if (/\b(?:wide|landscape|widescreen|panorama|panoramic|banner|16\s*:\s*9)\b/i.test(value)) {
+    return "wide";
+  }
+  if (/\b(?:tall|portrait|vertical|9\s*:\s*16)\b/i.test(value)) {
+    return "tall";
+  }
+  return "square";
+}
+
 function sendPrompt(text, options = {}) {
   const prompt = text.trim();
   if (!prompt || state.streaming) return;
@@ -934,8 +939,8 @@ function sendPrompt(text, options = {}) {
     toast("ShivanshAI usage over — wait for the reset.");
     return;
   }
-  if ((options.image ?? state.imageMode) || looksLikeImageRequest(prompt)) {
-    sendImagePrompt(prompt);
+  if (options.image === true || looksLikeImageRequest(prompt)) {
+    sendImagePrompt(prompt, options.size || imageSizeFor(prompt));
     return;
   }
 
@@ -1097,9 +1102,9 @@ function sendPrompt(text, options = {}) {
   })();
 }
 
-/* Image mode: one prompt in, one generated picture back. It shares the
+/* Image requests: one prompt in, one generated picture back. It shares the
    streaming/stop state so the same send button cancels the request. */
-async function sendImagePrompt(prompt) {
+async function sendImagePrompt(prompt, size = "square") {
   const chat = ensureChat();
   chat.messages.push({ role: "user", content: prompt });
   if (chat.messages.length === 1) {
@@ -1151,7 +1156,7 @@ async function sendImagePrompt(prompt) {
   };
 
   try {
-    const result = await generateImage(prompt, state.imageSize, state.abort.signal);
+    const result = await generateImage(prompt, size, state.abort.signal);
     await preloadImage(result.url, state.abort.signal);
     const alt = prompt.replace(/[\[\]\n\r]/g, " ").slice(0, 200).trim() || "Generated image";
     settle(`![${alt}](${result.url})`);
@@ -1399,46 +1404,6 @@ async function revokeChatShare() {
 }
 
 /* ------------------------- events ------------------------- */
-function setImageMode(on) {
-  state.imageMode = Boolean(on);
-  if (els.imageBtn) {
-    els.imageBtn.classList.toggle("active", state.imageMode);
-    els.imageBtn.setAttribute("aria-pressed", String(state.imageMode));
-    els.imageBtn.title = state.imageMode ? "Back to chat" : "Create an image";
-    els.imageBtn.setAttribute(
-      "aria-label",
-      state.imageMode ? "Back to chat" : "Create an image"
-    );
-  }
-  if (els.imageOptions) els.imageOptions.hidden = !state.imageMode;
-  restorePromptPlaceholder();
-  if (state.imageMode) els.promptInput.focus();
-}
-
-if (els.imageBtn) {
-  els.imageBtn.addEventListener("click", () => {
-    if (state.usageUntil > Date.now()) {
-      applyUsageLock();
-      toast("ShivanshAI usage over — wait for the reset.");
-      return;
-    }
-    setImageMode(!state.imageMode);
-  });
-}
-
-if (els.imageOptions) {
-  els.imageOptions.addEventListener("click", (e) => {
-    const choice = e.target.closest(".image-size[data-size]");
-    if (!choice) return;
-    state.imageSize = choice.dataset.size;
-    els.imageOptions.querySelectorAll(".image-size").forEach((btn) => {
-      const active = btn === choice;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(active));
-    });
-  });
-}
-
 els.composer.addEventListener("submit", (e) => {
   e.preventDefault();
   if (state.streaming) {
@@ -1557,6 +1522,11 @@ els.messages.addEventListener("click", (e) => {
     const lastReply = chat.messages[chat.messages.length - 1];
     const wasImage =
       lastReply?.role === "assistant" && /\/api\/image\?/.test(lastReply.content || "");
+    const previousSize = /[?&]ar=tall\b/.test(lastReply?.content || "")
+      ? "tall"
+      : /[?&]ar=wide\b/.test(lastReply?.content || "")
+        ? "wide"
+        : "square";
     chat.messages.splice(lastUserIndex);
     chat.updatedAt = Date.now();
     persist();
@@ -1564,7 +1534,7 @@ els.messages.addEventListener("click", (e) => {
     els.promptInput.value = lastUser.content;
     autoResize();
     updateSendBtn();
-    sendPrompt(lastUser.content, { image: wasImage });
+    sendPrompt(lastUser.content, { image: wasImage, size: previousSize });
   } else if (action === "good") {
     toast("Thanks for the feedback!");
   } else if (action === "bad") {

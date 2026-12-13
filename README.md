@@ -21,7 +21,7 @@ No build step, frameworks, or dependencies required.
 - Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
 - Welcome screen with prompt suggestion cards
 - Real streaming answers from Groq, with lightweight markdown formatting and LaTeX math via KaTeX (inline `$…$`, display `$$…$$`)
-- Image generation: tap the image button, describe a picture, and it is painted in chat (Square / Wide / Tall)
+- Image generation: describe a picture in chat and it is painted inline, with the size inferred from words like “wide” or “portrait”
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy, regenerate, and feedback actions on replies
@@ -105,7 +105,7 @@ Optional overrides: `GROQ_MODEL_BASE`, `GROQ_MODEL_FAST`, `GROQ_MODEL_PRO` (usef
 
 **Image generation**
 
-Tap the image icon in the composer to switch to image mode, pick a size, and send a description. Clear requests typed in chat mode (“make an image of an apple”) go to the image model automatically, so the chat model never invents a picture link. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks and automatic moderation as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account/device, and 60 image loads per minute per IP.
+Describe a picture in an ordinary chat message (“make an image of an apple”, “a wide photo of a misty forest”) and it is generated automatically, so the chat model never invents a picture link. Questions about image generation stay as normal text. The size follows the words: “wide”, “landscape”, or “banner” gives Wide, “tall”, “portrait”, or “vertical” gives Tall, and everything else is Square. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks and automatic moderation as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account/device, and 60 image loads per minute per IP.
 
 Providers are tried in order:
 
