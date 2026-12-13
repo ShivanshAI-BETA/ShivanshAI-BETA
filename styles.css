@@ -382,6 +382,17 @@ svg { width: 20px; height: 20px; flex: none; }
   background: var(--hover);
   box-shadow: var(--shadow-sm);
 }
+/* FLUX paints a square; wide/tall crop the centre to the chosen ratio. */
+.msg-text .chat-image.wide img {
+  width: min(100%, 640px);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.msg-text .chat-image.tall img {
+  width: min(100%, 330px);
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+}
 .msg-actions { display: flex; gap: 2px; margin-top: 12px; opacity: 0; transition: opacity .15s ease; }
 .message:hover .msg-actions,
 .message:focus-within .msg-actions { opacity: 1; }

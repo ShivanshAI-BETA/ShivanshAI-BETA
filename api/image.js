@@ -12,14 +12,15 @@
    short branded link.
 
    Providers, in order:
-     1. Vercel AI Gateway (clean images, no watermark). It uses
+     1. Cloudflare Workers AI (FLUX.1 schnell). Its free plan includes
+        10,000 Neurons a day, which is roughly 170–200 pictures, and it
+        never watermarks. Set CLOUDFLARE_ACCOUNT_ID and
+        CLOUDFLARE_API_TOKEN.
+     2. Vercel AI Gateway (clean images, no watermark). It uses
         AI_GATEWAY_API_KEY when set, or the deployment's automatic
         VERCEL_OIDC_TOKEN, so on Vercel there is nothing to paste.
         Every Vercel team gets $5 of free credits a month.
-     2. Google Gemini directly, when GEMINI_API_KEY is set.
-     3. The keyless Pollinations classic API as a last resort. Note
-        that its anonymous free tier stamps a watermark and ignores
-        nologo, so it is only a safety net.
+     3. Google Gemini directly, when GEMINI_API_KEY is set.
 
    Every prompt goes through the same ban and moderation checks as
    chat before anything is painted.
@@ -27,9 +28,15 @@
 
 const crypto = require("crypto");
 
-const POLLINATIONS_BASE = (
-  process.env.IMAGE_BASE_URL || "https://image.pollinations.ai/prompt"
+const CLOUDFLARE_BASE = (
+  process.env.CLOUDFLARE_AI_BASE_URL || "https://api.cloudflare.com/client/v4"
 ).replace(/\/+$/, "");
+const CLOUDFLARE_MODEL =
+  process.env.CLOUDFLARE_IMAGE_MODEL || "@cf/black-forest-labs/flux-1-schnell";
+const CLOUDFLARE_STEPS = Math.min(
+  8,
+  Math.max(1, Number(process.env.CLOUDFLARE_IMAGE_STEPS) || 4)
+);
 const GEMINI_BASE = (
   process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta"
 ).replace(/\/+$/, "");
@@ -40,18 +47,27 @@ const GATEWAY_BASE = (
 const GATEWAY_MODEL = process.env.GATEWAY_IMAGE_MODEL || "openai/gpt-image-2";
 const STORAGE_BUCKET = process.env.IMAGE_STORAGE_BUCKET || "generated-images";
 
-/* Square/Wide/Tall. Pollinations stays inside its free 768×768 area
-   cap; the gateway uses the model's native pixel sizes. */
+/* Square/Wide/Tall. FLUX.1 schnell always paints a square, so wide and
+   tall ask the model for that framing and the chat crops the centre to
+   the selected ratio (the `ar` query param). The gateway uses the
+   model's native pixel sizes. */
 const SIZES = {
-  square: { width: 768, height: 768, ratio: "1:1", gateway: "1024x1024" },
-  wide: { width: 1024, height: 576, ratio: "16:9", gateway: "1536x1024" },
-  tall: { width: 576, height: 1024, ratio: "9:16", gateway: "1024x1536" },
+  square: { width: 768, height: 768, ratio: "1:1", gateway: "1024x1024", hint: "" },
+  wide: {
+    width: 1024,
+    height: 576,
+    ratio: "16:9",
+    gateway: "1536x1024",
+    hint: "Wide landscape 16:9 composition with the subject centred.",
+  },
+  tall: {
+    width: 576,
+    height: 1024,
+    ratio: "9:16",
+    gateway: "1024x1536",
+    hint: "Tall vertical 9:16 composition with the subject centred.",
+  },
 };
-const LEGACY_SIZES = [
-  { width: 1024, height: 1024 },
-  { width: 1344, height: 768 },
-  { width: 768, height: 1344 },
-];
 const DEFAULT_SIZE = "square";
 const MAX_PROMPT = 700;
 const WINDOW_MS = 60_000;
@@ -91,6 +107,25 @@ function gatewayKey() {
   return process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || "";
 }
 
+function cloudflareConfig() {
+  return {
+    accountId: String(process.env.CLOUDFLARE_ACCOUNT_ID || "").trim(),
+    token: String(process.env.CLOUDFLARE_API_TOKEN || "").trim(),
+  };
+}
+
+function cloudflareReady() {
+  const { accountId, token } = cloudflareConfig();
+  return Boolean(accountId && token);
+}
+
+/* The free allocation resets at 00:00 UTC; tell the browser when. */
+function msUntilUtcMidnight() {
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return Math.max(60_000, next - now.getTime());
+}
+
 function cleanPrompt(value) {
   return String(value || "")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ")
@@ -117,8 +152,10 @@ function seedFrom(value) {
   return Math.floor(Math.random() * 2_000_000_000) + 1;
 }
 
-function storageImageUrl(path) {
-  return `/api/image?i=${encodeURIComponent(path)}`;
+function storageImageUrl(path, size) {
+  const name = size ? sizeName(size) : DEFAULT_SIZE;
+  const ratio = name === DEFAULT_SIZE ? "" : `&ar=${name}`;
+  return `/api/image?i=${encodeURIComponent(path)}${ratio}`;
 }
 
 function safePath(value) {
@@ -134,6 +171,91 @@ function extensionFor(type) {
 }
 
 /* ------------------------- providers ------------------------- */
+
+/* Cloudflare Workers AI → FLUX.1 schnell. The REST reply is either the
+   raw image bytes or { result: { image: "<base64>" } }. No watermark. */
+async function requestCloudflare(url, token, text, signal) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      prompt: text.slice(0, 2000),
+      steps: CLOUDFLARE_STEPS,
+    }),
+    signal,
+  });
+
+  const type = String(response.headers.get("content-type") || "");
+  const raw = type.startsWith("image/") ? null : await response.text();
+
+  if (!response.ok) {
+    let detail = String(raw || "").slice(0, 300);
+    try {
+      const data = raw ? JSON.parse(raw) : null;
+      const first = data?.errors?.[0];
+      if (first?.message) detail = String(first.message).slice(0, 300);
+    } catch {
+      /* non-JSON error body */
+    }
+    const error = new Error("The image model couldn't paint that.");
+    error.status = response.status;
+    error.detail = detail;
+    error.nsfw = /NSFW/i.test(detail);
+    if (/daily free allocation|neurons/i.test(detail)) {
+      error.status = 429;
+      error.detail = "The free daily image allowance is used up.";
+      error.retryAfterMs = msUntilUtcMidnight();
+    }
+    const retry = Number(response.headers.get("retry-after"));
+    if (response.status === 429 && Number.isFinite(retry) && retry > 0) {
+      error.retryAfterMs = retry * 1000;
+    }
+    throw error;
+  }
+
+  let buffer;
+  if (type.startsWith("image/")) {
+    buffer = Buffer.from(await response.arrayBuffer());
+  } else {
+    let data = null;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      /* non-JSON success body */
+    }
+    const base64 = data?.result?.image || data?.image || "";
+    if (base64) buffer = Buffer.from(base64, "base64");
+  }
+
+  if (!buffer?.length) {
+    const error = new Error("The image model returned no picture.");
+    error.status = 502;
+    throw error;
+  }
+  return { buffer, type: "image/jpeg" };
+}
+
+async function paintWithCloudflare(prompt, size, seed, signal) {
+  const { accountId, token } = cloudflareConfig();
+  if (!accountId || !token) return null;
+
+  const url = `${CLOUDFLARE_BASE}/accounts/${encodeURIComponent(accountId)}/ai/run/${CLOUDFLARE_MODEL}`;
+  const text = size.hint ? `${prompt}. ${size.hint}` : prompt;
+
+  try {
+    return await requestCloudflare(url, token, text, signal);
+  } catch (error) {
+    // Cloudflare's prompt check throws the odd false positive on harmless
+    // prompts; one identical retry usually passes and saves the fallbacks.
+    if (error?.nsfw && error?.name !== "AbortError") {
+      return requestCloudflare(url, token, text, signal);
+    }
+    throw error;
+  }
+}
 
 /* Vercel AI Gateway → OpenAI-compatible Images API. Returns base64 in
    data[0].b64_json (or a URL we then download). No watermark. */
@@ -242,63 +364,20 @@ async function paintWithGemini(prompt, size, seed, signal) {
   };
 }
 
-async function paintWithPollinations(prompt, size, seed, signal) {
-  const query = new URLSearchParams({
-    width: String(size.width),
-    height: String(size.height),
-    seed: String(seed),
-    nologo: "true",
-    safe: "true",
-  });
-  const response = await fetch(`${POLLINATIONS_BASE}/${encodeURIComponent(prompt)}?${query}`, {
-    headers: { Accept: "image/*", "User-Agent": "ShivanshAI/1.0 (image)" },
-    signal,
-  });
-
-  const type = String(response.headers.get("content-type") || "");
-  if (!response.ok) {
-    const detail = (await response.text().catch(() => "")).slice(0, 200);
-    const error = new Error(
-      response.status === 402
-        ? "The free image service is at its limit right now."
-        : "ShivanshAI couldn't paint that image."
-    );
-    error.status = response.status;
-    error.detail = detail;
-    if (response.status === 402) {
-      const retry = Number(response.headers.get("retry-after"));
-      error.retryAfterMs = Number.isFinite(retry) && retry > 0 ? retry * 1000 : 60_000;
-    }
-    throw error;
-  }
-  if (!type.startsWith("image/")) {
-    const error = new Error("ShivanshAI couldn't paint that image.");
-    error.status = 502;
-    throw error;
-  }
-
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (!buffer.length) {
-    const error = new Error("ShivanshAI couldn't paint that image.");
-    error.status = 502;
-    throw error;
-  }
-  return { buffer, type };
-}
-
 async function generate(prompt, size, seed, signal) {
   const forced = String(process.env.IMAGE_PROVIDER || "").toLowerCase().trim();
-  const order = forced ? [forced] : ["gateway", "gemini", "pollinations"];
+  const order = forced ? [forced] : ["cloudflare", "gateway", "gemini"];
   const providers = {
+    cloudflare: paintWithCloudflare,
     gateway: paintWithGateway,
     gemini: paintWithGemini,
-    pollinations: paintWithPollinations,
   };
 
   let lastError = null;
   for (const name of order) {
     const provider = providers[name];
     if (!provider) continue;
+    if (name === "cloudflare" && !cloudflareReady()) continue;
     if (name === "gateway" && !gatewayKey()) continue;
     if (name === "gemini" && !geminiKey()) continue;
 
@@ -560,7 +639,7 @@ async function handlePost(req, res) {
   const path = await uploadImage(picture.buffer, picture.type);
   if (path) {
     return json(res, 200, {
-      url: storageImageUrl(path),
+      url: storageImageUrl(path, size),
       prompt,
       width: size.width,
       height: size.height,
@@ -602,39 +681,25 @@ async function handleGet(req, res) {
     return res.end(image.buffer);
   }
 
-  // Older transcripts link straight to a deterministic prompt URL.
-  const prompt = cleanPrompt(url.searchParams.get("q"));
-  const width = Number(url.searchParams.get("w"));
-  const height = Number(url.searchParams.get("h"));
-  const size =
-    [...Object.values(SIZES), ...LEGACY_SIZES].find(
-      (item) => item.width === width && item.height === height
-    ) || null;
-
-  if (prompt.length < 2 || !size) {
-    return json(res, 400, { error: "That image link is not valid." });
-  }
-  if (!rateLimit(`image-get:${ip}`, 60, WINDOW_MS)) {
-    res.setHeader("Retry-After", "60");
-    return json(res, 429, { error: "Too many images at once. Try again in a minute." });
-  }
-
-  const seed = seedFrom(url.searchParams.get("s"));
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 50_000);
-  try {
-    const image = await paintWithPollinations(prompt, size, seed, controller.signal);
+  // Older transcripts linked a deterministic prompt URL. Regenerating
+  // from a bare GET would skip the ban and moderation gate, so show a
+  // quiet placeholder instead of a broken image.
+  const legacy = cleanPrompt(url.searchParams.get("q"));
+  if (legacy.length >= 2) {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" role="img" aria-label="Image no longer available">' +
+      '<rect width="640" height="400" rx="24" fill="#111"/>' +
+      '<text x="320" y="196" fill="#8a8a8a" font-family="-apple-system, system-ui, sans-serif" font-size="20" text-anchor="middle">This image is no longer available</text>' +
+      '<text x="320" y="226" fill="#5f5f5f" font-family="-apple-system, system-ui, sans-serif" font-size="14" text-anchor="middle">Ask ShivanshAI to make a new one</text>' +
+      "</svg>";
     res.statusCode = 200;
-    res.setHeader("Content-Type", image.type);
-    res.setHeader("Content-Length", String(image.buffer.length));
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=86400");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    return res.end(image.buffer);
-  } catch (error) {
-    return upstreamError(res, error);
-  } finally {
-    clearTimeout(timeout);
+    return res.end(svg);
   }
+
+  return json(res, 404, { error: "That image link is not valid." });
 }
 
 module.exports = async function handler(req, res) {

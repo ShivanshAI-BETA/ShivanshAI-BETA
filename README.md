@@ -109,11 +109,11 @@ Tap the image icon in the composer to switch to image mode, pick a size, and sen
 
 Providers are tried in order:
 
-1. **Vercel AI Gateway** — clean, unwatermarked images. On Vercel it authenticates with the deployment's automatic `VERCEL_OIDC_TOKEN`, so there is nothing to paste; every team gets $5 of free credits each month. Locally, set `AI_GATEWAY_API_KEY`. Override the model with `GATEWAY_IMAGE_MODEL` (default `openai/gpt-image-2`).
-2. **Google Gemini** — used when `GEMINI_API_KEY` (or `GOOGLE_AI_API_KEY`) is set. Override the model with `GEMINI_IMAGE_MODEL`.
-3. **Pollinations** — a keyless last resort. Its anonymous free tier adds a watermark and ignores `nologo`, so it is only a safety net. Set `IMAGE_BASE_URL` to point at a compatible endpoint.
+1. **Cloudflare Workers AI** — FLUX.1 schnell, primary. Its free Workers plan includes 10,000 Neurons every day (roughly 170–200 pictures, reset at 00:00 UTC) and it never watermarks. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (a token with the *Workers AI* permission). Override the model with `CLOUDFLARE_IMAGE_MODEL`; `CLOUDFLARE_IMAGE_STEPS` (1–8, default 4) trades speed and quota for detail.
+2. **Vercel AI Gateway** — clean, unwatermarked images, used only if Cloudflare is unavailable. On Vercel it authenticates with the deployment's automatic `VERCEL_OIDC_TOKEN`, so there is nothing to paste; every team gets $5 of free credits each month. Locally, set `AI_GATEWAY_API_KEY`. Override the model with `GATEWAY_IMAGE_MODEL` (default `openai/gpt-image-2`).
+3. **Google Gemini** — used when `GEMINI_API_KEY` (or `GOOGLE_AI_API_KEY`) is set. Override the model with `GEMINI_IMAGE_MODEL`.
 
-Set `IMAGE_PROVIDER` to `gateway`, `gemini`, or `pollinations` to pin one provider instead of the chain.
+Set `IMAGE_PROVIDER` to `cloudflare`, `gateway`, or `gemini` to pin one provider instead of the chain. FLUX paints a square, so Wide and Tall ask for that framing and crop the centre to the chosen ratio in the transcript.
 
 **Voice input**
 
