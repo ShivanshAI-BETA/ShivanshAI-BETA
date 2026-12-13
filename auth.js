@@ -29,6 +29,7 @@ const els = {
   signedIn: $("authSignedIn"),
   googleField: $("googleField"),
   googleSlot: $("googleSlot"),
+  googleRedirectBtn: $("googleRedirectBtn"),
   guestBtn: $("guestBtn"),
   legalNote: $("authLegalNote"),
   googleAvatar: $("googleAvatar"),
@@ -113,6 +114,115 @@ function updateSessionUI() {
     else els.googleInitial.textContent = (session.name || session.email || "S").charAt(0).toUpperCase();
   }
 }
+
+/* ------------------------- OAuth return ------------------------- */
+/* GSI normally signs in inside the page. The redirect route is the
+   fallback for profiles where that iframe cannot work, so remember that
+   we left for Google (and where to land) and finish the trip when the
+   session comes back. Kept in sessionStorage so the redirect URL stays
+   the plain, allow-listed signup.html. */
+const OAUTH_RETURN_KEY = "shivanshai.oauth.return";
+const OAUTH_NEXT_KEY = "shivanshai.oauth.next";
+
+function oauthReturnPending() {
+  try { return sessionStorage.getItem(OAUTH_RETURN_KEY) === "1"; }
+  catch { return false; }
+}
+
+function readOAuthNext() {
+  try {
+    const raw = sessionStorage.getItem(OAUTH_NEXT_KEY) || "";
+    return /^[a-zA-Z0-9-]+\.html$/.test(raw) ? raw : "";
+  } catch {
+    return "";
+  }
+}
+
+function clearOAuthReturn() {
+  try {
+    sessionStorage.removeItem(OAUTH_RETURN_KEY);
+    sessionStorage.removeItem(OAUTH_NEXT_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+/* Supabase sends OAuth failures back in the query or hash. Read both
+   before the client clears the URL, then remove just the error keys. */
+function oauthErrorFromUrl() {
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(String(window.location.hash || "").replace(/^#/, ""));
+  const code = hash.get("error_code") || query.get("error_code") || "";
+  const detail =
+    hash.get("error_description") ||
+    query.get("error_description") ||
+    hash.get("error") ||
+    query.get("error") ||
+    "";
+  return { code, detail };
+}
+
+function cleanOAuthErrorFromUrl() {
+  const url = new URL(window.location.href);
+  ["error", "error_code", "error_description"].forEach((key) => {
+    url.searchParams.delete(key);
+  });
+  const hash = new URLSearchParams(String(url.hash || "").replace(/^#/, ""));
+  ["error", "error_code", "error_description"].forEach((key) => hash.delete(key));
+  const rest = hash.toString();
+  url.hash = rest ? `#${rest}` : "";
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+}
+
+function describeOAuthError({ code, detail }) {
+  const text = `${code} ${detail}`.toLowerCase();
+  if (text.includes("access_denied")) return "Google sign-in was cancelled.";
+  if (text.includes("redirect_uri_mismatch") || text.includes("redirect")) {
+    return "Google sign-in is misconfigured. Use email for now.";
+  }
+  return "Google sign-in couldn't finish. Try again or use email.";
+}
+
+async function useGoogleRedirect() {
+  const db = window.SHIVANSHAI_DB;
+  if (!googleConfigured() || !db?.isReady?.()) {
+    toast(
+      googleConfigured()
+        ? "Google sign-in is still loading — try again in a moment"
+        : "Google sign-in isn't set up yet — use email instead"
+    );
+    return;
+  }
+  if (els.googleRedirectBtn?.classList.contains("busy")) return;
+
+  els.googleRedirectBtn?.classList.add("busy");
+  if (els.googleRedirectBtn) els.googleRedirectBtn.disabled = true;
+  try {
+    sessionStorage.setItem(OAUTH_RETURN_KEY, "1");
+    sessionStorage.setItem(OAUTH_NEXT_KEY, nextTarget());
+  } catch { /* storage unavailable */ }
+
+  try {
+    await db.ready();
+    await db.signInWithGoogleRedirect();
+  } catch (err) {
+    console.warn("ShivanshAI auth: Google redirect failed", err);
+    clearOAuthReturn();
+    els.googleRedirectBtn?.classList.remove("busy");
+    if (els.googleRedirectBtn) els.googleRedirectBtn.disabled = false;
+    toast("Couldn't open Google sign-in. Use email or try again.");
+  }
+}
+
+/* Registered early so a redirect session is never missed while the ban
+   gate or theme setup is still awaiting. */
+window.addEventListener("shivanshai:session", (event) => {
+  const session = event.detail;
+  if (!session?.provider || session.provider === "guest") return;
+  updateSessionUI();
+  if (!oauthReturnPending()) return;
+  const next = readOAuthNext();
+  clearOAuthReturn();
+  window.location.replace(next || "app.html");
+});
 
 /* ------------------------- theme ------------------------- */
 function toggleTheme() {
@@ -215,15 +325,16 @@ function renderGoogleButton(force) {
 }
 
 // The overlay swallows pointer events, so this only fires when Google's iframe
-// has not rendered yet (script still loading or blocked).
+// has not rendered yet (script still loading or blocked). Use the full-page
+// redirect then, which works even when the GSI iframe is unavailable.
 els.googleField?.addEventListener("click", () => {
   if (els.googleSlot.dataset.gsiRendered === "1") return;
-  toast(
-    googleConfigured()
-      ? "Google sign-in is still loading — try again in a moment"
-      : "Google sign-in isn't set up yet — use email instead"
-  );
+  useGoogleRedirect();
 });
+
+if (els.googleRedirectBtn) {
+  els.googleRedirectBtn.addEventListener("click", useGoogleRedirect);
+}
 
 els.signOutBtn.addEventListener("click", async () => {
   const db = window.SHIVANSHAI_DB;
@@ -492,14 +603,32 @@ async function checkBanGate() {
   if (saved) prefs.applyTheme(saved);
   else document.documentElement.dataset.theme = "dark";
 
+  const oauthError = oauthErrorFromUrl();
+  if (oauthError.detail || oauthError.code) {
+    clearOAuthReturn();
+    cleanOAuthErrorFromUrl();
+    toast(describeOAuthError(oauthError));
+  } else if (oauthReturnPending()) {
+    const returning =
+      new URLSearchParams(window.location.search).has("code") ||
+      String(window.location.hash || "").includes("access_token=");
+    if (returning) toast("Finishing Google sign-in…");
+  }
+
   if (await checkBanGate()) return;
 
   els.strength.setAttribute("aria-hidden", "false");
   updateSessionUI();
   const existing = getSession();
-  if (existing && existing.provider && existing.provider !== "guest" && nextTarget()) {
-    window.location.replace(nextTarget());
-    return;
+  if (existing && existing.provider && existing.provider !== "guest") {
+    // A normal ?next= visit, or a session that arrived from the OAuth
+    // redirect before this script's listener was attached.
+    const dest = nextTarget() || (oauthReturnPending() ? readOAuthNext() || "app.html" : "");
+    if (dest) {
+      clearOAuthReturn();
+      window.location.replace(dest);
+      return;
+    }
   }
   if (new URLSearchParams(window.location.search).get("mode") === "login") {
     setMode("login");

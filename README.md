@@ -21,6 +21,7 @@ No build step, frameworks, or dependencies required.
 - Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
 - Welcome screen with prompt suggestion cards
 - Real streaming answers from Groq, with lightweight markdown formatting and LaTeX math via KaTeX (inline `$…$`, display `$$…$$`)
+- Image generation: tap the image button, describe a picture, and it is painted in chat (Square / Wide / Tall)
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy, regenerate, and feedback actions on replies
@@ -31,6 +32,8 @@ No build step, frameworks, or dependencies required.
 ## Signup / login page
 
 `signup.html` includes **Google sign-in** as the primary option, plus an email + password form, password strength, validation, and a toggle to login mode. It shares the same theme as the chat page and carries the signed-in profile into `app.html`.
+
+The Google button uses Google Identity Services first. If a browser profile blocks the GSI iframe (third-party cookies, an extension, or stale Google session state), the **Sign in with a redirect** link under the buttons sends the browser through Supabase's hosted Google OAuth flow instead. Both routes create the same Supabase session, and a successful redirect returns straight to the chat.
 
 **Google setup:** follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md), then paste your Client ID into `auth-config.js`.
 
@@ -100,6 +103,18 @@ Answers now stream from **Groq**. The browser calls `/api/chat`; [`api/chat.js`]
 
 Optional overrides: `GROQ_MODEL_BASE`, `GROQ_MODEL_FAST`, `GROQ_MODEL_PRO` (useful if your Groq plan exposes different model IDs). Automatic moderation uses `openai/gpt-oss-20b`; override it with `GROQ_MODERATION_MODEL`.
 
+**Image generation**
+
+Tap the image icon in the composer to switch to image mode, pick a size, and send a description. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks and automatic moderation as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account/device, and 60 image loads per minute per IP.
+
+Providers are tried in order:
+
+1. **Vercel AI Gateway** — clean, unwatermarked images. On Vercel it authenticates with the deployment's automatic `VERCEL_OIDC_TOKEN`, so there is nothing to paste; every team gets $5 of free credits each month. Locally, set `AI_GATEWAY_API_KEY`. Override the model with `GATEWAY_IMAGE_MODEL` (default `openai/gpt-image-2`).
+2. **Google Gemini** — used when `GEMINI_API_KEY` (or `GOOGLE_AI_API_KEY`) is set. Override the model with `GEMINI_IMAGE_MODEL`.
+3. **Pollinations** — a keyless last resort. Its anonymous free tier adds a watermark and ignores `nologo`, so it is only a safety net. Set `IMAGE_BASE_URL` to point at a compatible endpoint.
+
+Set `IMAGE_PROVIDER` to `gateway`, `gemini`, or `pollinations` to pin one provider instead of the chain.
+
 **Voice input**
 
 The mic button records with the browser's `MediaRecorder`, then POSTs the clip to `/api/transcribe`, which forwards it to `whisper-large-v3-turbo` on the server. The transcript is added to the composer so it can be edited before sending. Recordings are capped at 2 minutes and 4 MB; the key stays server-side. Override the model with `GROQ_TRANSCRIBE_MODEL`. Requires a secure context (HTTPS or `localhost`) and microphone permission; the browser must support `MediaRecorder` (current Chrome, Edge, Firefox, Safari).
@@ -115,6 +130,6 @@ cp .env.example .env.local     # paste your key into .env.local
 node dev-server.mjs            # http://localhost:8000
 ```
 
-`dev-server.mjs` serves the static site and mounts the same `/api/chat` and `/api/transcribe` handlers. `.env.local` is git-ignored.
+`dev-server.mjs` serves the static site and mounts the same `/api/chat`, `/api/image`, and `/api/transcribe` handlers. `.env.local` is git-ignored.
 
 > Note: `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` are Enterprise-only on Groq now, so the defaults use the open `openai/gpt-oss` models. If your key exposes different IDs, list them with `curl https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"` and set the overrides above.

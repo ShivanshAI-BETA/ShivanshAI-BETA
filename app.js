@@ -38,6 +38,8 @@ const els = {
   promptInput: $("promptInput"),
   sendBtn: $("sendBtn"),
   micBtn: $("micBtn"),
+  imageBtn: $("imageBtn"),
+  imageOptions: $("imageOptions"),
   themeBtn: $("themeBtn"),
   statusPill: $("statusPill"),
   statusText: $("statusText"),
@@ -75,6 +77,8 @@ const state = {
   stopped: false,
   abort: null,
   usageUntil: readUsageUntil(),
+  imageMode: false,
+  imageSize: "square",
 };
 
 let banRedirecting = false;
@@ -308,9 +312,10 @@ function applyUsageLock(until = state.usageUntil) {
     els.promptInput.disabled = locked;
     els.promptInput.placeholder = locked
       ? "Usage limit reached — please wait for the reset"
-      : "Ask ShivanshAI anything";
+      : defaultPlaceholder();
   }
   if (els.micBtn) els.micBtn.disabled = locked || voice.busy;
+  if (els.imageBtn) els.imageBtn.disabled = locked;
   if (locked) els.sendBtn.disabled = true;
   if (locked && voice.recorder) stopRecording({ discard: true });
 
@@ -339,6 +344,12 @@ function applyUsageLock(until = state.usageUntil) {
 }
 
 /* ------------------------- voice input ------------------------- */
+function defaultPlaceholder() {
+  return state.imageMode
+    ? "Describe the image you want"
+    : "Ask ShivanshAI anything";
+}
+
 function restorePromptPlaceholder() {
   if (!els.promptInput) return;
   if (state.usageUntil > Date.now()) {
@@ -348,7 +359,7 @@ function restorePromptPlaceholder() {
   } else if (voice.busy) {
     els.promptInput.placeholder = "Transcribing…";
   } else {
-    els.promptInput.placeholder = "Ask ShivanshAI anything";
+    els.promptInput.placeholder = defaultPlaceholder();
   }
 }
 
@@ -788,14 +799,110 @@ function ensureChat() {
   return chat;
 }
 
+/* ------------------------- image generation ------------------------- */
+/* Ask the server for a branded, moderated image URL. The server checks
+   bans, moderates the prompt, and returns a same-origin link to the
+   image proxy, so no provider ever reaches the browser. */
+async function generateImage(prompt, size, signal) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90_000);
+  const forwardAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", forwardAbort, { once: true });
+  }
+
+  let response;
+  try {
+    const headers = { "Content-Type": "application/json" };
+    try {
+      const token = await window.SHIVANSHAI_DB?.getAccessToken?.();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch { /* guest or storage unavailable */ }
+    response = await fetch("/api/image", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        prompt,
+        size,
+        deviceId: window.SHIVANSHAI_PREFS?.deviceId || "",
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    throw Object.assign(
+      new Error(
+        error?.name === "AbortError"
+          ? "The image took too long. Try again."
+          : "Couldn't reach the image service. Try again."
+      ),
+      { name: error?.name || "Error" }
+    );
+  } finally {
+    signal?.removeEventListener("abort", forwardAbort);
+  }
+
+  let data = {};
+  try { data = await response.json(); } catch { /* non-JSON error */ }
+
+  if (!response.ok) {
+    const error = new Error(data?.error || `The image service returned ${response.status}.`);
+    error.status = response.status;
+    error.code = data?.code || "";
+    error.retryAfterMs = Number(data?.retryAfterMs) || 0;
+    throw error;
+  }
+  if (!data?.url) throw new Error("The image service didn't return an image.");
+  return data;
+}
+
+/* Load the generated image before showing it, so a failure becomes a
+   friendly message instead of a broken picture in the transcript. */
+function preloadImage(url, signal) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    let settled = false;
+
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(value);
+    };
+    const onAbort = () => {
+      img.src = "";
+      const error = new Error("Stopped.");
+      error.name = "AbortError";
+      finish(reject, error);
+    };
+
+    img.onload = () => finish(resolve);
+    img.onerror = () =>
+      finish(reject, new Error("The image couldn't be generated. Try again."));
+
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    img.src = url;
+  });
+}
+
 /* ------------------------- sending + streaming ------------------------- */
-function sendPrompt(text) {
+function sendPrompt(text, options = {}) {
   const prompt = text.trim();
   if (!prompt || state.streaming) return;
   if (voice.recorder) stopRecording({ discard: true });
   if (state.usageUntil > Date.now()) {
     applyUsageLock();
     toast("ShivanshAI usage over — wait for the reset.");
+    return;
+  }
+  if (options.image ?? state.imageMode) {
+    sendImagePrompt(prompt);
     return;
   }
 
@@ -955,6 +1062,97 @@ function sendPrompt(text) {
       }
     }
   })();
+}
+
+/* Image mode: one prompt in, one generated picture back. It shares the
+   streaming/stop state so the same send button cancels the request. */
+async function sendImagePrompt(prompt) {
+  const chat = ensureChat();
+  chat.messages.push({ role: "user", content: prompt });
+  if (chat.messages.length === 1) {
+    chat.title = prompt.length > 42 ? prompt.slice(0, 40).trim() + "…" : prompt;
+  }
+  chat.updatedAt = Date.now();
+  persist();
+  renderMessages();
+  renderChatList();
+  els.promptInput.value = "";
+  autoResize();
+  updateSendBtn();
+
+  state.streaming = true;
+  state.stopped = false;
+  state.abort = new AbortController();
+  setSendMode(true);
+  setStatus("Creating image…", "busy");
+  updateSendBtn();
+
+  const assistantMsg = { role: "assistant", content: "", model: "ShivanshAI Image" };
+  chat.messages.push(assistantMsg);
+
+  els.messages.hidden = false;
+  els.welcome.hidden = true;
+
+  const thinking = document.createElement("div");
+  thinking.className = "message assistant";
+  thinking.innerHTML = `
+    <div class="msg-avatar"></div>
+    <div class="msg-body"><div class="msg-name">ShivanshAI Image</div><div class="thinking-dots"><span></span><span></span><span></span></div></div>`;
+  els.messages.appendChild(thinking);
+  scrollToBottom();
+
+  const settle = (content) => {
+    if (content !== undefined) assistantMsg.content = content;
+    const bubble = buildMessage(assistantMsg);
+    thinking.replaceWith(bubble);
+    scrollToBottom();
+    chat.updatedAt = Date.now();
+    persist();
+    state.streaming = false;
+    state.abort = null;
+    state.stopped = false;
+    setSendMode(false);
+    setStatus("Ready");
+    updateSendBtn();
+    if (!state.usageUntil) els.promptInput.focus();
+  };
+
+  try {
+    const result = await generateImage(prompt, state.imageSize, state.abort.signal);
+    await preloadImage(result.url, state.abort.signal);
+    const alt = prompt.replace(/[\[\]\n\r]/g, " ").slice(0, 200).trim() || "Generated image";
+    settle(`![${alt}](${result.url})`);
+  } catch (error) {
+    if (state.stopped || error?.name === "AbortError") {
+      settle("**Stopped.**");
+      return;
+    }
+
+    if (error?.code === "banned") {
+      window.location.replace("banned.html");
+      return;
+    }
+
+    if (error?.code === "session_invalid") {
+      toast("Your session expired — sign in again");
+      window.location.replace("signup.html?mode=login&next=app.html");
+      return;
+    }
+
+    if (error?.status === 429) {
+      const wait = Math.max(1000, Number(error.retryAfterMs) || 60_000);
+      settle(
+        `**The image service is busy — try again in ${formatCountdown(wait)}.**\n\n` +
+          "Images unlock automatically when the service is ready."
+      );
+      toast(`Image service busy — try again in ${formatCountdown(wait)}`);
+      return;
+    }
+
+    const message = error?.message || "Something went wrong.";
+    settle(`**I couldn't create that image.**\n\n${message}`);
+    toast(message);
+  }
 }
 
 function autoResize() {
@@ -1168,6 +1366,46 @@ async function revokeChatShare() {
 }
 
 /* ------------------------- events ------------------------- */
+function setImageMode(on) {
+  state.imageMode = Boolean(on);
+  if (els.imageBtn) {
+    els.imageBtn.classList.toggle("active", state.imageMode);
+    els.imageBtn.setAttribute("aria-pressed", String(state.imageMode));
+    els.imageBtn.title = state.imageMode ? "Back to chat" : "Create an image";
+    els.imageBtn.setAttribute(
+      "aria-label",
+      state.imageMode ? "Back to chat" : "Create an image"
+    );
+  }
+  if (els.imageOptions) els.imageOptions.hidden = !state.imageMode;
+  restorePromptPlaceholder();
+  if (state.imageMode) els.promptInput.focus();
+}
+
+if (els.imageBtn) {
+  els.imageBtn.addEventListener("click", () => {
+    if (state.usageUntil > Date.now()) {
+      applyUsageLock();
+      toast("ShivanshAI usage over — wait for the reset.");
+      return;
+    }
+    setImageMode(!state.imageMode);
+  });
+}
+
+if (els.imageOptions) {
+  els.imageOptions.addEventListener("click", (e) => {
+    const choice = e.target.closest(".image-size[data-size]");
+    if (!choice) return;
+    state.imageSize = choice.dataset.size;
+    els.imageOptions.querySelectorAll(".image-size").forEach((btn) => {
+      const active = btn === choice;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+  });
+}
+
 els.composer.addEventListener("submit", (e) => {
   e.preventDefault();
   if (state.streaming) {
@@ -1283,6 +1521,9 @@ els.messages.addEventListener("click", (e) => {
     const lastUserIndex = chat.messages.map((m) => m.role).lastIndexOf("user");
     if (lastUserIndex < 0) return;
     const lastUser = chat.messages[lastUserIndex];
+    const lastReply = chat.messages[chat.messages.length - 1];
+    const wasImage =
+      lastReply?.role === "assistant" && /\/api\/image\?/.test(lastReply.content || "");
     chat.messages.splice(lastUserIndex);
     chat.updatedAt = Date.now();
     persist();
@@ -1290,7 +1531,7 @@ els.messages.addEventListener("click", (e) => {
     els.promptInput.value = lastUser.content;
     autoResize();
     updateSendBtn();
-    sendPrompt(lastUser.content);
+    sendPrompt(lastUser.content, { image: wasImage });
   } else if (action === "good") {
     toast("Thanks for the feedback!");
   } else if (action === "bad") {

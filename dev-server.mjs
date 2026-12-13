@@ -35,6 +35,7 @@ try {
 
 const chat = require("./api/chat.js");
 const transcribe = require("./api/transcribe.js");
+const image = require("./api/image.js");
 const admin = require("./api/admin.js");
 const guestSync = require("./api/guest-sync.js");
 const banStatus = require("./api/ban-status.js");
@@ -65,6 +66,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === "/api/transcribe") {
     return transcribe(req, res);
+  }
+  if (url.pathname === "/api/image") {
+    return image(req, res);
   }
   if (url.pathname === "/api/admin") {
     return admin(req, res);

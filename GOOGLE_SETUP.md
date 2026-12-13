@@ -32,9 +32,11 @@ Google sign-in is already wired into `signup.html` using Google Identity Service
    - Your deployed URL, e.g. `https://your-domain.com`
    
    > Do **not** add a trailing slash or a path.
-   >
-   > **Authorized redirect URIs: leave this empty.** The Google Identity Services button returns the credential directly to the page in JavaScript, so no redirect URI is needed. (You'd only add redirect URIs if you later switch to a server-side OAuth flow, Firebase, or Supabase.)
-6. Click **Create** and copy the **Client ID** (it ends in `.apps.googleusercontent.com`).
+6. Under **Authorized redirect URIs**, add the Supabase callback:
+   - `https://swzmttwzohfoglnpkfxh.supabase.co/auth/v1/callback`
+   
+   > The primary Google button uses the Identity Services iframe and needs no redirect. The redirect URI is for the **Sign in with a redirect** fallback on `signup.html`, which goes through Supabase's hosted Google OAuth flow. Use your own Supabase project URL if you forked the app.
+7. Click **Create** and copy the **Client ID** (it ends in `.apps.googleusercontent.com`).
 
 ## 4. Paste the Client ID into the project
 
@@ -56,7 +58,9 @@ googleClientId: "123456789012-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.
 3. Click the Google button, choose your test account, and approve.
 4. You should see a **You're signed in** panel with your Google name/photo and a **Continue to chat** button. That session carries over to `app.html`.
 
-If the button says *Add your Client ID in auth-config.js*, the config is still the placeholder. If Google shows *403: origin not allowed*, the origin in step 3 doesn't exactly match the URL in your address bar.
+If the button does nothing in a particular desktop browser profile, use **Google button not working? Sign in with a redirect** below it. That route leaves the page for Google's full OAuth screen and returns to `signup.html` with a Supabase session. It is the reliable fallback when a profile blocks third-party cookies, runs an extension that interferes with the Google iframe, or carries stale Google session state.
+
+If the button says *Add your Client ID in auth-config.js*, the config is still the placeholder. If Google shows *403: origin not allowed*, the origin in step 3 doesn't exactly match the URL in your address bar. If the redirect fallback reports a configuration error, check the Supabase callback in Google Cloud's **Authorized redirect URIs** (step 6).
 
 ## Important note about security
 

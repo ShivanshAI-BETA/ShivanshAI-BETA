@@ -198,6 +198,27 @@
       return data?.user || null;
     },
 
+    /* Full-page Google OAuth. Unlike the Google Identity Services iframe,
+       this keeps working when a browser profile blocks third-party cookies,
+       has an extension that interferes with the GSI prompt, or has stale
+       Google session state. The redirect target stays the plain, allow-listed
+       signup.html; the destination after sign-in is kept in sessionStorage. */
+    async signInWithGoogleRedirect() {
+      if (!client) throw new Error("Account service is not available");
+      const redirectTo = new URL("signup.html", window.location.href);
+      redirectTo.search = "";
+      redirectTo.hash = "";
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: redirectTo.href,
+          queryParams: { prompt: "select_account" },
+        },
+      });
+      if (error) throw error;
+      return data;
+    },
+
     async signUpWithEmail(email, password, name) {
       if (!client) throw new Error("Account service is not available");
       const { data, error } = await client.auth.signUp({

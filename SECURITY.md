@@ -62,6 +62,7 @@ These settings cannot be changed from this repo:
   - Verified sender, sender name `SHIVANSH AI`, current SMTP key.
 - **Authentication → Providers → Google**
   - Client ID and secret match the Google Cloud project; authorized origin includes the Vercel URL and localhost.
+  - The hosted OAuth fallback returns to `signup.html`; keep the Supabase callback (`https://<project>.supabase.co/auth/v1/callback`) in Google Cloud's **Authorized redirect URIs**, and keep the site URL / redirect allowlist in Supabase pointing at the deployed domain.
 - **Database → Row Level Security**
   - `profiles`, `chats`, `messages`, `chat_shares`, and `chat_share_messages` have RLS enabled and the policies from `supabase-schema.sql`.
   - Share rows are owner-only. Anonymous readers can only call `get_shared_chat(token)`, which returns a frozen snapshot and nothing after revocation or expiry.
@@ -88,7 +89,7 @@ Passwords are stored by Supabase as one-way hashes. The console can set a new pa
 ## Application safeguards already in place
 
 - API keys are read only inside `api/` serverless functions.
-- `/api/chat` and `/api/transcribe` reject cross-origin calls, cap request sizes, and rate-limit per IP.
+- `/api/chat`, `/api/image`, and `/api/transcribe` reject cross-origin calls, cap request sizes, and rate-limit per IP. Image creation additionally verifies the account/device/IP ban state and moderates the prompt before returning a same-origin image link; the image provider is only reachable through the server proxy.
 - Model/provider metadata is stripped from streamed replies, and the assistant is instructed to identify only as ShivanshAI.
 - Chat and profile rows are private per user through Supabase RLS.
 - `/api/admin` is gated on the server: it verifies the caller's Supabase access token and allows only `shivanshprint11@gmail.com`. Bypassing the UI with JavaScript grants nothing.

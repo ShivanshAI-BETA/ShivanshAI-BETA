@@ -92,6 +92,10 @@ body.auth-page {
 [data-theme="light"] .google-field:active .google-btn { background: #303033; }
 .google-logo { display: grid; place-items: center; flex: none; width: 18px; height: 18px; }
 .google-logo svg { display: block; width: 18px; height: 18px; }
+.oauth-fallback { margin: 8px 0 0; text-align: center; font-size: 12px; }
+.oauth-fallback .text-link { color: var(--text-muted); font-size: 12px; }
+.oauth-fallback .text-link:hover { color: var(--text); }
+.oauth-fallback .text-link.busy { opacity: .6; cursor: progress; }
 
 /* Guest entry: quieter than the Google button, still a full-width target. */
 .guest-btn {
