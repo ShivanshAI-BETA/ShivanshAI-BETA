@@ -22,7 +22,7 @@ No build step, frameworks, or dependencies required.
 - Welcome screen with prompt suggestion cards
 - Real streaming answers from Groq, with lightweight markdown formatting and LaTeX math via KaTeX (inline `$…$`, display `$$…$$`)
 - Image generation: describe a picture in chat and it is painted inline, with the size inferred from words like “wide” or “portrait”
-- Writing tools at `tools.html`: AI Detector and AI Humanizer, embedded from Clever AI
+- Writing tools: **AI Humanizer** opens as an in-app view in the chat sidebar, embedded from Clever AI
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy, regenerate, and feedback actions on replies
@@ -30,26 +30,18 @@ No build step, frameworks, or dependencies required.
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
 - Chat history saved to Supabase for signed-in users, with a local `localStorage` copy
 
-## Writing tools (Clever AI)
+## AI Humanizer (Clever AI)
 
-`tools.html` adds an **AI Detector** and **AI Humanizer** to ShivanshAI. Clever's direct API (`POST /v1/detect`, `POST /v1/humanize`) is not public yet, so the page embeds their free widgets inside the ShivanshAI true-black glass layout. Clever's “Powered by Clever” attribution stays visible inside the widget, and the text is processed by Clever under their terms.
+The **AI Humanizer** lives inside the chat app: click **AI Humanizer** in the sidebar and it opens as a full-width view in the main panel, the same way a chat does. The widget is embedded from Clever AI in a cross-origin iframe, with Clever's “Powered by Clever” attribution kept visible, and the text is processed by Clever under their terms.
 
-To connect it:
+How it is wired:
 
-1. Sign in at <https://cleverhumanizer.ai/api> and create one **AI Detector** widget and one **AI Humanizer** widget.
-2. Allowlist `shivanshai-beta.vercel.app` and `localhost` in both widgets.
-3. Copy each 32-character widget ID into `clever-config.js`:
+- The sidebar button is `#humanizerBtn`; the view is `#humanizerView`, shown by adding `view-humanizer` to `.main`.
+- The embed URL is `https://widgets.cleverhumanizer.ai/embed/9abdabcd3fcb48a0af4acecf5269b2cf` and follows the current light/dark theme via `?theme=`.
+- Opening a chat or starting a new chat switches back to the conversation view.
+- The widget ID is a public embed identifier, not a secret key.
 
-   ```js
-   window.SHIVANSHAI_CLEVER = {
-     detectorWidgetId: "…",
-     humanizerWidgetId: "…",
-   };
-   ```
-
-4. Redeploy. The **Writing tools** link appears in the chat sidebar once both IDs are valid; until then the link stays hidden.
-
-The widget IDs are public embed identifiers, not secret keys. The page uses Clever's `widget.js`, which renders each tool in a cross-origin iframe and keeps its own branding visible. If Clever opens API access later, the same page can call it through a server-side proxy with no widget.
+The domain hosting the app must be allowlisted in the Clever dashboard for the widget to render (add `shivanshai-beta.vercel.app` and `localhost`). If Clever opens their API later, the same view can call it through a server-side proxy instead of the widget.
 
 ## Signup / login page
 

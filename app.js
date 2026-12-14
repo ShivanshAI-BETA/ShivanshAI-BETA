@@ -39,7 +39,10 @@ const els = {
   searchChats: $("searchChats"),
   chatList: $("chatList"),
   helpBtn: $("helpBtn"),
-  toolsLink: $("toolsLink"),
+  humanizerBtn: $("humanizerBtn"),
+  humanizerView: $("humanizerView"),
+  humanizerFrame: $("humanizerFrame"),
+  humanizerIframe: $("humanizerIframe"),
   adminLink: $("adminLink"),
   helpModal: $("helpModal"),
   helpClose: $("helpClose"),
@@ -85,13 +88,36 @@ function readUsageUntil() {
   return Number.isFinite(saved) && saved > Date.now() ? saved : 0;
 }
 
-/* Writing tools are only linked once both Clever widget IDs are set, so
-   visitors never land on an unconfigured page. */
-function cleverToolsReady() {
-  const config = window.SHIVANSHAI_CLEVER || {};
-  return [config.detectorWidgetId, config.humanizerWidgetId].every((id) =>
-    /^[a-f0-9]{32}$/i.test(String(id || "").trim())
-  );
+/* ------------------------- AI humanizer view ------------------------- */
+const HUMANIZER_EMBED = "https://widgets.cleverhumanizer.ai/embed/9abdabcd3fcb48a0af4acecf5269b2cf";
+
+function humanizerTheme() {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+function openHumanizer() {
+  const main = document.querySelector(".main");
+  if (!main) return;
+  main.classList.add("view-humanizer");
+  els.humanizerBtn?.classList.add("active");
+  els.humanizerBtn?.setAttribute("aria-pressed", "true");
+
+  if (els.humanizerIframe) {
+    const theme = humanizerTheme();
+    if (els.humanizerIframe.dataset.theme !== theme) {
+      els.humanizerIframe.dataset.theme = theme;
+      els.humanizerIframe.src = `${HUMANIZER_EMBED}?theme=${theme}`;
+    }
+  }
+  if (isMobile()) setSidebar(false);
+}
+
+function closeHumanizer() {
+  const main = document.querySelector(".main");
+  if (!main) return;
+  main.classList.remove("view-humanizer");
+  els.humanizerBtn?.classList.remove("active");
+  els.humanizerBtn?.setAttribute("aria-pressed", "false");
 }
 
 const state = {
@@ -792,6 +818,7 @@ function setSendMode(streaming) {
 }
 
 function openChat(id) {
+  closeHumanizer();
   state.currentId = id;
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
@@ -800,6 +827,7 @@ function openChat(id) {
 }
 
 function newChat() {
+  closeHumanizer();
   state.currentId = null;
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
@@ -1464,6 +1492,15 @@ els.suggestions.addEventListener("click", (e) => {
 
 els.newChatBtn.addEventListener("click", newChat);
 
+els.humanizerBtn?.addEventListener("click", () => {
+  if (document.querySelector(".main")?.classList.contains("view-humanizer")) {
+    closeHumanizer();
+    els.promptInput.focus();
+  } else {
+    openHumanizer();
+  }
+});
+
 els.chatList.addEventListener("click", (e) => {
   const del = e.target.closest(".chat-delete");
   if (del) {
@@ -1747,8 +1784,6 @@ async function checkAccountBan() {
   const savedTheme = prefs?.getTheme();
   if (savedTheme) prefs.applyTheme(savedTheme);
   else if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
-
-  if (els.toolsLink && cleverToolsReady()) els.toolsLink.hidden = false;
 
   checkAccountBan();
   setInterval(checkAccountBan, 15_000);
