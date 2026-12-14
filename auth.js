@@ -29,7 +29,6 @@ const els = {
   signedIn: $("authSignedIn"),
   googleField: $("googleField"),
   googleSlot: $("googleSlot"),
-  googleRedirectBtn: $("googleRedirectBtn"),
   guestBtn: $("guestBtn"),
   legalNote: $("authLegalNote"),
   googleAvatar: $("googleAvatar"),
@@ -181,20 +180,22 @@ function describeOAuthError({ code, detail }) {
   return "Google sign-in couldn't finish. Try again or use email.";
 }
 
-async function useGoogleRedirect() {
+async function useGoogleRedirect(options = {}) {
+  const { quiet = false } = options;
   const db = window.SHIVANSHAI_DB;
   if (!googleConfigured() || !db?.isReady?.()) {
-    toast(
-      googleConfigured()
-        ? "Google sign-in is still loading — try again in a moment"
-        : "Google sign-in isn't set up yet — use email instead"
-    );
-    return;
+    if (!quiet) {
+      toast(
+        googleConfigured()
+          ? "Google sign-in is still loading — try again in a moment"
+          : "Google sign-in isn't set up yet — use email instead"
+      );
+    }
+    return false;
   }
-  if (els.googleRedirectBtn?.classList.contains("busy")) return;
+  if (useGoogleRedirect.pending) return false;
+  useGoogleRedirect.pending = true;
 
-  els.googleRedirectBtn?.classList.add("busy");
-  if (els.googleRedirectBtn) els.googleRedirectBtn.disabled = true;
   try {
     sessionStorage.setItem(OAUTH_RETURN_KEY, "1");
     sessionStorage.setItem(OAUTH_NEXT_KEY, nextTarget());
@@ -203,12 +204,13 @@ async function useGoogleRedirect() {
   try {
     await db.ready();
     await db.signInWithGoogleRedirect();
+    return true;
   } catch (err) {
     console.warn("ShivanshAI auth: Google redirect failed", err);
     clearOAuthReturn();
-    els.googleRedirectBtn?.classList.remove("busy");
-    if (els.googleRedirectBtn) els.googleRedirectBtn.disabled = false;
-    toast("Couldn't open Google sign-in. Use email or try again.");
+    useGoogleRedirect.pending = false;
+    if (!quiet) toast("Couldn't open Google sign-in. Use email or try again.");
+    return false;
   }
 }
 
@@ -290,6 +292,19 @@ function handleGoogleCredential(response) {
   }
 }
 
+function markGoogleReady(ready) {
+  const field = els.googleField;
+  const slot = els.googleSlot;
+  if (!field || !slot) return;
+  if (ready) {
+    field.dataset.gsiReady = "1";
+    slot.dataset.gsiRendered = "1";
+  } else {
+    delete field.dataset.gsiReady;
+    delete slot.dataset.gsiRendered;
+  }
+}
+
 function renderGoogleButton(force) {
   const slot = els.googleSlot;
   if (!googleConfigured() || !window.google?.accounts?.id) return;
@@ -311,6 +326,7 @@ function renderGoogleButton(force) {
   }
 
   slot.innerHTML = "";
+  markGoogleReady(false);
   const lightMode = document.documentElement.dataset.theme !== "dark";
   window.google.accounts.id.renderButton(slot, {
     theme: lightMode ? "filled_black" : "outline",
@@ -320,21 +336,34 @@ function renderGoogleButton(force) {
     width: googleWidth,
     logo_alignment: "left",
   });
-  slot.dataset.gsiRendered = "1";
   slot.dataset.gsiWidth = String(googleWidth);
+
+  // Google's iframe renders async. When it appears, let it handle clicks.
+  // If it never appears (blocked/unsupported), the visible button becomes
+  // an automatic redirect fallback — no extra "not working?" link needed.
+  const confirmRendered = () => {
+    if (slot.querySelector("iframe")) {
+      markGoogleReady(true);
+      return true;
+    }
+    return false;
+  };
+  if (confirmRendered()) return;
+  const watch = new MutationObserver(() => { if (confirmRendered()) watch.disconnect(); });
+  watch.observe(slot, { childList: true, subtree: true });
+  setTimeout(() => {
+    watch.disconnect();
+    if (!confirmRendered()) markGoogleReady(false);
+  }, 2500);
 }
 
-// The overlay swallows pointer events, so this only fires when Google's iframe
-// has not rendered yet (script still loading or blocked). Use the full-page
-// redirect then, which works even when the GSI iframe is unavailable.
-els.googleField?.addEventListener("click", () => {
-  if (els.googleSlot.dataset.gsiRendered === "1") return;
-  useGoogleRedirect();
+// When Google's iframe is ready, pointer-events pass through to it. When it
+// isn't (blocked/unsupported), this click auto-redirects to Google sign-in.
+els.googleField?.addEventListener("click", (e) => {
+  if (els.googleField.dataset.gsiReady === "1") return;
+  e.preventDefault();
+  useGoogleRedirect({ quiet: false });
 });
-
-if (els.googleRedirectBtn) {
-  els.googleRedirectBtn.addEventListener("click", useGoogleRedirect);
-}
 
 els.signOutBtn.addEventListener("click", async () => {
   const db = window.SHIVANSHAI_DB;

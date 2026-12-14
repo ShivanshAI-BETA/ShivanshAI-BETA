@@ -478,7 +478,7 @@ svg { width: 20px; height: 20px; flex: none; }
 .scroll-latest:hover { color: var(--text); border-color: var(--text-muted); }
 
 .composer-area {
-  flex: none; padding: 8px 24px 14px;
+  flex: none; padding: 8px 24px calc(14px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to top, var(--bg) 68%, transparent);
 }
 .composer {
@@ -765,6 +765,8 @@ svg { width: 20px; height: 20px; flex: none; }
   margin-bottom: 18px;
 }
 
+.tool-view-copy { min-width: 0; flex: 1 1 280px; }
+
 .tool-view-eyebrow {
   display: inline-flex; align-items: center; gap: 8px;
   margin: 0 0 10px;
@@ -799,6 +801,7 @@ svg { width: 20px; height: 20px; flex: none; }
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-muted);
+  max-width: 100%;
 }
 .tool-view-partner strong { color: var(--text); font-weight: 600; }
 
@@ -808,6 +811,7 @@ svg { width: 20px; height: 20px; flex: none; }
   border: 1px solid var(--border); border-radius: 999px;
   background: var(--glass); color: var(--text-muted);
   font-size: 11px; font-weight: 500;
+  max-width: 100%;
 }
 .tool-view-credit-dot {
   width: 6px; height: 6px; border-radius: 50%;
