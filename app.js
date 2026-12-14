@@ -140,10 +140,52 @@ function closeHumanizer() {
   els.humanizerBtn?.setAttribute("aria-pressed", "false");
 }
 
+const MODEL_CATALOG = {
+  "ShivanshAI-1.1 Flash": { label: "ShivanshAI-1.1 Flash", description: "Fast everyday responses." },
+  "ShivanshAI-1.1": { label: "ShivanshAI-1.1", description: "Balanced intelligence." },
+  "ShivanshAI-1.1 Pro": { label: "ShivanshAI-1.1 Pro", description: "Advanced reasoning and coding." },
+  "ShivanshAI-1.1 MAX": { label: "ShivanshAI-1.1 MAX", description: "Highest-capability experience." },
+};
+const DEFAULT_MODEL = "ShivanshAI-1.1 Flash";
+const MODEL_PREF_KEY = "shivanshai.model.v1";
+
+function normalizeModel(name) {
+  const value = String(name || "").trim();
+  if (MODEL_CATALOG[value]) return value;
+  // Backward compat for removed/renamed model names.
+  if (value === "ShivanshAI-1.1 Fast") return DEFAULT_MODEL;
+  return DEFAULT_MODEL;
+}
+
+function loadPreferredModel() {
+  try { return normalizeModel(localStorage.getItem(MODEL_PREF_KEY)); }
+  catch { return DEFAULT_MODEL; }
+}
+
+function savePreferredModel(model) {
+  try { localStorage.setItem(MODEL_PREF_KEY, normalizeModel(model)); } catch { /* ignore */ }
+}
+
+function modelLabel(model) {
+  return normalizeModel(model).replace("ShivanshAI-", "");
+}
+
+function syncModelUi() {
+  const model = normalizeModel(state.model);
+  state.model = model;
+  const picker = els.modelPickerBtn?.querySelector(".model-name");
+  if (picker) picker.innerHTML = `ShivanshAI <strong>${escapeHTML(modelLabel(model))}</strong>`;
+  document.querySelectorAll(".model-option[data-model]").forEach((o) => {
+    const match = normalizeModel(o.dataset.model) === model;
+    o.classList.toggle("active", match);
+    o.setAttribute("aria-selected", String(match));
+  });
+}
+
 const state = {
   chats: loadChats(),
   currentId: null,
-  model: "ShivanshAI-1.1",
+  model: loadPreferredModel(),
   streaming: false,
   stopped: false,
   abort: null,
@@ -840,6 +882,12 @@ function setSendMode(streaming) {
 function openChat(id) {
   closeHumanizer();
   state.currentId = id;
+  const chat = state.chats.find((c) => c.id === id);
+  if (chat?.model) {
+    state.model = normalizeModel(chat.model);
+    savePreferredModel(state.model);
+    syncModelUi();
+  }
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
   renderChatList();
@@ -849,6 +897,8 @@ function openChat(id) {
 function newChat() {
   closeHumanizer();
   state.currentId = null;
+  state.model = normalizeModel(loadPreferredModel());
+  syncModelUi();
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
   renderChatList();
@@ -859,7 +909,7 @@ function newChat() {
 function ensureChat() {
   if (state.currentId) return currentChat();
   const chat = {
-    id: uid(), title: "New conversation", model: state.model,
+    id: uid(), title: "New conversation", model: normalizeModel(state.model),
     messages: [], createdAt: Date.now(), updatedAt: Date.now(),
   };
   state.chats.push(chat);
@@ -1568,12 +1618,12 @@ els.modelPickerBtn.addEventListener("click", (e) => {
 els.modelMenu.addEventListener("click", (e) => {
   const option = e.target.closest(".model-option[data-model]");
   if (!option) return;
-  state.model = option.dataset.model;
+  state.model = normalizeModel(option.dataset.model);
+  savePreferredModel(state.model);
   const chat = currentChat();
-  if (chat && chat.messages.length) chat.model = state.model;
+  if (chat) chat.model = state.model;
   persist();
-  document.querySelectorAll(".model-option[data-model]").forEach((o) => o.classList.toggle("active", o === option));
-  els.modelPickerBtn.querySelector(".model-name").innerHTML = state.model.replace("ShivanshAI-", "ShivanshAI <strong>") + "</strong>";
+  syncModelUi();
   els.modelMenu.hidden = true;
   els.modelPickerBtn.setAttribute("aria-expanded", "false");
   toast("Switched to " + state.model);
@@ -1829,7 +1879,11 @@ async function checkAccountBan() {
   if (window.matchMedia("(pointer: fine)").matches && !state.usageUntil) els.promptInput.focus();
 
   const first = state.chats.find((c) => c.messages.length);
-  if (first) state.currentId = first.id;
+  if (first) {
+    state.currentId = first.id;
+    if (first.model) state.model = normalizeModel(first.model);
+  }
+  syncModelUi();
   renderChatList();
   renderMessages();
   applySessionToChat();

@@ -419,9 +419,12 @@ module.exports = async function handler(req, res) {
         }
       }
 
+      const modelUsage = await getModelUsageSummary(250).catch(() => ({ ready: false, rows: [], summary: { totalCostUsd: 0, byModel: [] } }));
       return json(res, 200, {
         ok: true,
         admin: admin.email,
+        models: publicModels(),
+        modelUsage,
         stats: {
           accounts: accountCount || users.length,
           chats: chatCount,
@@ -450,6 +453,11 @@ module.exports = async function handler(req, res) {
           deviceBan: deviceBans.get(normalizeDeviceId(guest.device_id)) || null,
         })),
       });
+    }
+
+    if (action === "model_usage") {
+      const usage = await getModelUsageSummary(Number(body?.limit) || 250);
+      return json(res, 200, { ok: true, models: publicModels(), modelUsage: usage });
     }
 
     if (action === "user_detail") {
