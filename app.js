@@ -42,7 +42,7 @@ const els = {
   humanizerBtn: $("humanizerBtn"),
   humanizerView: $("humanizerView"),
   humanizerFrame: $("humanizerFrame"),
-  humanizerIframe: $("humanizerIframe"),
+  humanizerMount: $("humanizerMount"),
   adminLink: $("adminLink"),
   helpModal: $("helpModal"),
   helpClose: $("helpClose"),
@@ -89,10 +89,32 @@ function readUsageUntil() {
 }
 
 /* ------------------------- AI humanizer view ------------------------- */
-const HUMANIZER_EMBED = "https://widgets.cleverhumanizer.ai/embed/9abdabcd3fcb48a0af4acecf5269b2cf";
+const HUMANIZER_WIDGET_ID = "9abdabcd3fcb48a0af4acecf5269b2cf";
+const HUMANIZER_SCRIPT = "https://widgets.cleverhumanizer.ai/widget.js";
 
 function humanizerTheme() {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+/* Clever's loader scans for a widget node, builds the iframe, and then
+   resizes it to the widget's real height. Re-running it is how we refresh
+   the theme and let the frame hug its content instead of a fixed box. */
+function mountHumanizer(theme) {
+  const mount = els.humanizerMount;
+  if (!mount) return;
+
+  mount.replaceChildren();
+  const node = document.createElement("div");
+  node.dataset.cleverWidget = HUMANIZER_WIDGET_ID;
+  node.dataset.theme = theme;
+  mount.appendChild(node);
+
+  document.querySelectorAll("script[data-clever-loader]").forEach((s) => s.remove());
+  const script = document.createElement("script");
+  script.src = HUMANIZER_SCRIPT;
+  script.async = true;
+  script.dataset.cleverLoader = "true";
+  document.body.appendChild(script);
 }
 
 function openHumanizer() {
@@ -102,12 +124,10 @@ function openHumanizer() {
   els.humanizerBtn?.classList.add("active");
   els.humanizerBtn?.setAttribute("aria-pressed", "true");
 
-  if (els.humanizerIframe) {
-    const theme = humanizerTheme();
-    if (els.humanizerIframe.dataset.theme !== theme) {
-      els.humanizerIframe.dataset.theme = theme;
-      els.humanizerIframe.src = `${HUMANIZER_EMBED}?theme=${theme}`;
-    }
+  const theme = humanizerTheme();
+  if (els.humanizerMount && els.humanizerMount.dataset.theme !== theme) {
+    els.humanizerMount.dataset.theme = theme;
+    mountHumanizer(theme);
   }
   if (isMobile()) setSidebar(false);
 }
@@ -1614,6 +1634,14 @@ els.themeBtn.addEventListener("click", () => {
   else {
     document.documentElement.dataset.theme = next;
     localStorage.setItem("shivanshai.theme", next);
+  }
+  // Remount the humanizer so the embedded widget matches the new theme.
+  if (document.querySelector(".main")?.classList.contains("view-humanizer")) {
+    const mount = els.humanizerMount;
+    if (mount) {
+      mount.dataset.theme = next;
+      mountHumanizer(next);
+    }
   }
 });
 

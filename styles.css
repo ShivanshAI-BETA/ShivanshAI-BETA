@@ -786,6 +786,22 @@ svg { width: 20px; height: 20px; flex: none; }
 }
 .tool-view-sub { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--text-soft); }
 
+.tool-view-partner {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 14px 0 0;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--glass);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.tool-view-partner strong { color: var(--text); font-weight: 600; }
+
 .tool-view-credit {
   display: inline-flex; align-items: center; gap: 7px; flex: none;
   height: 28px; padding: 0 11px;
@@ -798,16 +814,10 @@ svg { width: 20px; height: 20px; flex: none; }
   background: #23a06b; box-shadow: 0 0 8px rgba(35, 160, 107, .45);
 }
 
-.tool-frame {
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  background: var(--glass-strong);
-  box-shadow: 0 1px 0 var(--glass-line) inset, var(--shadow-sm);
-  overflow: hidden;
-  -webkit-backdrop-filter: blur(20px) saturate(120%);
-  backdrop-filter: blur(20px) saturate(120%);
-}
-.tool-frame iframe { display: block; width: 100%; min-height: 750px; background: var(--bg); }
+.tool-frame { width: 100%; }
+.clever-mount { width: 100%; }
+.clever-mount > div { width: 100%; }
+.clever-mount iframe { display: block; width: 100%; border: 0; }
 
 .tool-view-note { margin: 14px 2px 0; font-size: 11.5px; line-height: 1.6; color: var(--text-muted); }
 
@@ -817,6 +827,5 @@ svg { width: 20px; height: 20px; flex: none; }
 @media (max-width: 640px) {
   .tool-view-inner { padding: 20px 12px 28px; }
   .tool-view-copy h1 { font-size: 30px; }
-  .tool-frame { border-radius: 16px; }
 }
 
