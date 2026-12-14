@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.supabase-service-role
+.capture/
+.vercel/
+dev-server.mjs
+README.md
+SECURITY.md
+GOOGLE_SETUP.md
+setup.md
+supabase-*.sql
