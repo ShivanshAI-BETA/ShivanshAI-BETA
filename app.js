@@ -228,7 +228,7 @@ let guestSyncTimer = null;
 function guestModeActive() {
   try {
     const session = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null");
-    return session?.provider === "guest";
+    return session?.provider === "guest" && !session?.adminGuestView;
   } catch {
     return false;
   }

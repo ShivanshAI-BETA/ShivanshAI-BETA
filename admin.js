@@ -688,16 +688,22 @@ function renderGuestDetail(guest, chats, ban, deviceBan = null) {
   );
   if (guest.ip) {
     actions.append(button("Copy IP", "admin-small-btn", () => copyText(guest.ip, "IP copied")));
-    const target = {
-      type: "ip",
-      ip: guest.ip,
-      label: `IP ${guest.ip}`,
-      deviceId: guest.device_id,
+  }
+  if (guest.device_id) {
+    actions.append(
+      button("Open guest chats", "admin-small-btn primary", () => signInAsGuest(guest))
+    );
+    const devTarget = {
+      type: "device",
+      id: guest.device_id,
+      ip: guest.ip || "",
+      label: `Guest device ${shortId(guest.device_id)}`,
+      backTo: { type: "guest", id: guest.id, requestId: 0 },
     };
     actions.append(
-      ban?.active
-        ? button("Revoke IP ban", "admin-small-btn", () => openRevoke(target))
-        : button("Ban IP", "admin-small-btn danger", () => openBan(target))
+      deviceBan?.active
+        ? button("Revoke device ban", "admin-small-btn", () => openRevoke(devTarget))
+        : button("Ban device", "admin-small-btn danger", () => openBan(devTarget))
     );
   }
   head.append(identity, actions);
@@ -713,13 +719,21 @@ function renderGuestDetail(guest, chats, ban, deviceBan = null) {
   const note = el(
     "p",
     "admin-detail-note",
-    "Guest chats are saved with the request IP and a random device id. They are not linked to an account. Banning an IP blocks guest chat from that network; signed-in accounts are moderated separately."
+    "Guest chats are saved with the request IP and a random device id. They are not linked to an account. Use \"Open guest chats\" to view the full guest session in a new tab. Device bans block that browser/device; IP bans (legacy/manual) block a network."
   );
 
   const parts = [head];
+  if (deviceBan?.active) {
+    const status = el("div", "admin-ban-note");
+    status.append(el("strong", "", "Device banned"));
+    status.append(el("span", "", deviceBan.reason ? `Reason: ${deviceBan.reason}` : "No reason given"));
+    status.append(el("span", "", deviceBan.permanent ? "Permanent ban" : `Ends ${fmtDate(deviceBan.expiresAt)}`));
+    if (deviceBan.bannedBy) status.append(el("span", "", `By ${deviceBan.bannedBy}`));
+    parts.push(status);
+  }
   if (ban?.active) {
     const status = el("div", "admin-ban-note");
-    status.append(el("strong", "", "IP banned"));
+    status.append(el("strong", "", "IP banned (legacy/manual)"));
     status.append(
       el("span", "", ban.reason ? `Reason: ${ban.reason}` : "No reason given")
     );
@@ -1013,7 +1027,10 @@ function backupAdminSession() {
       if (
         (key.startsWith("sb-") && key.includes("auth-token")) ||
         key === "shivanshai.session.v1" ||
-        key === "shivanshai.chats.v1"
+        key === "shivanshai.chats.v1" ||
+        key === "shivanshai.chats.owner.v1" ||
+        key === "shivanshai.device.v1" ||
+        key === "shivanshai.model.v1"
       ) {
         backup[key] = localStorage.getItem(key);
       }
@@ -1050,6 +1067,55 @@ async function signInAs(user) {
     );
   } catch (err) {
     toast(err.message || "Could not create a sign-in link.");
+  }
+}
+
+/* Open a guest's full chat history in a new tab as that guest device.
+   We snapshot the owner's local session, then load the guest chats into
+   localStorage so the normal app renders them. Owner can restore after. */
+async function signInAsGuest(guest) {
+  if (!guest?.id || !guest?.device_id) {
+    toast("This guest record is missing its device id.");
+    return;
+  }
+  try {
+    const data = await api("guest_detail", { guestId: guest.id });
+    const chats = Array.isArray(data.chats) ? data.chats : [];
+    const mapped = chats.map((chat) => ({
+      id: chat.chat_id || chat.id,
+      title: chat.title || "New conversation",
+      model: chat.model || "ShivanshAI-1.1",
+      createdAt: chat.updated_at ? new Date(chat.updated_at).getTime() : Date.now(),
+      updatedAt: chat.updated_at ? new Date(chat.updated_at).getTime() : Date.now(),
+      messages: Array.isArray(chat.messages) ? chat.messages.map((m) => ({
+        role: m?.role === "user" ? "user" : "assistant",
+        content: String(m?.content || ""),
+      })) : [],
+    }));
+
+    backupAdminSession();
+    try { await client.auth.stopAutoRefresh?.(); } catch { /* ignore */ }
+
+    // Replace local app state with the guest's identity + chats.
+    const guestSession = {
+      provider: "guest",
+      sub: guest.device_id,
+      name: "Guest",
+      email: "",
+      picture: "",
+      signedInAt: Date.now(),
+      adminGuestView: true,
+    };
+    localStorage.setItem("shivanshai.session.v1", JSON.stringify(guestSession));
+    localStorage.setItem("shivanshai.chats.v1", JSON.stringify(mapped));
+    localStorage.setItem("shivanshai.chats.owner.v1", "guest:" + guest.device_id);
+    localStorage.setItem("shivanshai.device.v1", guest.device_id);
+
+    const opened = window.open("app.html", "_blank", "noopener,noreferrer");
+    $("adminRestoreBanner").hidden = false;
+    toast(opened ? "Opened guest chats in a new tab" : "Popup blocked — allow popups, then try again");
+  } catch (err) {
+    toast(err.message || "Could not open guest chats.");
   }
 }
 

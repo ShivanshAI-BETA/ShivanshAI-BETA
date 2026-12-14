@@ -404,35 +404,10 @@ async function applyBan({
     reason ? ` — ${reason}` : ""
   }`.slice(0, 300);
 
-  // The account or IP ban is the primary record that owns the appeal.
-  // The device ban is saved at the same instant as a second lock so
-  // signing out, switching accounts, or continuing as a guest cannot
-  // lift the restriction. If a migration is missing, each write fails
-  // independently and the other still applies.
+  // Auto-ban the browser/device (not IP): blocks the same device even if
+  // the user signs out or continues as guest. For signed-in users we also
+  // ban the account so sign-in is blocked. IP is not auto-banned (shared/dynamic).
   let primary = null;
-  if (userId) {
-    primary = await saveAccountBan({
-      userId,
-      reason: banReason,
-      evidence,
-      transcript,
-      permanent,
-      expiresAt,
-      durationMs: policy.ms,
-      now,
-    });
-  } else if (ip && isIpLike(ip)) {
-    primary = await saveIpBan({
-      ip,
-      reason: banReason,
-      evidence,
-      transcript,
-      permanent,
-      expiresAt,
-      now,
-    });
-  }
-
   const deviceBan = await saveDeviceBan({
     deviceId,
     reason: banReason,
@@ -445,7 +420,20 @@ async function applyBan({
     now,
   });
 
-  return primary || deviceBan;
+  if (userId) {
+    primary = await saveAccountBan({
+      userId,
+      reason: banReason,
+      evidence,
+      transcript,
+      permanent,
+      expiresAt,
+      durationMs: policy.ms,
+      now,
+    });
+  }
+
+  return deviceBan || primary;
 }
 
 /* Classify the latest user message and ban the sender when it is a

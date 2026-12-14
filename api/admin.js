@@ -527,10 +527,18 @@ module.exports = async function handler(req, res) {
       const guest = Array.isArray(guestRes.data) ? guestRes.data[0] : null;
       if (!guest) return json(res, 404, { error: "Guest not found." });
 
-      const chatsRes = await supabaseFetch(
-        `/rest/v1/guest_chats?select=*&device_id=eq.${encodeURIComponent(guest.device_id)}&order=updated_at.desc&limit=200`,
-        { service: true }
-      );
+      // Fetch ALL chats for this guest device (paged) so the owner can review the full history.
+      const chats = [];
+      for (let offset = 0; offset < 5000; offset += 500) {
+        const chatsRes = await supabaseFetch(
+          `/rest/v1/guest_chats?select=*&device_id=eq.${encodeURIComponent(guest.device_id)}&order=updated_at.desc&limit=500&offset=${offset}`,
+          { service: true }
+        );
+        const batch = Array.isArray(chatsRes.data) ? chatsRes.data : [];
+        chats.push(...batch);
+        if (batch.length < 500) break;
+      }
+
       const [ban, deviceBan] = await Promise.all([
         ipBanForIp(guest.ip),
         deviceBanForId(guest.device_id),
@@ -541,7 +549,7 @@ module.exports = async function handler(req, res) {
         guest,
         ban,
         deviceBan,
-        chats: Array.isArray(chatsRes.data) ? chatsRes.data : [],
+        chats,
       });
     }
 
