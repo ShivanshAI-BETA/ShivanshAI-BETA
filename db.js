@@ -310,7 +310,7 @@
       return chats.map((chat) => ({
         id: chat.id,
         title: chat.title,
-        model: chat.model || "ShivanshAI-1.1 Flash",
+        model: chat.model || "ShivanshAI-1.1",
         createdAt: new Date(chat.created_at).getTime(),
         updatedAt: new Date(chat.updated_at).getTime(),
         messages: (messages || [])
@@ -326,7 +326,7 @@
         id: chat.id,
         user_id: currentUser.id,
         title: chat.title || "New conversation",
-        model: chat.model || "ShivanshAI-1.1 Flash",
+        model: chat.model || "ShivanshAI-1.1",
         created_at: new Date(chat.createdAt || Date.now()).toISOString(),
         updated_at: new Date(chat.updatedAt || Date.now()).toISOString(),
       }));

@@ -198,39 +198,11 @@ function renderStats(stats) {
     const node = $(id);
     if (node) node.textContent = Number(value || 0).toLocaleString();
   };
-  set("statAccounts", stats?.users ?? stats?.accounts);
+  set("statAccounts", stats?.accounts);
   set("statChats", stats?.chats);
   set("statMessages", stats?.messages);
   set("statGuests", stats?.guests);
   set("statBanned", stats?.banned);
-}
-
-function renderModelUsage(usagePayload) {
-  const host = $("adminModelUsage");
-  if (!host) return;
-  host.textContent = "";
-  const summary = usagePayload?.summary;
-  const rows = summary?.byModel || [];
-  if (!usagePayload?.ready) {
-    host.append(el("p", "admin-empty", "Model usage logging isn't set up yet. Run supabase-model-usage.sql and add SUPABASE_SERVICE_ROLE_KEY on the server."));
-    return;
-  }
-  if (!rows.length) {
-    host.append(el("p", "admin-empty", "No model requests logged yet."));
-    return;
-  }
-  const total = el("p", "admin-modal-help", `Estimated total cost (recent logs): $${Number(summary.totalCostUsd || 0).toFixed(6)}`);
-  host.append(total);
-  for (const row of rows) {
-    const card = el("div", "admin-chat");
-    const head = el("div", "admin-chat-head");
-    head.append(el("strong", "", row.model));
-    head.append(el("span", "admin-badge", `${row.requests} req`));
-    if (row.errors) head.append(el("span", "admin-badge danger", `${row.errors} errors`));
-    card.append(head);
-    card.append(el("p", "admin-chat-sub", `In ${row.inputTokens} · Out ${row.outputTokens} · Cached ${row.cachedTokens} · $${Number(row.costUsd || 0).toFixed(6)} · avg ${row.avgLatencyMs}ms`));
-    host.append(card);
-  }
 }
 
 /* The visible notification for ban appeals: a header count on the
@@ -272,9 +244,8 @@ async function loadOverview({ quiet = false } = {}) {
     state.guests = Array.isArray(data.guests) ? data.guests : [];
     state.appeals = Array.isArray(data.appeals) ? data.appeals : [];
     state.appealsReady = data.appealsReady !== false;
-    renderStats(data.stats || {});
+    renderStats(data.stats);
     renderTicketNotifications();
-    renderModelUsage(data.modelUsage);
     if (data.admin) {
       $("adminSub").textContent = `Signed in as ${data.admin}. Use this console only for support, safety, and maintenance.`;
     }
@@ -487,7 +458,7 @@ function chatBlock(chat) {
   head.append(el("span", "", fmtDate(chat.updated_at)));
 
   const messages = Array.isArray(chat.messages) ? chat.messages : [];
-  const sub = el("p", "admin-chat-sub", `${chat.model || "ShivanshAI-1.1 Flash"} · ${messages.length} messages`);
+  const sub = el("p", "admin-chat-sub", `${chat.model || "ShivanshAI-1.1"} · ${messages.length} messages`);
   block.append(head, sub);
 
   if (!messages.length) {

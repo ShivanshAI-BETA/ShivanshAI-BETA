@@ -1,15 +1,35 @@
 /* =========================================================
-   ShivanshAI — chat proxy (serverless)
+   ShivanshAI — Groq proxy (serverless)
 
-   The browser calls /api/chat. This function authenticates the
-   request, enforces bans/rate limits/moderation, routes the
-   branded model to the configured provider server-side, and
-   streams the answer back. Provider keys never reach the client.
+   The browser calls /api/chat. This function adds the Groq key
+   from the environment and streams the answer back, so the key
+   never reaches the client.
 
-   Environment:
-     GROQ_API_KEY         (Groq: Flash + 1.1)
-     BLUESMINDS_API_KEY   (Bluesminds: Pro + MAX)
+   Deploy: add GROQ_API_KEY in Vercel → Settings → Environment
+   Variables, then redeploy. Locally, use `node dev-server.mjs`.
    ========================================================= */
+
+const GROQ_BASE = (process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
+const GROQ_URL = `${GROQ_BASE}/chat/completions`;
+
+/* Branded model → real Groq model + reasoning effort.
+   The defaults are the models this account actually has access to;
+   override any of them with env vars if your plan differs. */
+const MODELS = {
+  "ShivanshAI-1.1": {
+    model: process.env.GROQ_MODEL_BASE || "openai/gpt-oss-120b",
+    effort: "medium",
+  },
+  "ShivanshAI-1.1 Fast": {
+    model: process.env.GROQ_MODEL_FAST || "openai/gpt-oss-20b",
+    effort: "low",
+  },
+  "ShivanshAI-1.1 Pro": {
+    model: process.env.GROQ_MODEL_PRO || "openai/gpt-oss-120b",
+    effort: "high",
+  },
+};
+const DEFAULT_MODEL = "ShivanshAI-1.1";
 
 const {
   getBearer,
@@ -21,8 +41,6 @@ const {
   normalizeDeviceId,
 } = require("./_admin.js");
 const { moderateAndMaybeBan } = require("./_moderation.js");
-const { DEFAULT_MODEL, resolveModel, providerConfig, estimateCost } = require("./_models.js");
-const { logModelUsage } = require("./_model-usage.js");
 
 const SYSTEM_PROMPT = [
   "You are ShivanshAI, a thoughtful, private AI assistant.",
@@ -77,6 +95,7 @@ function clientIp(req) {
   return req.socket?.remoteAddress || "unknown";
 }
 
+/* Returns 0 when allowed, otherwise the milliseconds until a slot frees up. */
 function overLimit(ip) {
   const now = Date.now();
   const recent = (buckets.get(ip) || []).filter((time) => now - time < WINDOW_MS);
@@ -86,6 +105,7 @@ function overLimit(ip) {
   }
   recent.push(now);
   buckets.set(ip, recent);
+
   if (buckets.size > 5000) {
     for (const [key, times] of buckets) {
       if (!times.some((time) => now - time < WINDOW_MS)) buckets.delete(key);
@@ -94,11 +114,13 @@ function overLimit(ip) {
   return 0;
 }
 
+/* Parse "7.5s", "1m30s", "500ms" or a plain number of seconds. */
 function parseDuration(raw) {
   if (!raw) return 0;
   const value = String(raw).trim();
   const number = Number(value);
   if (Number.isFinite(number)) return number * 1000;
+
   let ms = 0;
   const millis = value.match(/([\d.]+)\s*ms/i);
   const minutes = value.match(/([\d.]+)\s*m(?!s)/i);
@@ -109,47 +131,60 @@ function parseDuration(raw) {
   return ms;
 }
 
+/* Work out how long until Groq's rate limit resets. */
 function resetWait(upstream, detail) {
   let ms = 0;
+
   const retryAfter = upstream.headers.get("retry-after");
   if (retryAfter) {
     const seconds = Number(retryAfter);
-    if (Number.isFinite(seconds)) ms = seconds * 1000;
-    else {
+    if (Number.isFinite(seconds)) {
+      ms = seconds * 1000;
+    } else {
       const date = Date.parse(retryAfter);
       if (!Number.isNaN(date)) ms = date - Date.now();
     }
   }
+
   if (!ms) {
     ms =
       parseDuration(upstream.headers.get("x-ratelimit-reset-tokens")) ||
       parseDuration(upstream.headers.get("x-ratelimit-reset-requests"));
   }
+
   if (!ms) {
     const match = String(detail).match(/try again in\s+([\d.]+\s*(?:ms|s|m(?:in)?))/i);
     if (match) ms = parseDuration(match[1]);
   }
+
   return Math.min(Math.max(Math.round(ms) || 60_000, 1000), 24 * 60 * 60 * 1000);
 }
 
 function sameOrigin(req) {
   const origin = req.headers.origin;
-  if (!origin) return true;
+  if (!origin) return true; // curl / server-side calls have no Origin
   const host = req.headers["x-forwarded-host"] || req.headers.host;
   if (!host) return true;
-  try { return new URL(origin).host === host; } catch { return false; }
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 function cleanMessages(input) {
   if (!Array.isArray(input)) return null;
   const out = [];
   let total = 0;
+
   for (const raw of input.slice(-MAX_MESSAGES)) {
     if (!raw || typeof raw.content !== "string") continue;
     const role = raw.role === "assistant" ? "assistant" : raw.role === "user" ? "user" : null;
     if (!role) continue;
+
     const content = raw.content.trim();
     if (!content) continue;
+
     total += content.length;
     if (content.length > MAX_CONTENT || total > MAX_TOTAL) return null;
     out.push({ role, content });
@@ -157,6 +192,10 @@ function cleanMessages(input) {
   return out.length ? out : null;
 }
 
+/* Snapshot the whole conversation the browser sent so a ban can keep
+   the context that led to the flagged message. This is intentionally
+   larger than the model window: the owner should see earlier turns
+   even when the model only receives the latest ones. */
 function transcriptFrom(input) {
   if (!Array.isArray(input)) return [];
   const out = [];
@@ -174,70 +213,165 @@ function transcriptFrom(input) {
   return out;
 }
 
-async function logUsageSafe(entry) {
-  try { await logModelUsage(entry); } catch (err) { console.warn("[model-usage] failed", err?.message || err); }
-}
-
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
-  if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
-  if (req.method !== "POST") return json(res, 405, { error: "Method not allowed." });
-  if (!sameOrigin(req)) return json(res, 403, { error: "Cross-origin requests are not allowed." });
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    return res.end();
+  }
+  if (req.method !== "POST") {
+    return json(res, 405, { error: "Method not allowed." });
+  }
+  if (!sameOrigin(req)) {
+    return json(res, 403, { error: "Cross-origin requests are not allowed." });
+  }
 
+  // Read the request once, up front: the device id lives in the body and
+  // must be checked before any message reaches the model, even when the
+  // browser skipped the ban screen.
   let body = req.body;
   if (body === undefined) {
-    try { body = await readBody(req); } catch { return json(res, 413, { error: "That message is too long." }); }
+    try {
+      body = await readBody(req);
+    } catch {
+      return json(res, 413, { error: "That message is too long." });
+    }
   }
   if (Buffer.isBuffer(body)) body = body.toString("utf8");
   if (typeof body === "string") {
-    try { body = JSON.parse(body); } catch { return json(res, 400, { error: "Invalid JSON body." }); }
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return json(res, 400, { error: "Invalid JSON body." });
+    }
   }
-  if (!body || typeof body !== "object") return json(res, 400, { error: "Missing request body." });
+  if (!body || typeof body !== "object") {
+    return json(res, 400, { error: "Missing request body." });
+  }
 
   const deviceId = normalizeDeviceId(body.deviceId);
   const ip = clientIp(req);
   const userAgent = String(req.headers["user-agent"] || "").slice(0, 300);
 
+  // A banned account, device, or guest network cannot use the model even
+  // if the browser skipped the ban screen or signed out and came back.
   const token = getBearer(req);
   let viewer = { userId: "", email: "", ip, deviceId };
   if (token) {
     const account = await accountFromToken(token);
     if (account.banned) {
-      const ban = account.userId ? await banForUser({ id: account.userId }) : null;
-      return json(res, 403, { error: "You've been banned from ShivanshAI by its Moderation team.", code: "banned", scope: "account", reason: ban?.reason || "", permanent: Boolean(ban?.permanent), expiresAt: ban?.expiresAt || null });
+      const ban = account.userId
+        ? await banForUser({ id: account.userId })
+        : null;
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "account",
+        reason: ban?.reason || "",
+        permanent: Boolean(ban?.permanent),
+        expiresAt: ban?.expiresAt || null,
+      });
     }
     if (!account.ok) {
-      return json(res, 401, { error: "Your session is invalid. Sign in again.", code: "session_invalid" });
+      return json(res, 401, {
+        error: "Your session is invalid. Sign in again.",
+        code: "session_invalid",
+      });
     }
-    viewer = { userId: account.userId || "", email: account.email || "", ip, deviceId };
+    viewer = {
+      userId: account.userId || "",
+      email: account.email || "",
+      ip,
+      deviceId,
+    };
+
+    // Record where this account is being used so the owner can see the
+    // IP/device history and ban a device directly.
     if (viewer.userId && deviceId) {
-      await logAccountDevice({ userId: viewer.userId, deviceId, ip, userAgent }).catch(() => null);
+      await logAccountDevice({
+        userId: viewer.userId,
+        deviceId,
+        ip,
+        userAgent,
+      }).catch(() => null);
     }
+
     const ban = await banForUser(account.user);
     if (ban) {
-      return json(res, 403, { error: "You've been banned from ShivanshAI by its Moderation team.", code: "banned", scope: "account", reason: ban.reason || "", permanent: Boolean(ban.permanent), expiresAt: ban.expiresAt || null });
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "account",
+        reason: ban.reason || "",
+        permanent: Boolean(ban.permanent),
+        expiresAt: ban.expiresAt || null,
+      });
+    }
+
+    const deviceBan = await deviceBanForId(deviceId);
+    if (deviceBan) {
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "device",
+        reason: deviceBan.reason || "",
+        permanent: Boolean(deviceBan.permanent),
+        expiresAt: deviceBan.expiresAt || null,
+      });
+    }
+  } else {
+    // Guests have no account, so check the request IP first, then the
+    // browser's device id so changing networks does not lift the ban.
+    const ipBan = await ipBanForIp(ip);
+    if (ipBan) {
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "ip",
+        reason: ipBan.reason || "",
+        permanent: Boolean(ipBan.permanent),
+        expiresAt: ipBan.expiresAt || null,
+      });
     }
     const deviceBan = await deviceBanForId(deviceId);
     if (deviceBan) {
-      return json(res, 403, { error: "You've been banned from ShivanshAI by its Moderation team.", code: "banned", scope: "device", reason: deviceBan.reason || "", permanent: Boolean(deviceBan.permanent), expiresAt: deviceBan.expiresAt || null });
+      return json(res, 403, {
+        error: "You've been banned from ShivanshAI by its Moderation team.",
+        code: "banned",
+        scope: "device",
+        reason: deviceBan.reason || "",
+        permanent: Boolean(deviceBan.permanent),
+        expiresAt: deviceBan.expiresAt || null,
+      });
     }
-  } else {
-    const ipBan = await ipBanForIp(ip);
-    if (ipBan) return json(res, 403, { error: "You've been banned from ShivanshAI by its Moderation team.", code: "banned", scope: "ip", reason: ipBan.reason || "", permanent: Boolean(ipBan.permanent), expiresAt: ipBan.expiresAt || null });
-    const deviceBan = await deviceBanForId(deviceId);
-    if (deviceBan) return json(res, 403, { error: "You've been banned from ShivanshAI by its Moderation team.", code: "banned", scope: "device", reason: deviceBan.reason || "", permanent: Boolean(deviceBan.permanent), expiresAt: deviceBan.expiresAt || null });
+  }
+
+  const key = process.env.GROQ_API_KEY;
+  if (!key) {
+    return json(res, 503, {
+      error: "The AI isn't connected yet. Add the server API key in your Vercel project settings and redeploy.",
+    });
   }
 
   const wait = overLimit(ip);
   if (wait) {
     res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
-    return json(res, 429, { error: "ShivanshAI usage over.", code: "rate_limited", retryAfterMs: wait, resetAt: Date.now() + wait });
+    return json(res, 429, {
+      error: "ShivanshAI usage over.",
+      code: "rate_limited",
+      retryAfterMs: wait,
+      resetAt: Date.now() + wait,
+    });
   }
 
   const messages = cleanMessages(body.messages);
-  if (!messages) return json(res, 400, { error: "Send a message first." });
+  if (!messages) {
+    return json(res, 400, { error: "Send a message first." });
+  }
 
+  // Automatic moderation: a clear violation bans the sender on the
+  // spot, scaled by severity, before the message reaches the model.
   const autoBan = await moderateAndMaybeBan({
     messages,
     transcript: transcriptFrom(body.messages),
@@ -247,60 +381,53 @@ module.exports = async function handler(req, res) {
     deviceId: viewer.deviceId,
   });
   if (autoBan) {
-    return json(res, 403, { error: "You've been banned from ShivanshAI by its Moderation team.", code: "banned", scope: autoBan.scope, reason: autoBan.reason || "", permanent: Boolean(autoBan.permanent), expiresAt: autoBan.expiresAt || null });
-  }
-
-  const requested = typeof body.model === "string" && body.model ? body.model : DEFAULT_MODEL;
-  const preset = resolveModel(requested);
-  if (!preset.enabled) {
-    return json(res, 403, { error: `${preset.display} is currently unavailable. Please choose another model.`, code: "model_disabled" });
-  }
-
-  const provider = providerConfig(preset.provider);
-  if (!provider.key) {
-    return json(res, 503, {
-      error: `${preset.display} isn't connected yet. Add ${provider.keyName} in server environment settings and redeploy.`,
-      code: "provider_not_configured",
-      model: preset.display,
+    return json(res, 403, {
+      error: "You've been banned from ShivanshAI by its Moderation team.",
+      code: "banned",
+      scope: autoBan.scope,
+      reason: autoBan.reason || "",
+      permanent: Boolean(autoBan.permanent),
+      expiresAt: autoBan.expiresAt || null,
     });
   }
 
+  const preset = MODELS[body.model] || MODELS[DEFAULT_MODEL];
   const payload = {
     model: preset.model,
     messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
     stream: true,
-    temperature: preset.temperature,
+    temperature: 0.6,
     top_p: 0.95,
-    max_tokens: preset.maxTokens,
+    max_completion_tokens: 2048,
+    reasoning_effort: preset.effort,
+    include_reasoning: false,
   };
-  // Ask providers for usage in the stream when supported (OpenAI-compatible).
-  payload.stream_options = { include_usage: true };
 
-  const started = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 55_000);
   let finished = false;
-  res.on("close", () => { if (!finished) controller.abort(); });
+  res.on("close", () => {
+    if (!finished) controller.abort();
+  });
 
   let upstream;
   try {
-    upstream = await fetch(provider.url, {
+    upstream = await fetch(GROQ_URL, {
       method: "POST",
-      headers: { Authorization: `Bearer ${provider.key}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
   } catch (error) {
     clearTimeout(timeout);
     const aborted = error?.name === "AbortError";
-    await logUsageSafe({
-      ...viewer, displayModel: preset.display, provider: preset.provider, providerModel: preset.model, tier: preset.tier,
-      status: aborted ? "timeout" : "network_error", error: error?.message || String(error), latencyMs: Date.now() - started,
-    });
     return json(res, aborted ? 504 : 502, {
-      error: aborted ? "The model took too long to answer. Try again." : "Couldn't reach the model. Try again.",
-      code: aborted ? "timeout" : "upstream_unreachable",
-      model: preset.display,
+      error: aborted
+        ? "The model took too long to answer. Try again."
+        : "Couldn't reach the model. Try again.",
     });
   }
 
@@ -309,31 +436,33 @@ module.exports = async function handler(req, res) {
     let detail = "";
     try {
       const text = await upstream.text();
-      try { const data = JSON.parse(text); detail = data?.error?.message || data?.error || data?.message || text.slice(0, 300); }
-      catch { detail = text.slice(0, 300); }
-    } catch { /* ignore */ }
-
-    await logUsageSafe({
-      ...viewer, displayModel: preset.display, provider: preset.provider, providerModel: preset.model, tier: preset.tier,
-      status: "error", error: `HTTP ${upstream.status}: ${detail}`, latencyMs: Date.now() - started,
-    });
+      try {
+        const data = JSON.parse(text);
+        detail = data?.error?.message || data?.error || data?.message || "";
+      } catch {
+        detail = text.slice(0, 300);
+      }
+    } catch {
+      /* ignore read errors */
+    }
 
     if (upstream.status === 429) {
       const retryAfterMs = resetWait(upstream, detail);
       res.setHeader("Retry-After", String(Math.ceil(retryAfterMs / 1000)));
-      return json(res, 429, { error: "This model is busy right now. Please try again shortly.", code: "rate_limited", retryAfterMs, resetAt: Date.now() + retryAfterMs, model: preset.display });
+      return json(res, 429, {
+        error: "ShivanshAI usage over.",
+        code: "rate_limited",
+        retryAfterMs,
+        resetAt: Date.now() + retryAfterMs,
+      });
     }
     if (upstream.status === 401 || upstream.status === 403) {
-      return json(res, 502, { error: `${preset.display} couldn't authenticate with its provider. Check ${provider.keyName} on the server.`, code: "provider_auth", model: preset.display });
+      return json(res, 502, { error: "The AI key was rejected. Check the server API key in Vercel." });
     }
-    if (upstream.status === 404) {
-      return json(res, 502, { error: `${preset.display} is unavailable (${preset.model} was not found). No fallback was used.`, code: "model_unavailable", model: preset.display });
-    }
-    console.error(`[chat] ${preset.display} ${preset.provider}/${preset.model} ${upstream.status}: ${detail || "no detail"}`);
-    return json(res, 502, {
-      error: `${preset.display} couldn't answer right now (${upstream.status}). No fallback was used.`,
-      code: "upstream_error",
-      model: preset.display,
+    // Keep provider details in the server log, never in the chat.
+    console.error(`[chat] upstream ${upstream.status}: ${detail || "no detail"}`);
+    return json(res, upstream.status, {
+      error: `ShivanshAI couldn't answer right now (${upstream.status}). Try again.`,
     });
   }
 
@@ -345,23 +474,27 @@ module.exports = async function handler(req, res) {
   });
   res.flushHeaders?.();
 
+  /* Re-emit only the answer text. This keeps model/provider metadata out of
+     anything the browser can see. */
   const decoder = new TextDecoder();
   const reader = upstream.body.getReader();
   let buffer = "";
-  let usage = null;
-  let sawText = false;
 
   const emit = (block) => {
     for (const line of block.split(/\r?\n/)) {
       if (!line.startsWith("data:")) continue;
       const raw = line.slice(5).trim();
       if (!raw || raw === "[DONE]") continue;
-      let event;
-      try { event = JSON.parse(raw); } catch { continue; }
-      if (event?.usage) usage = event.usage;
-      const text = event?.choices?.[0]?.delta?.content || "";
+
+      let text = "";
+      try {
+        const event = JSON.parse(raw);
+        text = event?.choices?.[0]?.delta?.content || "";
+      } catch {
+        continue;
+      }
       if (!text) continue;
-      sawText = true;
+
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`);
     }
   };
@@ -370,6 +503,7 @@ module.exports = async function handler(req, res) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+
       buffer += decoder.decode(value, { stream: true });
       let match;
       while ((match = buffer.match(/\r?\n\r?\n/))) {
@@ -378,30 +512,19 @@ module.exports = async function handler(req, res) {
         buffer = buffer.slice(end + match[0].length);
       }
     }
+
     buffer += decoder.decode();
     if (buffer.trim()) emit(buffer);
-
-    const cost = estimateCost(preset.display, usage || {});
-    await logUsageSafe({
-      ...viewer, displayModel: preset.display, provider: preset.provider, providerModel: preset.model, tier: preset.tier,
-      status: sawText ? "ok" : "empty", error: sawText ? null : "No text returned",
-      latencyMs: Date.now() - started,
-      inputTokens: cost.inputTokens, outputTokens: cost.outputTokens, cachedTokens: cost.cachedTokens, costUsd: cost.costUsd,
-    });
-
-    // Send a final metadata event (client currently ignores unknown fields safely; also useful for debugging via network).
-    res.write(`data: ${JSON.stringify({ type: "meta", model: preset.display, usage: usage || null })}\n\n`);
     res.write("data: [DONE]\n\n");
   } catch {
-    const cost = estimateCost(preset.display, usage || {});
-    await logUsageSafe({
-      ...viewer, displayModel: preset.display, provider: preset.provider, providerModel: preset.model, tier: preset.tier,
-      status: "stream_error", error: "stream interrupted", latencyMs: Date.now() - started,
-      inputTokens: cost.inputTokens, outputTokens: cost.outputTokens, cachedTokens: cost.cachedTokens, costUsd: cost.costUsd,
-    });
+    /* Client disconnected or the upstream stream closed. */
   } finally {
     finished = true;
     clearTimeout(timeout);
-    try { res.end(); } catch { /* already closed */ }
+    try {
+      res.end();
+    } catch {
+      /* already closed */
+    }
   }
 };
