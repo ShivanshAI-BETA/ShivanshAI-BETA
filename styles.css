@@ -59,6 +59,7 @@
 html, body { height: 100%; }
 body {
   margin: 0;
+  min-height: 100dvh;
   font-family: var(--font-ui);
   background:
     radial-gradient(720px 520px at 14% 2%, var(--bg-glow-1), transparent 72%),
@@ -80,7 +81,7 @@ svg { width: 20px; height: 20px; flex: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ================= Layout ================= */
-.app-shell { display: flex; height: 100vh; width: 100%; }
+.app-shell { display: flex; height: 100vh; height: 100dvh; width: 100%; }
 
 /* ================= Sidebar ================= */
 .sidebar {
@@ -210,8 +211,8 @@ svg { width: 20px; height: 20px; flex: none; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 
 .topbar {
-  height: 58px; flex: none; display: flex; align-items: center;
-  justify-content: space-between; padding: 0 18px;
+  min-height: 58px; flex: none; display: flex; align-items: center;
+  justify-content: space-between; padding: env(safe-area-inset-top, 0px) 18px 0;
   background: var(--blur-bg);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
   backdrop-filter: blur(14px) saturate(120%);
@@ -721,11 +722,11 @@ svg { width: 20px; height: 20px; flex: none; }
   .status-pill { display: none; }
 }
 @media (max-width: 640px) {
-  .topbar { padding: 0 10px; }
+  .topbar { padding-left: 10px; padding-right: 10px; }
   .welcome { padding-top: 48px; }
   .welcome h1 { font-size: 26px; }
   .suggestions { grid-template-columns: 1fr; margin-top: 32px; }
-  .composer-area { padding: 6px 10px 10px; }
+  .composer-area { padding: 6px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
   .usage-banner { width: calc(100% - 20px); margin-bottom: 4px; }
   .messages { padding: 20px 12px; gap: 22px; }
   .model-menu { width: min(330px, calc(100vw - 20px)); }
