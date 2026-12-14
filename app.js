@@ -9,6 +9,23 @@
 const STORAGE_KEY = "shivanshai.chats.v1";
 const CHAT_OWNER_KEY = "shivanshai.chats.owner.v1";
 const USAGE_KEY = "shivanshai.usageUntil.v1";
+const CHAT_RESET_KEY = "shivanshai.chats.reset.v1";
+
+/* One-time clean slate: the owner reset every saved conversation. Each
+   browser clears its cached copy once, so old guest chats and stale local
+   copies cannot reappear or sync back. Bump this id to reset again later. */
+const CHAT_RESET_ID = "2026-12-14-clean-slate-1";
+
+function applyChatReset() {
+  try {
+    if (localStorage.getItem(CHAT_RESET_KEY) === CHAT_RESET_ID) return;
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(CHAT_OWNER_KEY);
+    localStorage.setItem(CHAT_RESET_KEY, CHAT_RESET_ID);
+  } catch { /* storage unavailable */ }
+}
+
+applyChatReset();
 
 const $ = (id) => document.getElementById(id);
 
