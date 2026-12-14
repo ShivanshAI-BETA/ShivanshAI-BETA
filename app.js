@@ -39,6 +39,7 @@ const els = {
   searchChats: $("searchChats"),
   chatList: $("chatList"),
   helpBtn: $("helpBtn"),
+  toolsLink: $("toolsLink"),
   adminLink: $("adminLink"),
   helpModal: $("helpModal"),
   helpClose: $("helpClose"),
@@ -82,6 +83,15 @@ const els = {
 function readUsageUntil() {
   const saved = Number(localStorage.getItem(USAGE_KEY));
   return Number.isFinite(saved) && saved > Date.now() ? saved : 0;
+}
+
+/* Writing tools are only linked once both Clever widget IDs are set, so
+   visitors never land on an unconfigured page. */
+function cleverToolsReady() {
+  const config = window.SHIVANSHAI_CLEVER || {};
+  return [config.detectorWidgetId, config.humanizerWidgetId].every((id) =>
+    /^[a-f0-9]{32}$/i.test(String(id || "").trim())
+  );
 }
 
 const state = {
@@ -1737,6 +1747,8 @@ async function checkAccountBan() {
   const savedTheme = prefs?.getTheme();
   if (savedTheme) prefs.applyTheme(savedTheme);
   else if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+
+  if (els.toolsLink && cleverToolsReady()) els.toolsLink.hidden = false;
 
   checkAccountBan();
   setInterval(checkAccountBan, 15_000);

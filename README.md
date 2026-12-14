@@ -22,12 +22,34 @@ No build step, frameworks, or dependencies required.
 - Welcome screen with prompt suggestion cards
 - Real streaming answers from Groq, with lightweight markdown formatting and LaTeX math via KaTeX (inline `$…$`, display `$$…$$`)
 - Image generation: describe a picture in chat and it is painted inline, with the size inferred from words like “wide” or “portrait”
+- Writing tools at `tools.html`: AI Detector and AI Humanizer, embedded from Clever AI
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy, regenerate, and feedback actions on replies
 - Light/dark theme saved to your account when signed in, or to this device (random device id + `localStorage`) as a guest, with responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
 - Chat history saved to Supabase for signed-in users, with a local `localStorage` copy
+
+## Writing tools (Clever AI)
+
+`tools.html` adds an **AI Detector** and **AI Humanizer** to ShivanshAI. Clever's direct API (`POST /v1/detect`, `POST /v1/humanize`) is not public yet, so the page embeds their free widgets inside the ShivanshAI true-black glass layout. Clever's “Powered by Clever” attribution stays visible inside the widget, and the text is processed by Clever under their terms.
+
+To connect it:
+
+1. Sign in at <https://cleverhumanizer.ai/api> and create one **AI Detector** widget and one **AI Humanizer** widget.
+2. Allowlist `shivanshai-beta.vercel.app` and `localhost` in both widgets.
+3. Copy each 32-character widget ID into `clever-config.js`:
+
+   ```js
+   window.SHIVANSHAI_CLEVER = {
+     detectorWidgetId: "…",
+     humanizerWidgetId: "…",
+   };
+   ```
+
+4. Redeploy. The **Writing tools** link appears in the chat sidebar once both IDs are valid; until then the link stays hidden.
+
+The widget IDs are public embed identifiers, not secret keys. The page uses Clever's `widget.js`, which renders each tool in a cross-origin iframe and keeps its own branding visible. If Clever opens API access later, the same page can call it through a server-side proxy with no widget.
 
 ## Signup / login page
 
