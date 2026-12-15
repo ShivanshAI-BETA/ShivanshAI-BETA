@@ -13,6 +13,7 @@ const {
   json,
   readBody,
   sameOrigin,
+  applyCors,
   clientIp,
   rateLimit,
   getConfig,
@@ -51,6 +52,7 @@ function cleanChat(chat) {
 
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
+  applyCors(req, res);
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
     return res.end();

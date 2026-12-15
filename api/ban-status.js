@@ -11,6 +11,7 @@ const {
   json,
   readBody,
   sameOrigin,
+  applyCors,
   getBearer,
   accountFromToken,
   banForUser,
@@ -57,6 +58,7 @@ function bannedPayload(scope, ban, signedIn) {
 
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
+  applyCors(req, res);
 
   if (req.method === "OPTIONS") {
     res.statusCode = 204;

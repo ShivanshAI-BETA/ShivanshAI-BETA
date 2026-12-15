@@ -39,6 +39,8 @@ const {
   deviceBanForId,
   logAccountDevice,
   normalizeDeviceId,
+  sameOrigin,
+  applyCors,
 } = require("./_admin.js");
 const { moderateAndMaybeBan } = require("./_moderation.js");
 
@@ -160,17 +162,7 @@ function resetWait(upstream, detail) {
   return Math.min(Math.max(Math.round(ms) || 60_000, 1000), 24 * 60 * 60 * 1000);
 }
 
-function sameOrigin(req) {
-  const origin = req.headers.origin;
-  if (!origin) return true; // curl / server-side calls have no Origin
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  if (!host) return true;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
+
 
 function cleanMessages(input) {
   if (!Array.isArray(input)) return null;
@@ -215,6 +207,7 @@ function transcriptFrom(input) {
 
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  applyCors(req, res);
 
   if (req.method === "OPTIONS") {
     res.statusCode = 204;

@@ -84,16 +84,49 @@ async function readBody(req) {
   });
 }
 
+function allowedExtensionOrigins() {
+  return String(process.env.ALLOWED_EXTENSION_ORIGINS || "")
+    .split(/[,\s]+/)
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+function allowedOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return "";
+  const host = req.headers["x-forwarded-host"] || req.headers.host;
+  try {
+    if (host && new URL(origin).host === host) return origin;
+  } catch {
+    /* ignore */
+  }
+  const allow = allowedExtensionOrigins();
+  if (allow.includes(origin)) return origin;
+  // Allow configured chrome-extension IDs (value can be just the ID).
+  try {
+    const u = new URL(origin);
+    if (u.protocol === "chrome-extension:" && allow.includes(u.host)) return origin;
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
+
 function sameOrigin(req) {
   const origin = req.headers.origin;
-  if (!origin) return true;
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  if (!host) return true;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
+  if (!origin) return true; // curl / server-side calls have no Origin
+  return Boolean(allowedOrigin(req));
+}
+
+function applyCors(req, res) {
+  const origin = allowedOrigin(req);
+  if (!origin) return "";
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Max-Age", "86400");
+  res.setHeader("Vary", "Origin");
+  return origin;
 }
 
 function requestOrigin(req) {
@@ -432,6 +465,8 @@ module.exports = {
   json,
   readBody,
   sameOrigin,
+  allowedOrigin,
+  applyCors,
   requestOrigin,
   clientIp,
   rateLimit,
