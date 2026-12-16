@@ -37,7 +37,7 @@
         user.user_metadata?.name ||
         (email ? email.split("@")[0] : "ShivanshAI user"),
       email,
-      picture: user.user_metadata?.avatar_url || "",
+      picture: user.user_metadata?.avatar_url || user.user_metadata?.picture || "",
       signedInAt: Date.now(),
     };
   }
@@ -191,9 +191,7 @@
       });
       if (error) throw error;
       if (data?.user) {
-        const session = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null") ||
-          sessionFromUser(data.user);
-        await adoptSession(session, data.user);
+        await adoptSession(sessionFromUser(data.user), data.user);
       }
       return data?.user || null;
     },

@@ -124,9 +124,14 @@ async function callChat(messages: ChatMessage[], model: string): Promise<string>
   return text.trim();
 }
 
-function Avatar({ role, name }: { role: 'user' | 'assistant'; name?: string }) {
+function Avatar({ role, name, picture }: { role: 'user' | 'assistant'; name?: string; picture?: string }) {
   if (role === 'assistant') return <div className="msg-avatar assistant"><span className="mark" /></div>;
-  return <div className="msg-avatar user">{(name || 'Y').trim().charAt(0).toUpperCase() || 'Y'}</div>;
+  const initial = (name || 'Y').trim().charAt(0).toUpperCase() || 'Y';
+  return (
+    <div className="msg-avatar user" style={picture ? { backgroundImage: `url("${picture}")`, backgroundSize: 'cover', backgroundPosition: 'center', color: 'transparent' } : undefined}>
+      {initial}
+    </div>
+  );
 }
 
 export function App() {
@@ -158,7 +163,7 @@ export function App() {
         userId: session.user.id,
         name: (session.user.user_metadata?.full_name as string) || (session.user.user_metadata?.name as string) || session.user.email?.split('@')[0] || 'ShivanshAI user',
         email: session.user.email || '',
-        picture: (session.user.user_metadata?.avatar_url as string) || ''
+        picture: (session.user.user_metadata?.avatar_url as string) || (session.user.user_metadata?.picture as string) || ''
       } : null;
       setProfile(p);
       if (p) {
@@ -185,6 +190,35 @@ export function App() {
   useEffect(() => { saveLocalState(chats, currentId).catch(() => {}); }, [chats, currentId]);
   useEffect(() => { const el = scrollerRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy, currentId]);
 
+  const chatSig = (list: ChatRecord[]) => list.map((c) => `${c.id}:${c.updatedAt || 0}:${(c.messages || []).length}:${(c.title || '').length}`).join('|');
+  const lastRemoteSig = useRef('');
+
+  const refreshFromRemote = async (force = false) => {
+    if (!profile) return;
+    try {
+      const remote = await dbLoadChats();
+      const remoteSig = chatSig(remote);
+      if (!remote.length) {
+        if (force) setSyncStatus('Synced');
+        return;
+      }
+      if (!force && remoteSig === lastRemoteSig.current) return;
+      // Don't clobber active local send.
+      if (!force && busy) return;
+      lastRemoteSig.current = remoteSig;
+      setChats((prev) => {
+        const localSig = chatSig(prev);
+        if (!force && remoteSig === localSig) return prev;
+        return remote;
+      });
+      setCurrentId((prev) => remote.find((c) => c.id === prev)?.id || remote[0].id);
+      await saveLocalState(remote, remote.find((c) => c.id === currentId)?.id || remote[0].id);
+      setSyncStatus('Synced');
+    } catch {
+      // keep local state
+    }
+  };
+
   // When background bridge sets the Supabase session, refresh profile/chats.
   useEffect(() => {
     const onChanged = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
@@ -197,6 +231,7 @@ export function App() {
           ensureProfile().catch(() => {});
           dbLoadChats().then((remote) => {
             if (remote.length) {
+              lastRemoteSig.current = chatSig(remote);
               setChats(remote);
               setCurrentId(remote[0].id);
               saveLocalState(remote, remote[0].id).catch(() => {});
@@ -211,6 +246,22 @@ export function App() {
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);
   }, []);
+
+  // Two-way sync: poll remote chats so website edits appear in extension.
+  useEffect(() => {
+    if (!profile) return;
+    void refreshFromRemote(true);
+    const id = window.setInterval(() => { void refreshFromRemote(false); }, 5000);
+    const onVis = () => { if (document.visibilityState === 'visible') void refreshFromRemote(false); };
+    const onFocus = () => { void refreshFromRemote(false); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [profile?.userId, busy]);
 
   const persistChat = (chat: ChatRecord) => {
     if (!profile) return;
@@ -308,12 +359,22 @@ export function App() {
     try {
       await ensureProfile();
       const remote = await dbLoadChats();
+      const remoteSig = chatSig(remote);
+      const localSig = chatSig(chats);
       if (remote.length) {
-        setChats(remote);
-        setCurrentId(remote[0].id);
-        await saveLocalState(remote, remote[0].id);
+        // If remote is newer/different, prefer remote; if local has chats not yet saved, push them.
+        const localOnly = chats.filter((c) => !remote.some((r) => r.id === c.id));
+        if (localOnly.length) {
+          for (const c of localOnly) await dbSaveChat(c);
+        }
+        const merged = remote.length ? remote : chats;
+        lastRemoteSig.current = chatSig(merged);
+        setChats(merged);
+        setCurrentId((prev) => merged.find((c) => c.id === prev)?.id || merged[0].id);
+        await saveLocalState(merged, merged.find((c) => c.id === currentId)?.id || merged[0].id);
       } else {
         for (const c of chats) await dbSaveChat(c);
+        lastRemoteSig.current = localSig;
       }
       setSyncStatus('Synced');
     } catch {
@@ -362,7 +423,9 @@ export function App() {
           </button>
 
           <button className="user-profile" onClick={() => setAuthOpen((v) => !v)}>
-            <span className="avatar">{(profile?.name || profile?.email || 'S').trim().charAt(0).toUpperCase()}</span>
+            <span className="avatar" style={profile?.picture ? { backgroundImage: `url("${profile.picture}")`, backgroundSize: 'cover', backgroundPosition: 'center', color: 'transparent' } : undefined}>
+              {(profile?.name || profile?.email || 'S').trim().charAt(0).toUpperCase()}
+            </span>
             <span className="user-meta">
               <strong>{profile?.name || 'Connect account'}</strong>
               <small>{profile ? syncStatus : 'Sync chats with website'}</small>
@@ -425,7 +488,7 @@ export function App() {
           <div className="messages">
             {messages.map((m) => (
               <div key={m.id} className={`message ${m.role}`}>
-                <Avatar role={m.role} name={profile?.name} />
+                <Avatar role={m.role} name={profile?.name} picture={m.role === 'user' ? profile?.picture : undefined} />
                 <div className="msg-body">
                   <div className="msg-name">{m.role === 'user' ? (profile?.name?.split(' ')[0] || 'You') : 'ShivanshAI'}</div>
                   <div className="msg-text">{m.text}</div>

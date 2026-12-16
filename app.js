@@ -301,7 +301,13 @@ function flushGuestSync() {
   );
 }
 
-async function syncFromDb() {
+let lastRemoteSignature = "";
+
+function chatSignature(chats) {
+  return (chats || []).map((c) => `${c.id}:${c.updatedAt || 0}:${(c.messages || []).length}:${(c.title || "").length}`).join("|");
+}
+
+async function syncFromDb({ force = false } = {}) {
   const db = window.SHIVANSHAI_DB;
   if (!db?.isReady?.()) return;
   try {
@@ -311,17 +317,28 @@ async function syncFromDb() {
     const owner = chatOwner();
     const remote = await db.loadChats();
     if (remote && remote.length) {
+      const remoteSig = chatSignature(remote);
+      const localSig = chatSignature(state.chats);
+      // Don't clobber active streaming/local edits unless remote actually changed.
+      if (!force && remoteSig === lastRemoteSignature) return;
+      if (!force && state.streaming) return;
+      if (!force && remoteSig === localSig) { lastRemoteSignature = remoteSig; return; }
+
+      const currentId = state.currentId;
       state.chats = remote;
-      state.currentId = remote[0].id;
+      state.currentId = remote.find((c) => c.id === currentId)?.id || remote[0].id;
+      lastRemoteSignature = remoteSig;
     } else if (owner === "guest" || (userId && owner === userId)) {
       // First sign-in on this device, or this account's own local copy:
       // keep those chats and attach them to the account.
       state.chats = await db.migrateLocalChats(state.chats);
       state.currentId = state.chats[0]?.id || null;
+      lastRemoteSignature = chatSignature(state.chats);
     } else {
       // The local chats belong to a different account. Never copy them.
       state.chats = [];
       state.currentId = null;
+      lastRemoteSignature = "";
     }
     saveChats();
     renderChatList();
@@ -333,7 +350,6 @@ async function syncFromDb() {
     setSyncStatus("Load failed: " + detail);
     const sub = document.querySelector(".user-meta small");
     if (sub) sub.title = detail;
-    toast("Could not load saved chats: " + detail);
     console.warn("ShivanshAI DB: could not load chats", err);
   }
 }
@@ -1929,7 +1945,15 @@ async function checkAccountBan() {
     prefs?.syncFromAccount();
   });
   prefs?.syncFromAccount();
-  syncFromDb();
+  syncFromDb({ force: true });
+  setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    syncFromDb();
+  }, 5000);
+  window.addEventListener("focus", () => syncFromDb());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncFromDb();
+  });
 
   // Extension connect flow: website session -> extension side panel.
   const connectRequested = new URLSearchParams(window.location.search).get("connectExtension") === "1";
