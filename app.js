@@ -1521,6 +1521,11 @@ els.humanizerBtn?.addEventListener("click", () => {
   }
 });
 
+els.browserUseBtn?.addEventListener("click", () => {
+  if (isMobile()) setSidebar(false);
+  window.location.href = "app.html?connectExtension=1";
+});
+
 els.chatList.addEventListener("click", (e) => {
   const del = e.target.closest(".chat-delete");
   if (del) {
