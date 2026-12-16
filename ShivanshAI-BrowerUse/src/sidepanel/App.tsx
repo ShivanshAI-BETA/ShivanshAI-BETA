@@ -591,7 +591,7 @@ export function App() {
           </div>
           <div className="update-banner-copy">
             <strong>Update available</strong>
-            <span>v{updateAvailable} is ready.</span>
+            <span>v{updateAvailable} is ready. Download, replace files in the same unpacked folder, then click Reload in chrome://extensions.</span>
           </div>
           <a className="update-banner-btn" href="https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip" target="_blank" rel="noreferrer">Download</a>
         </div>

@@ -453,3 +453,7 @@ svg { width: 20px; height: 20px; flex: none; }
   flex: none;
 }
 .update-banner-btn:hover { opacity: .92; }
+
+
+.chat-image { margin: 10px 0; }
+.chat-image img { max-width: 100%; border-radius: 12px; border: 1px solid var(--border); display: block; }
