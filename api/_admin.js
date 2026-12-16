@@ -100,6 +100,15 @@ function allowedOrigin(req) {
   } catch {
     /* ignore */
   }
+  // Dev convenience: local web app origins can call local API.
+  try {
+    const u = new URL(origin);
+    const h = u.hostname;
+    if (h === "localhost" || h === "127.0.0.1" || h === "[::1]") return origin;
+  } catch {
+    /* ignore */
+  }
+
   const allow = allowedExtensionOrigins();
   if (allow.includes(origin)) return origin;
   // Allow configured chrome-extension IDs (value can be just the ID).
