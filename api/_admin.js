@@ -110,14 +110,18 @@ function allowedOrigin(req) {
   }
 
   const allow = allowedExtensionOrigins();
-  if (allow.includes(origin)) return origin;
-  // Allow configured chrome-extension IDs (value can be just the ID).
+  // Allow configured chrome-extension IDs/origins. If no allowlist is set,
+  // allow any chrome-extension origin so local unpacked installs work per user.
   try {
     const u = new URL(origin);
-    if (u.protocol === "chrome-extension:" && allow.includes(u.host)) return origin;
+    if (u.protocol === "chrome-extension:") {
+      if (!allow.length || allow.includes(origin) || allow.includes(u.host) || allow.includes("chrome-extension:*")) return origin;
+      return "";
+    }
   } catch {
     /* ignore */
   }
+  if (allow.includes(origin)) return origin;
   return "";
 }
 

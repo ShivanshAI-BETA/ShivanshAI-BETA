@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import manifest from '../../public/manifest.json';
 import type { ChatMessage } from '@shared/types';
 import { DEFAULT_SETTINGS } from '@shared/types';
 import {
@@ -145,6 +146,7 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<string>('Local only');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -189,6 +191,22 @@ export function App() {
 
   useEffect(() => { saveLocalState(chats, currentId).catch(() => {}); }, [chats, currentId]);
   useEffect(() => { const el = scrollerRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy, currentId]);
+
+  useEffect(() => {
+    const currentVersion = String((manifest as any).version || '0.0.0');
+    const check = async () => {
+      try {
+        const res = await fetch('https://shivanshai-beta.vercel.app/extension-version.json?ts=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        const latest = String(data?.version || '');
+        if (latest && latest !== currentVersion) setUpdateAvailable(latest);
+      } catch { /* ignore */ }
+    };
+    void check();
+    const id = window.setInterval(check, 60 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const chatSig = (list: ChatRecord[]) => list.map((c) => `${c.id}:${c.updatedAt || 0}:${(c.messages || []).length}:${(c.title || '').length}`).join('|');
   const lastRemoteSig = useRef('');
@@ -473,6 +491,12 @@ export function App() {
       </header>
 
       <main className="chat" ref={scrollerRef}>
+        {updateAvailable && (
+          <div className="notice-banner" style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between'}}>
+            <span>Update available (v{updateAvailable}). Download the latest extension.</span>
+            <a className="auth-btn auth-link" style={{padding:'8px 10px',width:'auto'}} href="https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip" target="_blank" rel="noreferrer">Download</a>
+          </div>
+        )}
         {messages.length === 0 ? (
           <div className="empty">
             <div className="empty-mark" aria-hidden="true" />
