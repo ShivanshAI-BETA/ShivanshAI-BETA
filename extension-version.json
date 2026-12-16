@@ -1,5 +1,5 @@
 {
-  "version": "0.2.1",
+  "version": "0.2.2",
   "downloadUrl": "https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip",
-  "notes": "Polished update banner and image rendering."
+  "notes": "Image generation support and chat polish."
 }

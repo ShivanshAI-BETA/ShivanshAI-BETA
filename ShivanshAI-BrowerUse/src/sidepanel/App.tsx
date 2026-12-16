@@ -41,6 +41,73 @@ function titleFor(messages: ChatMessage[]): string {
   return first.length > 48 ? `${first.slice(0, 48)}…` : first;
 }
 
+const IMAGE_REQUEST = new RegExp(
+  "^(?:hey\\s+shivanshai[,!]?\\s*)?(?:please\\s+)?" +
+    "(?:can\\s+you\\s+|could\\s+you\\s+|would\\s+you\\s+)?" +
+    "(?:" +
+      "(?:make|create|generate|render|produce|design)\\b[^\\n]{0,80}\\b" +
+        "(?:image|picture|pic|photo|photograph|illustration|drawing|painting|" +
+        "art|artwork|poster|wallpaper|logo|icon|avatar|sticker|portrait|landscape|scene)\\b" +
+      "|(?:draw|paint|sketch)\\s+(?:me\\s+)?(?:a|an|the|this|that)\\b" +
+      "|(?:give|show)\\s+me\\s+(?:a\\s+|an\\s+|the\\s+)?(?:image|picture|pic|photo|" +
+        "illustration|drawing|poster|logo|wallpaper)\\b" +
+      "|(?:an?\\s+)?(?:image|picture|photo|illustration|drawing|painting|" +
+        "poster|logo|wallpaper|portrait|landscape)\\s+of\\b" +
+      "|(?:i\\s+(?:want|need)|i'd\\s+like)\\s+(?:an?\\s+)?(?:image|picture|" +
+        "photo|illustration|drawing|poster|logo|wallpaper|portrait|landscape)\\b" +
+    ")",
+  "i"
+);
+const IMAGE_TALK = /\b(?:image|picture)\s+(?:generation|model|models|api|prompt|prompts|pipeline|code|script|editor|gallery|button|format|file|quality|size)\b/i;
+const NOT_AN_IMAGE = /^draw\s+a\s+conclusion\b/i;
+
+function looksLikeImageRequest(text: string): boolean {
+  const value = String(text || '').trim();
+  if (!value || value.length > 400) return false;
+  if (/^(?:how|what|why|when|where|who|which|explain|describe|tell\s+me\s+about)\b/i.test(value)) return false;
+  if (IMAGE_TALK.test(value) || NOT_AN_IMAGE.test(value)) return false;
+  return IMAGE_REQUEST.test(value);
+}
+
+function imageSizeFor(text: string): 'wide' | 'tall' | 'square' {
+  const value = String(text || '');
+  if (/\b(?:wide|landscape|widescreen|panorama|panoramic|banner|16\s*:\s*9)\b/i.test(value)) return 'wide';
+  if (/\b(?:tall|portrait|vertical|9\s*:\s*16)\b/i.test(value)) return 'tall';
+  return 'square';
+}
+
+async function generateImage(prompt: string, size: 'wide' | 'tall' | 'square', signal?: AbortSignal): Promise<{ url: string; prompt: string }> {
+  const base = DEFAULT_SETTINGS.apiBase.replace(/\/+$/, '');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = await getAccessToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${base}/api/image`, {
+    method: 'POST',
+    headers,
+    signal,
+    body: JSON.stringify({ prompt, size, deviceId: await getDeviceId() })
+  });
+  const data = await res.json().catch(() => ({} as any));
+  if (!res.ok) throw new Error((data as any)?.error || `Image error ${res.status}`);
+  if (!(data as any)?.url) throw new Error('The image service did not return an image.');
+  return data as { url: string; prompt: string };
+}
+
+function preloadImage(url: string, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    let done = false;
+    const cleanup = () => { img.onload = null; img.onerror = null; signal?.removeEventListener('abort', onAbort); };
+    const finish = (err?: Error) => { if (done) return; done = true; cleanup(); err ? reject(err) : resolve(); };
+    const onAbort = () => { img.src = ''; const e = new Error('Stopped.'); e.name = 'AbortError'; finish(e); };
+    img.onload = () => finish();
+    img.onerror = () => finish(new Error("The image couldn't be loaded. Try again."));
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    img.src = url.startsWith('/') ? `${DEFAULT_SETTINGS.apiBase.replace(/\/+$/, '')}${url}` : url;
+  });
+}
+
 async function loadLocalState(): Promise<{ chats: ChatRecord[]; currentId: string | null }> {
   const stored = await chrome.storage.local.get(STORAGE_KEY);
   const raw = stored[STORAGE_KEY] as any;
@@ -152,6 +219,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [streamingChatId, setStreamingChatId] = useState<string | null>(null);
+  const [busyLabel, setBusyLabel] = useState('Thinking…');
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -350,17 +418,46 @@ export function App() {
     setError(null);
     setNotice(null);
     setInput('');
+
     const userMsg: ChatMessage = { id: uid(), role: 'user', text, ts: Date.now() };
     const nextMessages = [...current.messages, userMsg];
     const updated: ChatRecord = { ...current, title: current.messages.length ? current.title : titleFor([userMsg]), updatedAt: Date.now(), messages: nextMessages };
     setChats((prev) => prev.map((c) => (c.id === current.id ? updated : c)).sort((a, b) => b.updatedAt - a.updatedAt));
-    setBusy(true);
-    setStreamingText('');
     if (profile) dbSaveChat(updated).catch(() => {});
 
     const controller = new AbortController();
     abortRef.current = controller;
     setStreamingChatId(current.id);
+    setBusy(true);
+    setStreamingText('');
+
+    if (looksLikeImageRequest(text)) {
+      setBusyLabel('Creating image…');
+      try {
+        const result = await generateImage(text, imageSizeFor(text), controller.signal);
+        const fullUrl = result.url.startsWith('/') ? `${DEFAULT_SETTINGS.apiBase.replace(/\/+$/, '')}${result.url}` : result.url;
+        await preloadImage(fullUrl, controller.signal);
+        const alt = text.replace(/[\[\]\n\r]/g, ' ').slice(0, 200).trim() || 'Generated image';
+        finalizeAssistant(current.id, nextMessages, `![${alt}](${result.url})`);
+      } catch (err) {
+        if (controller.signal.aborted) {
+          finalizeAssistant(current.id, nextMessages, 'Stopped.');
+        } else {
+          const msg = err instanceof Error ? err.message : String(err);
+          setError(msg);
+          finalizeAssistant(current.id, nextMessages, `Sorry, I couldn't generate that image: ${msg}`);
+        }
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        setStreamingChatId(null);
+        setBusy(false);
+        setBusyLabel('Thinking…');
+        inputRef.current?.focus();
+      }
+      return;
+    }
+
+    setBusyLabel('Thinking…');
     let streamed = '';
     try {
       await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model, (delta) => {
@@ -402,11 +499,43 @@ export function App() {
     if (!lastUser) return;
     setError(null); setNotice(null);
     setChats((prev) => prev.map((c) => c.id === current.id ? { ...c, messages: msgs, updatedAt: Date.now() } : c));
-    setBusy(true);
-    setStreamingText('');
+    if (profile) {
+      const updated = { ...current, messages: msgs, updatedAt: Date.now() };
+      dbSaveChat(updated).catch(() => {});
+    }
+
     const controller = new AbortController();
     abortRef.current = controller;
     setStreamingChatId(current.id);
+    setBusy(true);
+    setStreamingText('');
+
+    if (looksLikeImageRequest(lastUser.text)) {
+      setBusyLabel('Creating image…');
+      try {
+        const result = await generateImage(lastUser.text, imageSizeFor(lastUser.text), controller.signal);
+        const fullUrl = result.url.startsWith('/') ? `${DEFAULT_SETTINGS.apiBase.replace(/\/+$/, '')}${result.url}` : result.url;
+        await preloadImage(fullUrl, controller.signal);
+        const alt = lastUser.text.replace(/[\[\]\n\r]/g, ' ').slice(0, 200).trim() || 'Generated image';
+        finalizeAssistant(current.id, msgs, `![${alt}](${result.url})`);
+      } catch (err) {
+        if (controller.signal.aborted) finalizeAssistant(current.id, msgs, 'Stopped.');
+        else {
+          const msg = err instanceof Error ? err.message : String(err);
+          setError(msg);
+          finalizeAssistant(current.id, msgs, `Sorry, I couldn't generate that image: ${msg}`);
+        }
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        setStreamingChatId(null);
+        setBusy(false);
+        setBusyLabel('Thinking…');
+        inputRef.current?.focus();
+      }
+      return;
+    }
+
+    setBusyLabel('Thinking…');
     let streamed = '';
     try {
       await callChat(msgs, current.model || DEFAULT_SETTINGS.model, (delta) => {
@@ -636,7 +765,7 @@ export function App() {
                   <div className="msg-text">
                     {streamingText
                       ? <div dangerouslySetInnerHTML={{ __html: formatText(streamingText, true) }} />
-                      : <div className="thinking-dots"><span /><span /><span /></div>}
+                      : <div className="busy-label">{busyLabel}</div>}
                   </div>
                 </div>
               </div>
