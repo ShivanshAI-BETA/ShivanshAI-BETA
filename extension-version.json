@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "downloadUrl": "https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip",
-  "notes": "Latest extension build."
+  "notes": "Markdown and math rendering in chat."
 }
