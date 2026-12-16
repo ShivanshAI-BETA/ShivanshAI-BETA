@@ -61,7 +61,12 @@ async function saveLocalState(chats: ChatRecord[], currentId: string | null) {
   await chrome.storage.local.set({ [STORAGE_KEY]: { chats: chats.slice(0, 100), currentId } });
 }
 
-async function callChat(messages: ChatMessage[], model: string): Promise<string> {
+async function callChat(
+  messages: ChatMessage[],
+  model: string,
+  onDelta: (delta: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
   const base = DEFAULT_SETTINGS.apiBase.replace(/\/+$/, '');
   const url = `${base}/api/chat`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -71,6 +76,7 @@ async function callChat(messages: ChatMessage[], model: string): Promise<string>
   const res = await fetch(url, {
     method: 'POST',
     headers,
+    signal,
     body: JSON.stringify({
       model,
       deviceId: await getDeviceId(),
@@ -94,7 +100,10 @@ async function callChat(messages: ChatMessage[], model: string): Promise<string>
   if (!reader) {
     const data = await res.json().catch(() => null);
     const content = data?.choices?.[0]?.message?.content;
-    if (typeof content === 'string') return content.trim();
+    if (typeof content === 'string') {
+      onDelta(content);
+      return content.trim();
+    }
     throw new Error('No response from model.');
   }
 
@@ -109,7 +118,7 @@ async function callChat(messages: ChatMessage[], model: string): Promise<string>
       try {
         const event = JSON.parse(raw);
         const delta = event?.choices?.[0]?.delta?.content;
-        if (typeof delta === 'string') text += delta;
+        if (typeof delta === 'string') { text += delta; onDelta(delta); }
       } catch { /* ignore */ }
     }
   };
@@ -141,6 +150,8 @@ export function App() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
+  const [streamingChatId, setStreamingChatId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -153,6 +164,7 @@ export function App() {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const saveTimer = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const current = useMemo(() => chats.find((c) => c.id === currentId) || chats[0] || null, [chats, currentId]);
   const messages = current?.messages || [];
@@ -192,7 +204,7 @@ export function App() {
   }, []);
 
   useEffect(() => { saveLocalState(chats, currentId).catch(() => {}); }, [chats, currentId]);
-  useEffect(() => { const el = scrollerRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy, currentId]);
+  useEffect(() => { const el = scrollerRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy, currentId, streamingText]);
 
   useEffect(() => {
     const currentVersion = String((manifest as any).version || '0.0.0');
@@ -316,39 +328,57 @@ export function App() {
 
   const canSend = useMemo(() => input.trim().length > 0 && !busy && !!current, [input, busy, current]);
 
-  const send = async () => {
-    const text = input.trim();
+  const stopGenerating = () => {
+    try { abortRef.current?.abort(); } catch {}
+  };
+
+  const finalizeAssistant = (chatId: string, baseMessages: ChatMessage[], text: string) => {
+    const finalText = sanitizeIdentity(text).trim() || '(empty response)';
+    const assistantMsg: ChatMessage = { id: uid(), role: 'assistant', text: finalText, ts: Date.now() };
+    setChats((prev) => {
+      const next = prev.map((c) => c.id === chatId ? { ...c, messages: [...baseMessages, assistantMsg], updatedAt: Date.now() } : c).sort((a, b) => b.updatedAt - a.updatedAt);
+      const changed = next.find((c) => c.id === chatId);
+      if (changed) persistChat(changed);
+      return next;
+    });
+    setStreamingText('');
+  };
+
+  const send = async (overrideText?: string) => {
+    const text = (overrideText ?? input).trim();
     if (!text || busy || !current) return;
     setError(null);
+    setNotice(null);
     setInput('');
     const userMsg: ChatMessage = { id: uid(), role: 'user', text, ts: Date.now() };
     const nextMessages = [...current.messages, userMsg];
     const updated: ChatRecord = { ...current, title: current.messages.length ? current.title : titleFor([userMsg]), updatedAt: Date.now(), messages: nextMessages };
     setChats((prev) => prev.map((c) => (c.id === current.id ? updated : c)).sort((a, b) => b.updatedAt - a.updatedAt));
     setBusy(true);
+    setStreamingText('');
     if (profile) dbSaveChat(updated).catch(() => {});
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStreamingChatId(current.id);
+    let streamed = '';
     try {
-      const replyRaw = await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model);
-      const reply = sanitizeIdentity(replyRaw);
-      const assistantMsg: ChatMessage = { id: uid(), role: 'assistant', text: reply || '(empty response)', ts: Date.now() };
-      setChats((prev) => {
-        const next = prev.map((c) => c.id === current.id ? { ...c, messages: [...nextMessages, assistantMsg], updatedAt: Date.now() } : c).sort((a, b) => b.updatedAt - a.updatedAt);
-        const changed = next.find((c) => c.id === current.id);
-        if (changed) persistChat(changed);
-        return next;
-      });
+      await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model, (delta) => {
+        streamed += delta;
+        setStreamingText(sanitizeIdentity(streamed));
+      }, controller.signal);
+      finalizeAssistant(current.id, nextMessages, streamed);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      const assistantMsg: ChatMessage = { id: uid(), role: 'assistant', text: `Sorry, something went wrong: ${msg}`, ts: Date.now() };
-      setChats((prev) => {
-        const next = prev.map((c) => c.id === current.id ? { ...c, messages: [...nextMessages, assistantMsg], updatedAt: Date.now() } : c);
-        const changed = next.find((c) => c.id === current.id);
-        if (changed) persistChat(changed);
-        return next;
-      });
+      if (controller.signal.aborted) {
+        finalizeAssistant(current.id, nextMessages, streamed || 'Stopped.');
+      } else {
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(msg);
+        finalizeAssistant(current.id, nextMessages, streamed || `Sorry, something went wrong: ${msg}`);
+      }
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setStreamingChatId(null);
       setBusy(false);
       inputRef.current?.focus();
     }
@@ -356,6 +386,67 @@ export function App() {
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); }
+  };
+
+  const copyText = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); setNotice('Copied.'); window.setTimeout(() => setNotice(null), 1200); }
+    catch { setNotice('Could not copy.'); }
+  };
+
+  const regenerate = async () => {
+    if (busy || !current) return;
+    const msgs = [...current.messages];
+    // remove trailing assistant message if present
+    while (msgs.length && msgs[msgs.length - 1].role === 'assistant') msgs.pop();
+    const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
+    if (!lastUser) return;
+    setError(null); setNotice(null);
+    setChats((prev) => prev.map((c) => c.id === current.id ? { ...c, messages: msgs, updatedAt: Date.now() } : c));
+    setBusy(true);
+    setStreamingText('');
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStreamingChatId(current.id);
+    let streamed = '';
+    try {
+      await callChat(msgs, current.model || DEFAULT_SETTINGS.model, (delta) => {
+        streamed += delta;
+        setStreamingText(sanitizeIdentity(streamed));
+      }, controller.signal);
+      finalizeAssistant(current.id, msgs, streamed);
+    } catch (err) {
+      if (controller.signal.aborted) finalizeAssistant(current.id, msgs, streamed || 'Stopped.');
+      else {
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(msg);
+        finalizeAssistant(current.id, msgs, streamed || `Sorry, something went wrong: ${msg}`);
+      }
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setStreamingChatId(null);
+      setBusy(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const onMessagesClick = async (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    const copyBtn = target.closest('[data-copy-code]') as HTMLElement | null;
+    if (copyBtn) {
+      const code = copyBtn.getAttribute('data-copy-code') || '';
+      await copyText(code);
+      copyBtn.textContent = 'Copied';
+      window.setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1200);
+      return;
+    }
+    const action = target.closest('[data-action]') as HTMLElement | null;
+    if (!action) return;
+    const kind = action.getAttribute('data-action');
+    const msgId = action.getAttribute('data-msg-id');
+    const msg = messages.find((m) => m.id === msgId);
+    if (!msg) return;
+    if (kind === 'copy') await copyText(msg.text);
+    if (kind === 'regenerate') await regenerate();
   };
 
 
@@ -519,22 +610,34 @@ export function App() {
             </div>
           </div>
         ) : (
-          <div className="messages">
-            {messages.map((m) => (
+          <div className="messages" onClick={(e) => void onMessagesClick(e)}>
+            {messages.map((m, idx) => {
+              const isLastAssistant = m.role === 'assistant' && idx === messages.length - 1;
+              return (
               <div key={m.id} className={`message ${m.role}`}>
                 <Avatar role={m.role} name={profile?.name} picture={m.role === 'user' ? profile?.picture : undefined} />
                 <div className="msg-body">
                   <div className="msg-name">{m.role === 'user' ? (profile?.name?.split(' ')[0] || 'You') : 'ShivanshAI'}</div>
                   <div className="msg-text" dangerouslySetInnerHTML={{ __html: m.role === 'user' ? formatInlineText(m.text) : formatText(m.text) }} />
+                  {m.role === 'assistant' && !busy && (
+                    <div className="msg-actions">
+                      <button type="button" className="msg-action" data-action="copy" data-msg-id={m.id}>Copy</button>
+                      {isLastAssistant && <button type="button" className="msg-action" data-action="regenerate" data-msg-id={m.id}>Regenerate</button>}
+                    </div>
+                  )}
                 </div>
               </div>
-            ))}
-            {busy && (
+            );})}
+            {busy && streamingChatId === current?.id && (
               <div className="message assistant">
                 <Avatar role="assistant" />
                 <div className="msg-body">
                   <div className="msg-name">ShivanshAI</div>
-                  <div className="msg-text"><div className="thinking-dots"><span /><span /><span /></div></div>
+                  <div className="msg-text">
+                    {streamingText
+                      ? <div dangerouslySetInnerHTML={{ __html: formatText(streamingText, true) }} />
+                      : <div className="thinking-dots"><span /><span /><span /></div>}
+                  </div>
                 </div>
               </div>
             )}
@@ -548,9 +651,15 @@ export function App() {
       <footer className="composer-wrap">
         <div className="composer">
           <textarea ref={inputRef} className="composer-input" placeholder="Message ShivanshAI..." value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} rows={1} />
-          <button className="send-btn" onClick={() => void send()} disabled={!canSend} aria-label="Send">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6" /></svg>
-          </button>
+          {busy ? (
+            <button className="send-btn stop" onClick={stopGenerating} aria-label="Stop generating" title="Stop generating">
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+            </button>
+          ) : (
+            <button className="send-btn" onClick={() => void send()} disabled={!canSend} aria-label="Send">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6" /></svg>
+            </button>
+          )}
         </div>
         <div className="composer-note">ShivanshAI can make mistakes. Check important info. • v{extVersion}</div>
       </footer>

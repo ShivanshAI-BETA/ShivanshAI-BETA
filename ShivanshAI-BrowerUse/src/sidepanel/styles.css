@@ -237,6 +237,24 @@ svg { width: 20px; height: 20px; flex: none; }
 .msg-text li { margin: 4px 0; }
 .msg-text .katex-display { margin: 12px 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .msg-text .katex { font-size: 1.05em; }
+.msg-text a { color: #c3e7ff; text-decoration: underline; text-underline-offset: 2px; }
+.msg-text blockquote { margin: 8px 0; padding: 4px 0 4px 12px; border-left: 2px solid var(--border-strong); color: var(--text-soft); }
+.md-h { margin: 10px 0 6px; font-size: 14px; line-height: 1.4; color: var(--text); font-weight: 650; }
+.typing-cursor { display: inline-block; width: 6px; height: 1em; margin-left: 2px; vertical-align: text-bottom; border-radius: 2px; background: var(--text-muted); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.code-block { margin: 10px 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: rgba(0,0,0,.22); }
+.code-block-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 7px 10px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,.03); }
+.code-lang { font-size: 11px; color: var(--text-muted); text-transform: lowercase; }
+.code-copy { border: 1px solid var(--border); background: transparent; color: var(--text-soft); font: inherit; font-size: 11px; padding: 4px 8px; border-radius: 7px; cursor: pointer; }
+.code-copy:hover { color: var(--text); background: rgba(255,255,255,.05); }
+.code-block pre { margin: 0; padding: 12px; overflow-x: auto; }
+.code-block code { background: transparent; border: 0; padding: 0; font-size: 12.5px; line-height: 1.6; white-space: pre; }
+
+.msg-actions { margin-top: 8px; display: flex; gap: 8px; }
+.msg-action { border: 1px solid var(--border); background: transparent; color: var(--text-muted); font: inherit; font-size: 11px; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+.msg-action:hover { color: var(--text); background: rgba(255,255,255,.04); }
+.send-btn.stop { background: rgba(255,255,255,.12); color: var(--text); border: 1px solid var(--border-strong); }
 .thinking-dots { display: flex; gap: 5px; align-items: center; height: 24px; }
 .thinking-dots span {
   width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted);

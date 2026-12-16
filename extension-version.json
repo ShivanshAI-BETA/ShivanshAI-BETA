@@ -1,5 +1,5 @@
 {
-  "version": "0.1.3",
+  "version": "0.2.0",
   "downloadUrl": "https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip",
-  "notes": "Improved update banner UI."
+  "notes": "Streaming, better markdown/code blocks, copy/regenerate, and sync polish."
 }
