@@ -493,13 +493,20 @@ export function App() {
         </div>
       </header>
 
-      <main className="chat" ref={scrollerRef}>
-        {updateAvailable && (
-          <div className="notice-banner" style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between'}}>
-            <span>Update available (v{updateAvailable}). Download the latest extension.</span>
-            <a className="auth-btn auth-link" style={{padding:'8px 10px',width:'auto'}} href="https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip" target="_blank" rel="noreferrer">Download</a>
+      {updateAvailable && (
+        <div className="update-banner" role="status">
+          <div className="update-banner-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 19h14"/></svg>
           </div>
-        )}
+          <div className="update-banner-copy">
+            <strong>Update available</strong>
+            <span>v{updateAvailable} is ready.</span>
+          </div>
+          <a className="update-banner-btn" href="https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip" target="_blank" rel="noreferrer">Download</a>
+        </div>
+      )}
+
+      <main className="chat" ref={scrollerRef}>
         {messages.length === 0 ? (
           <div className="empty">
             <div className="empty-mark" aria-hidden="true" />
