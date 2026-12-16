@@ -13,7 +13,17 @@ const config = window.SHIVANSHAI_AUTH_CONFIG || {};
 /* A relative page only, so a crafted ?next= cannot send anyone off-site. */
 function nextTarget() {
   const raw = new URLSearchParams(window.location.search).get("next") || "";
-  return /^[a-zA-Z0-9-]+\.html$/.test(raw) ? raw : "";
+  if (/^[a-zA-Z0-9-]+\.html$/.test(raw)) return raw;
+  // Allow same-site html page with a small safe query string (used by extension connect flow).
+  const m = raw.match(/^([a-zA-Z0-9-]+\.html)\?([a-zA-Z0-9=&%_.-]+)$/);
+  if (!m) return "";
+  const page = m[1];
+  const params = new URLSearchParams(m[2]);
+  // Only allow known-safe params.
+  const safe = new URLSearchParams();
+  if (params.get("connectExtension") === "1") safe.set("connectExtension", "1");
+  const qs = safe.toString();
+  return qs ? `${page}?${qs}` : page;
 }
 
 function goNext() {

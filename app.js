@@ -1840,4 +1840,47 @@ async function checkAccountBan() {
   });
   prefs?.syncFromAccount();
   syncFromDb();
+
+  // Extension connect flow: website session -> extension side panel.
+  const connectRequested = new URLSearchParams(window.location.search).get("connectExtension") === "1";
+  if (connectRequested) {
+    const hasAccountSession = (() => {
+      try {
+        const s = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null");
+        return Boolean(s && s.provider && s.provider !== "guest");
+      } catch { return false; }
+    })();
+
+    if (!hasAccountSession) {
+      toast("Sign in to connect your extension...");
+      setTimeout(() => {
+        window.location.replace("signup.html?next=" + encodeURIComponent("app.html?connectExtension=1"));
+      }, 700);
+    } else {
+      const sendConnect = () => {
+        window.postMessage({ source: "shivanshai-web", type: "connect-extension" }, window.location.origin);
+      };
+      const onExt = (event) => {
+        if (event.source !== window) return;
+        const data = event.data || {};
+        if (data.source !== "shivanshai-extension") return;
+        if (data.type === "extension-present") sendConnect();
+        if (data.type === "extension-connect-result") {
+          if (data.ok) {
+            toast("Extension connected. You can close this tab.");
+            window.removeEventListener("message", onExt);
+          } else if (data.error === "no-session") {
+            toast("Sign in first to connect the extension.");
+          } else {
+            toast("Couldn't connect the extension. Make sure it's installed.");
+          }
+        }
+      };
+      window.addEventListener("message", onExt);
+      setTimeout(sendConnect, 600);
+      setTimeout(sendConnect, 1800);
+      setTimeout(sendConnect, 3500);
+      toast("Connecting your ShivanshAI extension...");
+    }
+  }
 })();
