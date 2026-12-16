@@ -245,6 +245,38 @@
     </div>
   </dialog>
 
+  <!-- Browser Use modal -->
+  <dialog class="share-modal browseruse-modal" id="browserUseModal" aria-labelledby="browserUseTitle">
+    <div class="share-card">
+      <div class="share-head">
+        <div>
+          <h2 id="browserUseTitle">Browser Use</h2>
+          <p class="share-sub">Download the ShivanshAI extension, load it in Chrome, then connect it to your account.</p>
+        </div>
+        <button type="button" class="icon-btn" id="browserUseClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="share-workspace">
+        <div class="share-controls">
+          <a class="share-primary" id="browserUseDownload" href="ShivanshAI-extension.zip" download>Download extension</a>
+          <button type="button" class="share-copy" id="browserUseConnectBtn">Connect extension</button>
+        </div>
+
+        <label class="share-label">How to load it (unpacked)</label>
+        <ol class="browseruse-steps">
+          <li>Download and unzip <strong>ShivanshAI-extension.zip</strong>.</li>
+          <li>Open <code>chrome://extensions</code> in Chrome.</li>
+          <li>Turn on <strong>Developer mode</strong> (top right).</li>
+          <li>Click <strong>Load unpacked</strong> and select the unzipped <code>dist</code> folder.</li>
+          <li>Click <strong>Connect extension</strong> here (sign in if asked) — your website account will sync to the extension.</li>
+        </ol>
+        <p class="share-status" id="browserUseStatus" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Share dialog -->
   <dialog class="share-modal" id="shareModal" aria-labelledby="shareTitle">
     <div class="share-card">

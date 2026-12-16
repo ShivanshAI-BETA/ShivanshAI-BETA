@@ -40,6 +40,11 @@ const els = {
   chatList: $("chatList"),
   helpBtn: $("helpBtn"),
   humanizerBtn: $("humanizerBtn"),
+  browserUseBtn: $("browserUseBtn"),
+  browserUseModal: $("browserUseModal"),
+  browserUseClose: $("browserUseClose"),
+  browserUseConnectBtn: $("browserUseConnectBtn"),
+  browserUseStatus: $("browserUseStatus"),
   humanizerView: $("humanizerView"),
   humanizerFrame: $("humanizerFrame"),
   humanizerMount: $("humanizerMount"),
@@ -1521,8 +1526,30 @@ els.humanizerBtn?.addEventListener("click", () => {
   }
 });
 
-els.browserUseBtn?.addEventListener("click", () => {
+function openBrowserUseModal() {
   if (isMobile()) setSidebar(false);
+  if (els.browserUseStatus) els.browserUseStatus.textContent = "";
+  els.browserUseModal?.showModal?.();
+}
+function closeBrowserUseModal() { els.browserUseModal?.close?.(); }
+
+els.browserUseBtn?.addEventListener("click", openBrowserUseModal);
+els.browserUseClose?.addEventListener("click", closeBrowserUseModal);
+els.browserUseModal?.addEventListener("click", (e) => {
+  if (e.target === els.browserUseModal) closeBrowserUseModal();
+});
+els.browserUseConnectBtn?.addEventListener("click", () => {
+  if (els.browserUseStatus) els.browserUseStatus.textContent = "Connecting extension...";
+  const hasAccountSession = (() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null");
+      return Boolean(s && s.provider && s.provider !== "guest");
+    } catch { return false; }
+  })();
+  if (!hasAccountSession) {
+    window.location.href = "signup.html?next=" + encodeURIComponent("app.html?connectExtension=1");
+    return;
+  }
   window.location.href = "app.html?connectExtension=1";
 });
 

@@ -650,6 +650,24 @@ svg { width: 20px; height: 20px; flex: none; }
   transition: background .15s ease;
 }
 .share-danger:hover { background: rgba(224, 106, 106, .1); }
+
+/* Browser Use modal */
+.browseruse-steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.browseruse-steps li + li { margin-top: 8px; }
+.browseruse-steps code {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid var(--border);
+}
+.browseruse-steps strong { color: var(--text); }
 .share-hint { font-size: 11.5px; color: var(--text-muted); }
 [data-theme="light"] .share-danger { color: #b23b3b; border-color: rgba(178, 59, 59, .3); }
 
