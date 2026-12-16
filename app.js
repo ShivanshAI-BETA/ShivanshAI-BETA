@@ -1525,8 +1525,22 @@ els.humanizerBtn?.addEventListener("click", () => {
 
 function openBrowserUseModal() {
   if (isMobile()) setSidebar(false);
-  if (els.browserUseStatus) els.browserUseStatus.textContent = "";
+  if (els.browserUseStatus) {
+    els.browserUseStatus.textContent = extensionPresent
+      ? "Extension detected. Click Connect extension."
+      : "Checking for extension...";
+  }
   els.browserUseModal?.showModal?.();
+  // Ping so the content script (if present) announces itself.
+  window.postMessage({ source: "shivanshai-web", type: "ping-extension" }, window.location.origin);
+  setTimeout(() => {
+    if (!els.browserUseStatus) return;
+    if (extensionPresent) {
+      els.browserUseStatus.textContent = "Extension detected. Click Connect extension.";
+    } else if (els.browserUseStatus.textContent === "Checking for extension...") {
+      els.browserUseStatus.textContent = "Extension not detected yet. Install/reload the extension, reload this page, then try again.";
+    }
+  }, 1200);
 }
 function closeBrowserUseModal() { els.browserUseModal?.close?.(); }
 
@@ -1536,6 +1550,9 @@ window.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.source === "shivanshai-extension" && data.type === "extension-present") {
     extensionPresent = true;
+    if (els.browserUseStatus && els.browserUseModal?.open && !/Connecting|connected/i.test(els.browserUseStatus.textContent || "")) {
+      els.browserUseStatus.textContent = "Extension detected. Click Connect extension.";
+    }
   }
 });
 
