@@ -1,0 +1,462 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChatMessage } from '@shared/types';
+import { DEFAULT_SETTINGS } from '@shared/types';
+import {
+  type AccountProfile,
+  type ChatRecord,
+  deleteChat as dbDeleteChat,
+  ensureProfile,
+  getAccessToken,
+  getProfile,
+  loadChats as dbLoadChats,
+  saveChat as dbSaveChat,
+  signOut,
+} from '@shared/db';
+import { supabase } from '@shared/supabase';
+
+const STORAGE_KEY = 'sba_chat_state_v2';
+const DEVICE_ID_KEY = 'sba_device_id';
+
+function uid(): string {
+  return globalThis.crypto?.randomUUID?.() || `id_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function newChat(model = DEFAULT_SETTINGS.model): ChatRecord {
+  return { id: uid(), title: 'New conversation', model, updatedAt: Date.now(), messages: [] };
+}
+
+async function getDeviceId(): Promise<string> {
+  const stored = await chrome.storage.local.get(DEVICE_ID_KEY);
+  const existing = stored[DEVICE_ID_KEY];
+  if (typeof existing === 'string' && existing) return existing;
+  const id = globalThis.crypto?.randomUUID?.() || `dev_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  await chrome.storage.local.set({ [DEVICE_ID_KEY]: id });
+  return id;
+}
+
+function titleFor(messages: ChatMessage[]): string {
+  const first = messages.find((m) => m.role === 'user')?.text?.trim() || 'New conversation';
+  return first.length > 48 ? `${first.slice(0, 48)}…` : first;
+}
+
+async function loadLocalState(): Promise<{ chats: ChatRecord[]; currentId: string | null }> {
+  const stored = await chrome.storage.local.get(STORAGE_KEY);
+  const raw = stored[STORAGE_KEY] as any;
+  if (raw && Array.isArray(raw.chats) && raw.chats.length) {
+    return { chats: raw.chats, currentId: raw.currentId || raw.chats[0].id };
+  }
+  const old = await chrome.storage.local.get('sba_chat_messages');
+  const msgs = old['sba_chat_messages'];
+  if (Array.isArray(msgs) && msgs.length) {
+    const chat: ChatRecord = { id: uid(), title: titleFor(msgs), model: DEFAULT_SETTINGS.model, updatedAt: Date.now(), messages: msgs };
+    return { chats: [chat], currentId: chat.id };
+  }
+  const chat = newChat();
+  return { chats: [chat], currentId: chat.id };
+}
+
+async function saveLocalState(chats: ChatRecord[], currentId: string | null) {
+  await chrome.storage.local.set({ [STORAGE_KEY]: { chats: chats.slice(0, 100), currentId } });
+}
+
+async function callChat(messages: ChatMessage[], model: string): Promise<string> {
+  const base = DEFAULT_SETTINGS.apiBase.replace(/\/+$/, '');
+  const url = `${base}/api/chat`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = await getAccessToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model,
+      deviceId: await getDeviceId(),
+      messages: messages.slice(-30).map((m) => ({ role: m.role, content: m.text }))
+    })
+  });
+
+  if (!res.ok) {
+    let err = `API error ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data?.error) err = data.error;
+    } catch {
+      const errText = await res.text().catch(() => '');
+      if (errText) err = `${err}: ${errText.slice(0, 200)}`;
+    }
+    throw new Error(err);
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    const data = await res.json().catch(() => null);
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content === 'string') return content.trim();
+    throw new Error('No response from model.');
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  const consume = (block: string) => {
+    for (const line of block.split(/\r?\n/)) {
+      if (!line.startsWith('data:')) continue;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === '[DONE]') continue;
+      try {
+        const event = JSON.parse(raw);
+        const delta = event?.choices?.[0]?.delta?.content;
+        if (typeof delta === 'string') text += delta;
+      } catch { /* ignore */ }
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() || '';
+    for (const part of parts) consume(part);
+    if (done) break;
+  }
+  if (buffer) consume(buffer);
+  return text.trim();
+}
+
+function Avatar({ role, name }: { role: 'user' | 'assistant'; name?: string }) {
+  if (role === 'assistant') return <div className="msg-avatar assistant"><span className="mark" /></div>;
+  return <div className="msg-avatar user">{(name || 'Y').trim().charAt(0).toUpperCase() || 'Y'}</div>;
+}
+
+export function App() {
+  const [chats, setChats] = useState<ChatRecord[]>([]);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string>('Local only');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const saveTimer = useRef<number | null>(null);
+
+  const current = useMemo(() => chats.find((c) => c.id === currentId) || chats[0] || null, [chats, currentId]);
+  const messages = current?.messages || [];
+
+  useEffect(() => {
+    loadLocalState().then(({ chats: c, currentId: id }) => { setChats(c); setCurrentId(id); }).catch(() => {
+      const c = newChat(); setChats([c]); setCurrentId(c.id);
+    });
+    getProfile().then((p) => { setProfile(p); if (p) setSyncStatus('Signed in'); }).catch(() => {});
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const p = session?.user ? {
+        userId: session.user.id,
+        name: (session.user.user_metadata?.full_name as string) || (session.user.user_metadata?.name as string) || session.user.email?.split('@')[0] || 'ShivanshAI user',
+        email: session.user.email || '',
+        picture: (session.user.user_metadata?.avatar_url as string) || ''
+      } : null;
+      setProfile(p);
+      if (p) {
+        setSyncStatus('Signed in');
+        ensureProfile().catch(() => {});
+        dbLoadChats().then((remote) => {
+          if (remote.length) {
+            setChats(remote);
+            setCurrentId(remote[0].id);
+            saveLocalState(remote, remote[0].id).catch(() => {});
+            setSyncStatus('Synced');
+          } else {
+            setChats((prev) => { prev.forEach((c) => { dbSaveChat(c).catch(() => {}); }); return prev; });
+            setSyncStatus('Synced');
+          }
+        }).catch(() => setSyncStatus('Sync failed'));
+      } else {
+        setSyncStatus('Local only');
+      }
+    });
+    return () => { data.subscription.unsubscribe(); };
+  }, []);
+
+  useEffect(() => { saveLocalState(chats, currentId).catch(() => {}); }, [chats, currentId]);
+  useEffect(() => { const el = scrollerRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy, currentId]);
+
+  // When background bridge sets the Supabase session, refresh profile/chats.
+  useEffect(() => {
+    const onChanged = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
+      if (area !== 'local') return;
+      if (!changes['sba_supabase_session']) return;
+      getProfile().then((p) => {
+        setProfile(p);
+        if (p) {
+          setSyncStatus('Signed in');
+          ensureProfile().catch(() => {});
+          dbLoadChats().then((remote) => {
+            if (remote.length) {
+              setChats(remote);
+              setCurrentId(remote[0].id);
+              saveLocalState(remote, remote[0].id).catch(() => {});
+            }
+            setSyncStatus('Synced');
+          }).catch(() => setSyncStatus('Sync failed'));
+        } else {
+          setSyncStatus('Local only');
+        }
+      }).catch(() => {});
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
+
+  const persistChat = (chat: ChatRecord) => {
+    if (!profile) return;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      dbSaveChat(chat).then(() => setSyncStatus('Synced')).catch(() => setSyncStatus('Sync failed'));
+    }, 500);
+  };
+
+  const startNewChat = () => {
+    const chat = newChat(current?.model || DEFAULT_SETTINGS.model);
+    setChats((prev) => [chat, ...prev]);
+    setCurrentId(chat.id);
+    setError(null);
+    setInput('');
+    setSidebarOpen(false);
+    if (profile) dbSaveChat(chat).catch(() => {});
+    inputRef.current?.focus();
+  };
+
+  const openChat = (id: string) => { setCurrentId(id); setError(null); setSidebarOpen(false); };
+
+  const removeChat = async (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const next = chats.filter((c) => c.id !== id);
+    const fallback = next[0] || newChat();
+    const final = next.length ? next : [fallback];
+    setChats(final);
+    if (currentId === id) setCurrentId(final[0].id);
+    if (profile) dbDeleteChat(id).catch(() => {});
+  };
+
+  const canSend = useMemo(() => input.trim().length > 0 && !busy && !!current, [input, busy, current]);
+
+  const send = async () => {
+    const text = input.trim();
+    if (!text || busy || !current) return;
+    setError(null);
+    setInput('');
+    const userMsg: ChatMessage = { id: uid(), role: 'user', text, ts: Date.now() };
+    const nextMessages = [...current.messages, userMsg];
+    const updated: ChatRecord = { ...current, title: current.messages.length ? current.title : titleFor([userMsg]), updatedAt: Date.now(), messages: nextMessages };
+    setChats((prev) => prev.map((c) => (c.id === current.id ? updated : c)).sort((a, b) => b.updatedAt - a.updatedAt));
+    setBusy(true);
+    if (profile) dbSaveChat(updated).catch(() => {});
+
+    try {
+      const reply = await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model);
+      const assistantMsg: ChatMessage = { id: uid(), role: 'assistant', text: reply || '(empty response)', ts: Date.now() };
+      setChats((prev) => {
+        const next = prev.map((c) => c.id === current.id ? { ...c, messages: [...nextMessages, assistantMsg], updatedAt: Date.now() } : c).sort((a, b) => b.updatedAt - a.updatedAt);
+        const changed = next.find((c) => c.id === current.id);
+        if (changed) persistChat(changed);
+        return next;
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      const assistantMsg: ChatMessage = { id: uid(), role: 'assistant', text: `Sorry, something went wrong: ${msg}`, ts: Date.now() };
+      setChats((prev) => {
+        const next = prev.map((c) => c.id === current.id ? { ...c, messages: [...nextMessages, assistantMsg], updatedAt: Date.now() } : c);
+        const changed = next.find((c) => c.id === current.id);
+        if (changed) persistChat(changed);
+        return next;
+      });
+    } finally {
+      setBusy(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); }
+  };
+
+
+  const handleSignOut = async () => {
+    await signOut().catch(() => {});
+    setProfile(null);
+    setSyncStatus('Local only');
+    setAuthOpen(false);
+  };
+
+  const handleSyncAccount = async () => {
+    if (!profile) {
+      // Open website connect page; the content script will pass the website session to the extension.
+      const url = 'https://shivanshai-beta.vercel.app/app.html?connectExtension=1';
+      try { await chrome.tabs.create({ url }); } catch { window.open(url, '_blank'); }
+      setNotice('Opened ShivanshAI website. Sign in there to connect the extension.');
+      setSidebarOpen(false);
+      return;
+    }
+    setNotice(null);
+    setSyncStatus('Syncing...');
+    try {
+      await ensureProfile();
+      const remote = await dbLoadChats();
+      if (remote.length) {
+        setChats(remote);
+        setCurrentId(remote[0].id);
+        await saveLocalState(remote, remote[0].id);
+      } else {
+        for (const c of chats) await dbSaveChat(c);
+      }
+      setSyncStatus('Synced');
+    } catch {
+      setSyncStatus('Sync failed');
+    }
+  };
+
+  return (
+    <div className="app">
+      <div className={`sidebar-backdrop ${sidebarOpen ? 'show' : ''}`} onClick={() => setSidebarOpen(false)} />
+      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Chat navigation">
+        <div className="sidebar-top">
+          <div className="sidebar-head">
+            <div className="brand">
+              <span className="brand-mark" aria-hidden="true" />
+              <span className="brand-name">Shivansh<span>AI</span></span>
+            </div>
+            <button className="top-btn" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar" title="Close sidebar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <button className="new-chat-btn" onClick={startNewChat}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New chat</span>
+          </button>
+        </div>
+
+        <nav className="chat-list" aria-label="Chat history">
+          {chats.map((c) => (
+            <button key={c.id} className={`chat-list-item ${c.id === current?.id ? 'active' : ''}`} onClick={() => openChat(c.id)}>
+              <span className="chat-list-title">{c.title || 'New conversation'}</span>
+              <span className="chat-delete" role="button" tabIndex={0} aria-label="Delete chat" title="Delete chat"
+                onClick={(e) => void removeChat(c.id, e)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void removeChat(c.id); }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M6 7h12l-1 13H7L6 7Zm3-3h6l1 3H8l1-3Z"/></svg>
+              </span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <button className="sidebar-link" onClick={() => { setNotice('Browser Use is coming soon.'); setSidebarOpen(false); }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/></svg>
+            <span>Browser Use</span>
+            <span className="sidebar-badge">New</span>
+          </button>
+
+          <button className="user-profile" onClick={() => setAuthOpen((v) => !v)}>
+            <span className="avatar">{(profile?.name || profile?.email || 'S').trim().charAt(0).toUpperCase()}</span>
+            <span className="user-meta">
+              <strong>{profile?.name || 'Connect account'}</strong>
+              <small>{profile ? syncStatus : 'Sync chats with website'}</small>
+            </span>
+          </button>
+
+          {authOpen && (
+            profile ? (
+              <div className="auth-card">
+                <div className="auth-sub">{profile.email}</div>
+                <div className="auth-sub muted">This extension is synced with your website account.</div>
+                <div className="auth-actions">
+                  <button className="auth-btn secondary" onClick={() => void handleSyncAccount()}>Sync now</button>
+                  <button className="auth-btn" onClick={() => void handleSignOut()}>Sign out</button>
+                </div>
+              </div>
+            ) : (
+              <div className="auth-card">
+                <div className="auth-title">Connect your account</div>
+                <div className="auth-sub">Open the ShivanshAI website and sign in there. The website will connect this extension automatically.</div>
+                <a className="auth-btn auth-link" href="https://shivanshai-beta.vercel.app/app.html?connectExtension=1" target="_blank" rel="noreferrer">Open website to connect</a>
+                <div className="auth-sub muted">After installing the extension, reload the ShivanshAI website tab once.</div>
+                <button className="auth-btn secondary" onClick={() => setAuthOpen(false)}>Close</button>
+              </div>
+            )
+          )}
+        </div>
+      </aside>
+
+      <header className="topbar">
+        <div className="topbar-left">
+          <button className="top-btn" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar" title="Open sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div className="brand" aria-label="ShivanshAI">
+            <span className="brand-mark" aria-hidden="true" />
+            <span className="brand-name">Shivansh<span>AI</span></span>
+          </div>
+        </div>
+        <div className="topbar-right">
+          <button className="top-btn" onClick={startNewChat} title="New chat" aria-label="New chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main className="chat" ref={scrollerRef}>
+        {messages.length === 0 ? (
+          <div className="empty">
+            <div className="empty-mark" aria-hidden="true" />
+            <h2>How can I help?</h2>
+            <p>{profile ? 'Your chats sync with ShivanshAI.' : 'Sign in from the sidebar to sync chats.'}</p>
+            <div className="suggestions">
+              {['Explain quantum computing simply', 'Help me write a message', 'Give me ideas for a project', 'Summarize something for me'].map((s) => (
+                <button key={s} className="suggestion" onClick={() => { setInput(s); inputRef.current?.focus(); }}>{s}</button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="messages">
+            {messages.map((m) => (
+              <div key={m.id} className={`message ${m.role}`}>
+                <Avatar role={m.role} name={profile?.name} />
+                <div className="msg-body">
+                  <div className="msg-name">{m.role === 'user' ? (profile?.name?.split(' ')[0] || 'You') : 'ShivanshAI'}</div>
+                  <div className="msg-text">{m.text}</div>
+                </div>
+              </div>
+            ))}
+            {busy && (
+              <div className="message assistant">
+                <Avatar role="assistant" />
+                <div className="msg-body">
+                  <div className="msg-name">ShivanshAI</div>
+                  <div className="msg-text"><div className="thinking-dots"><span /><span /><span /></div></div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {notice && <div className="notice-bar">{notice}</div>}
+      {error && <div className="error-bar">{error}</div>}
+
+      <footer className="composer-wrap">
+        <div className="composer">
+          <textarea ref={inputRef} className="composer-input" placeholder="Message ShivanshAI..." value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} rows={1} />
+          <button className="send-btn" onClick={() => void send()} disabled={!canSend} aria-label="Send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6" /></svg>
+          </button>
+        </div>
+        <div className="composer-note">ShivanshAI can make mistakes. Check important info.</div>
+      </footer>
+    </div>
+  );
+}

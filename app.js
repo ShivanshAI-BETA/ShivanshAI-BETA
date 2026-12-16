@@ -1530,6 +1530,15 @@ function openBrowserUseModal() {
 }
 function closeBrowserUseModal() { els.browserUseModal?.close?.(); }
 
+let extensionPresent = false;
+window.addEventListener("message", (event) => {
+  if (event.source !== window) return;
+  const data = event.data || {};
+  if (data.source === "shivanshai-extension" && data.type === "extension-present") {
+    extensionPresent = true;
+  }
+});
+
 function connectExtensionFromWebsite() {
   if (els.browserUseStatus) els.browserUseStatus.textContent = "Connecting extension...";
   const hasAccountSession = (() => {
@@ -1544,28 +1553,45 @@ function connectExtensionFromWebsite() {
   }
 
   let done = false;
+  const finish = (ok, message) => {
+    if (done) return;
+    done = true;
+    window.removeEventListener("message", onResult);
+    if (els.browserUseStatus) els.browserUseStatus.textContent = message;
+    if (ok) toast("Extension connected.");
+  };
   const onResult = (event) => {
     if (event.source !== window) return;
     const data = event.data || {};
-    if (data.source !== "shivanshai-extension" || data.type !== "extension-connect-result") return;
-    done = true;
-    window.removeEventListener("message", onResult);
+    if (data.source !== "shivanshai-extension") return;
+    if (data.type === "extension-present") {
+      extensionPresent = true;
+      window.postMessage({ source: "shivanshai-web", type: "connect-extension" }, window.location.origin);
+      return;
+    }
+    if (data.type !== "extension-connect-result") return;
     if (data.ok) {
-      if (els.browserUseStatus) els.browserUseStatus.textContent = "Extension connected. Your account is synced.";
-      toast("Extension connected.");
+      finish(true, "Extension connected. Your account is synced.");
     } else if (data.error === "no-session") {
-      if (els.browserUseStatus) els.browserUseStatus.textContent = "Sign in on the website first, then click Connect extension.";
+      finish(false, "Signed-in website session not found. Sign in again, then click Connect extension.");
     } else {
-      if (els.browserUseStatus) els.browserUseStatus.textContent = "Couldn't connect. Make sure the extension is installed and this page is reloaded.";
+      finish(false, "Couldn't connect. Make sure the extension is installed and enabled.");
     }
   };
   window.addEventListener("message", onResult);
+
+  // Ping first (content script announces presence on load; ping catches it if already loaded).
+  window.postMessage({ source: "shivanshai-web", type: "ping-extension" }, window.location.origin);
   window.postMessage({ source: "shivanshai-web", type: "connect-extension" }, window.location.origin);
   setTimeout(() => {
+    if (!done) window.postMessage({ source: "shivanshai-web", type: "connect-extension" }, window.location.origin);
+  }, 800);
+  setTimeout(() => {
     if (done) return;
-    window.removeEventListener("message", onResult);
-    if (els.browserUseStatus) els.browserUseStatus.textContent = "Couldn't detect the extension. Install it, reload this page, then try again.";
-  }, 3000);
+    finish(false, extensionPresent
+      ? "Extension was detected but didn't connect. Reload this page and try again."
+      : "Extension not detected. Install the extension, reload this website page, then click Connect extension.");
+  }, 3500);
 }
 
 els.browserUseBtn?.addEventListener("click", openBrowserUseModal);
