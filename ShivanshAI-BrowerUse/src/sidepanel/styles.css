@@ -223,9 +223,20 @@ svg { width: 20px; height: 20px; flex: none; }
   font-size: 14.5px;
   line-height: 1.75;
   color: var(--text);
-  white-space: pre-wrap;
+  white-space: normal;
   word-break: break-word;
 }
+.msg-text p { margin: 0 0 10px; }
+.msg-text p:last-child { margin-bottom: 0; }
+.msg-text strong { font-weight: 650; }
+.msg-text code {
+  padding: 2px 6px; border-radius: 6px; font-size: .9em;
+  background: rgba(255,255,255,.08); border: 1px solid var(--border);
+}
+.msg-text ul, .msg-text ol { margin: 8px 0; padding-left: 22px; }
+.msg-text li { margin: 4px 0; }
+.msg-text .katex-display { margin: 12px 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.msg-text .katex { font-size: 1.05em; }
 .thinking-dots { display: flex; gap: 5px; align-items: center; height: 24px; }
 .thinking-dots span {
   width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted);

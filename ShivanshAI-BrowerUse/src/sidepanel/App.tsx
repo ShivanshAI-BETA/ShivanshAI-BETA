@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import manifest from '../../public/manifest.json';
 import type { ChatMessage } from '@shared/types';
+import { formatText, formatInlineText, sanitizeIdentity } from './render';
 import { DEFAULT_SETTINGS } from '@shared/types';
 import {
   type AccountProfile,
@@ -327,7 +328,8 @@ export function App() {
     if (profile) dbSaveChat(updated).catch(() => {});
 
     try {
-      const reply = await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model);
+      const replyRaw = await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model);
+      const reply = sanitizeIdentity(replyRaw);
       const assistantMsg: ChatMessage = { id: uid(), role: 'assistant', text: reply || '(empty response)', ts: Date.now() };
       setChats((prev) => {
         const next = prev.map((c) => c.id === current.id ? { ...c, messages: [...nextMessages, assistantMsg], updatedAt: Date.now() } : c).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -515,7 +517,7 @@ export function App() {
                 <Avatar role={m.role} name={profile?.name} picture={m.role === 'user' ? profile?.picture : undefined} />
                 <div className="msg-body">
                   <div className="msg-name">{m.role === 'user' ? (profile?.name?.split(' ')[0] || 'You') : 'ShivanshAI'}</div>
-                  <div className="msg-text">{m.text}</div>
+                  <div className="msg-text" dangerouslySetInnerHTML={{ __html: m.role === 'user' ? formatInlineText(m.text) : formatText(m.text) }} />
                 </div>
               </div>
             ))}
