@@ -38,7 +38,6 @@ const els = {
   newChatBtn: $("newChatBtn"),
   searchChats: $("searchChats"),
   chatList: $("chatList"),
-  helpBtn: $("helpBtn"),
   humanizerBtn: $("humanizerBtn"),
   browserUseBtn: $("browserUseBtn"),
   browserUseModal: $("browserUseModal"),
@@ -49,8 +48,6 @@ const els = {
   humanizerFrame: $("humanizerFrame"),
   humanizerMount: $("humanizerMount"),
   adminLink: $("adminLink"),
-  helpModal: $("helpModal"),
-  helpClose: $("helpClose"),
   userProfile: $("userProfile"),
   modelPickerBtn: $("modelPickerBtn"),
   modelMenu: $("modelMenu"),
@@ -1533,12 +1530,7 @@ function openBrowserUseModal() {
 }
 function closeBrowserUseModal() { els.browserUseModal?.close?.(); }
 
-els.browserUseBtn?.addEventListener("click", openBrowserUseModal);
-els.browserUseClose?.addEventListener("click", closeBrowserUseModal);
-els.browserUseModal?.addEventListener("click", (e) => {
-  if (e.target === els.browserUseModal) closeBrowserUseModal();
-});
-els.browserUseConnectBtn?.addEventListener("click", () => {
+function connectExtensionFromWebsite() {
   if (els.browserUseStatus) els.browserUseStatus.textContent = "Connecting extension...";
   const hasAccountSession = (() => {
     try {
@@ -1550,8 +1542,38 @@ els.browserUseConnectBtn?.addEventListener("click", () => {
     window.location.href = "signup.html?next=" + encodeURIComponent("app.html?connectExtension=1");
     return;
   }
-  window.location.href = "app.html?connectExtension=1";
+
+  let done = false;
+  const onResult = (event) => {
+    if (event.source !== window) return;
+    const data = event.data || {};
+    if (data.source !== "shivanshai-extension" || data.type !== "extension-connect-result") return;
+    done = true;
+    window.removeEventListener("message", onResult);
+    if (data.ok) {
+      if (els.browserUseStatus) els.browserUseStatus.textContent = "Extension connected. Your account is synced.";
+      toast("Extension connected.");
+    } else if (data.error === "no-session") {
+      if (els.browserUseStatus) els.browserUseStatus.textContent = "Sign in on the website first, then click Connect extension.";
+    } else {
+      if (els.browserUseStatus) els.browserUseStatus.textContent = "Couldn't connect. Make sure the extension is installed and this page is reloaded.";
+    }
+  };
+  window.addEventListener("message", onResult);
+  window.postMessage({ source: "shivanshai-web", type: "connect-extension" }, window.location.origin);
+  setTimeout(() => {
+    if (done) return;
+    window.removeEventListener("message", onResult);
+    if (els.browserUseStatus) els.browserUseStatus.textContent = "Couldn't detect the extension. Install it, reload this page, then try again.";
+  }, 3000);
+}
+
+els.browserUseBtn?.addEventListener("click", openBrowserUseModal);
+els.browserUseClose?.addEventListener("click", closeBrowserUseModal);
+els.browserUseModal?.addEventListener("click", (e) => {
+  if (e.target === els.browserUseModal) closeBrowserUseModal();
 });
+els.browserUseConnectBtn?.addEventListener("click", connectExtensionFromWebsite);
 
 els.chatList.addEventListener("click", (e) => {
   const del = e.target.closest(".chat-delete");
@@ -1712,13 +1734,6 @@ els.shareCopyBtn.addEventListener("click", async () => {
 });
 els.shareCreateBtn.addEventListener("click", saveChatShare);
 els.shareRevokeBtn.addEventListener("click", revokeChatShare);
-els.helpBtn.addEventListener("click", () => {
-  if (!els.helpModal.open) els.helpModal.showModal();
-});
-els.helpClose.addEventListener("click", () => els.helpModal.close());
-els.helpModal.addEventListener("click", (e) => {
-  if (e.target === els.helpModal) els.helpModal.close();
-});
 
 document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {

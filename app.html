@@ -52,10 +52,6 @@
           <span>Browser Use</span>
           <span class="sidebar-badge">New</span>
         </button>
-        <button class="sidebar-link" id="helpBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></svg>
-          <span>Help &amp; support</span>
-        </button>
         <a class="sidebar-link admin-link" href="admin.html" id="adminLink" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.2-2.9 7.1-7 8-4.1-.9-7-3.8-7-8V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg>
           <span>Admin console</span>
@@ -207,43 +203,6 @@
       </div>
     </main>
   </div>
-
-  <!-- Help dialog -->
-  <dialog class="share-modal help-modal" id="helpModal" aria-labelledby="helpTitle">
-    <div class="share-card">
-      <div class="share-head">
-        <div>
-          <h2 id="helpTitle">Help &amp; shortcuts</h2>
-          <p class="share-sub">Work faster, and know exactly where your chats live.</p>
-        </div>
-        <button type="button" class="icon-btn" id="helpClose" aria-label="Close help dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-
-      <div class="help-body">
-        <section class="help-section">
-          <h3>Keyboard</h3>
-          <dl class="help-keys">
-            <div><dt>New chat</dt><dd><kbd>⌘</kbd><kbd>K</kbd></dd></div>
-            <div><dt>Send message</dt><dd><kbd>Enter</kbd></dd></div>
-            <div><dt>New line</dt><dd><kbd>Shift</kbd><kbd>Enter</kbd></dd></div>
-            <div><dt>Close a menu</dt><dd><kbd>Esc</kbd></dd></div>
-          </dl>
-        </section>
-        <section class="help-section">
-          <h3>Your chats</h3>
-          <p>Signed in, every thread is saved to your account and follows you to any device. Guest chats stay in this browser only, so create an account when you want them to follow you.</p>
-          <p>Use the share button for a read-only snapshot link. Set an expiry or revoke it whenever you like — later messages never change a link you already shared.</p>
-        </section>
-      </div>
-
-      <div class="help-foot">
-        <a class="share-primary" href="mailto:privacy@shivanshai.app?subject=ShivanshAI%20help">Email support</a>
-        <span class="share-hint">Replies usually within a day.</span>
-      </div>
-    </div>
-  </dialog>
 
   <!-- Browser Use modal -->
   <dialog class="share-modal browseruse-modal" id="browserUseModal" aria-labelledby="browserUseTitle">
