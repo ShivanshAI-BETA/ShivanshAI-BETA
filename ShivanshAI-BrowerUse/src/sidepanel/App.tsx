@@ -41,6 +41,132 @@ function titleFor(messages: ChatMessage[]): string {
   return first.length > 48 ? `${first.slice(0, 48)}…` : first;
 }
 
+type AgentAction =
+  | { type: 'open_url' | 'open_tab'; url: string }
+  | { type: 'click'; selector: string }
+  | { type: 'type'; selector: string; text: string; submit?: boolean }
+  | { type: 'scroll'; direction?: 'down' | 'up' | 'top' | 'bottom'; amount?: number }
+  | { type: 'extract'; selector?: string; limit?: number }
+  | { type: 'wait'; ms?: number };
+
+function parseAgentActions(text: string): AgentAction[] {
+  const m = String(text || '').match(/```agent-actions\s*([\s\S]*?)```/i);
+  if (!m) return [];
+  try {
+    const parsed = JSON.parse(m[1]);
+    const actions = Array.isArray(parsed) ? parsed : parsed?.actions;
+    if (!Array.isArray(actions)) return [];
+    return actions.filter((a) => a && typeof a.type === 'string').slice(0, 8) as AgentAction[];
+  } catch {
+    return [];
+  }
+}
+
+async function runAgentActions(actions: AgentAction[]): Promise<string> {
+  const lines: string[] = [];
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tabId = tab?.id;
+  for (const action of actions) {
+    try {
+      if (action.type === 'open_url') {
+        if (!action.url) throw new Error('Missing URL');
+        if (tabId) await chrome.tabs.update(tabId, { url: action.url });
+        else await chrome.tabs.create({ url: action.url });
+        lines.push(`✅ open_url: ${action.url}`);
+      } else if (action.type === 'open_tab') {
+        if (!action.url) throw new Error('Missing URL');
+        await chrome.tabs.create({ url: action.url });
+        lines.push(`✅ open_tab: ${action.url}`);
+      } else if (action.type === 'wait') {
+        const ms = Math.max(0, Math.min(10000, Number(action.ms) || 500));
+        await new Promise((r) => setTimeout(r, ms));
+        lines.push(`✅ wait: ${ms}ms`);
+      } else if (!tabId) {
+        throw new Error('No active tab');
+      } else if (action.type === 'scroll') {
+        const dir = action.direction || 'down';
+        const amount = Math.max(100, Math.min(4000, Number(action.amount) || 800));
+        await chrome.scripting.executeScript({
+          target: { tabId },
+          func: (d: string, amt: number) => {
+            if (d === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+            else if (d === 'bottom') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+            else window.scrollBy({ top: d === 'up' ? -amt : amt, behavior: 'smooth' });
+            return true;
+          },
+          args: [dir, amount]
+        });
+        lines.push(`✅ scroll: ${dir}`);
+      } else if (action.type === 'click') {
+        if (!action.selector) throw new Error('Missing selector');
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: (selector: string) => {
+            const el = document.querySelector(selector) as HTMLElement | null;
+            if (!el) return { ok: false, error: 'Element not found' };
+            el.click();
+            return { ok: true, text: (el.innerText || el.getAttribute('aria-label') || el.tagName).slice(0, 120) };
+          },
+          args: [action.selector]
+        });
+        const r: any = result;
+        if (!r?.ok) throw new Error(r?.error || 'Click failed');
+        lines.push(`✅ click: ${action.selector}${r.text ? ` (${r.text})` : ''}`);
+      } else if (action.type === 'type') {
+        if (!action.selector) throw new Error('Missing selector');
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: (selector: string, value: string, submit: boolean) => {
+            const el = document.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement | null;
+            if (!el) return { ok: false, error: 'Element not found' };
+            el.focus();
+            (el as any).value = value;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            if (submit) {
+              const form = el.closest('form');
+              if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
+              else el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            }
+            return { ok: true };
+          },
+          args: [action.selector, String(action.text || ''), Boolean(action.submit)]
+        });
+        const r: any = result;
+        if (!r?.ok) throw new Error(r?.error || 'Type failed');
+        lines.push(`✅ type: ${action.selector}`);
+      } else if (action.type === 'extract') {
+        const limit = Math.max(1, Math.min(50, Number(action.limit) || 10));
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: (selector: string | undefined, lim: number) => {
+            const pick = (s: string) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+            if (selector) {
+              return Array.from(document.querySelectorAll(selector)).slice(0, lim).map((el) => ({
+                text: pick((el as HTMLElement).innerText || ''),
+                href: (el as HTMLAnchorElement).href || ''
+              }));
+            }
+            return Array.from(document.querySelectorAll('h1,h2,h3,p,li,a')).slice(0, lim).map((el) => ({
+              tag: el.tagName.toLowerCase(),
+              text: pick((el as HTMLElement).innerText || ''),
+              href: (el as HTMLAnchorElement).href || ''
+            }));
+          },
+          args: [action.selector, limit]
+        });
+        lines.push(`✅ extract: ${JSON.stringify(result).slice(0, 4000)}`);
+      } else {
+        lines.push(`⚠️ skipped unsupported action: ${(action as any).type}`);
+      }
+    } catch (err) {
+      lines.push(`❌ ${(action as any).type}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return lines.length ? lines.join('\n') : 'No actions executed.';
+}
+
+
 const IMAGE_REQUEST = new RegExp(
   "^(?:hey\\s+shivanshai[,!]?\\s*)?(?:please\\s+)?" +
     "(?:can\\s+you\\s+|could\\s+you\\s+|would\\s+you\\s+)?" +
@@ -128,11 +254,74 @@ async function saveLocalState(chats: ChatRecord[], currentId: string | null) {
   await chrome.storage.local.set({ [STORAGE_KEY]: { chats: chats.slice(0, 100), currentId } });
 }
 
+type AgentMode = 'chat' | 'agent';
+
+async function getActiveTabContext(): Promise<string> {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
+      return tab?.url ? `Active tab URL: ${tab.url}\nTitle: ${tab.title || ''}\n(Page content not accessible from this tab.)` : 'No accessible active tab.';
+    }
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        const pick = (s: string, n: number) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+        const selection = pick(window.getSelection()?.toString() || '', 4000);
+        const title = pick(document.title || '', 300);
+        const url = location.href;
+        const meta = pick((document.querySelector('meta[name="description"]') as HTMLMetaElement)?.content || '', 500);
+        // collect visible text
+        const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+        let text = '';
+        while (walker.nextNode()) {
+          const node = walker.currentNode as Text;
+          const parent = node.parentElement;
+          if (!parent) continue;
+          const tag = parent.tagName.toLowerCase();
+          if (['script','style','noscript','svg'].includes(tag)) continue;
+          const style = window.getComputedStyle(parent);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          const t = (node.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!t) continue;
+          text += t + ' ';
+          if (text.length > 18000) break;
+        }
+        const links = Array.from(document.querySelectorAll('a[href]'))
+          .map((a) => {
+            const el = a as HTMLAnchorElement;
+            const label = pick(el.innerText || el.getAttribute('aria-label') || '', 120);
+            const href = el.href;
+            return label && href ? { label, href } : null;
+          })
+          .filter(Boolean)
+          .filter((v, i, arr) => arr.findIndex((x: any) => x.href === (v as any).href) === i)
+          .slice(0, 60);
+        return { url, title, meta, selection, text: pick(text, 18000), links };
+      }
+    });
+    const r: any = result || {};
+    const lines = [
+      `PAGE CONTEXT`,
+      `URL: ${r.url || tab.url || ''}`,
+      `Title: ${r.title || tab.title || ''}`,
+      r.meta ? `Meta: ${r.meta}` : '',
+      r.selection ? `Selected text: ${r.selection}` : '',
+      r.text ? `Visible text:\n${r.text}` : '',
+      Array.isArray(r.links) && r.links.length ? `Links:\n${r.links.map((l: any) => `- ${l.label} -> ${l.href}`).slice(0, 60).join('\n')}` : '',
+    ].filter(Boolean);
+    return lines.join('\n').slice(0, 26000);
+  } catch (e) {
+    return `PAGE CONTEXT unavailable: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+
 async function callChat(
   messages: ChatMessage[],
   model: string,
   onDelta: (delta: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  mode: AgentMode = 'chat',
+  pageContext?: string
 ): Promise<string> {
   const base = DEFAULT_SETTINGS.apiBase.replace(/\/+$/, '');
   const url = `${base}/api/chat`;
@@ -140,14 +329,19 @@ async function callChat(
   const token = await getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  const agent = mode === 'agent';
+  const trimmed = (agent ? messages.slice(-80) : messages.slice(-30)).map((m) => ({ role: m.role, content: m.text }));
+
   const res = await fetch(url, {
     method: 'POST',
     headers,
     signal,
     body: JSON.stringify({
-      model,
+      model: agent ? 'ShivanshAI-Agent' : model,
+      mode: agent ? 'agent' : 'chat',
       deviceId: await getDeviceId(),
-      messages: messages.slice(-30).map((m) => ({ role: m.role, content: m.text }))
+      pageContext: agent ? (pageContext || '') : '',
+      messages: trimmed
     })
   });
 
@@ -227,6 +421,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
+  const [agentMode, setAgentMode] = useState(false);
   const extVersion = String((manifest as any).version || '0.0.0');
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -431,7 +626,7 @@ export function App() {
     setBusy(true);
     setStreamingText('');
 
-    if (looksLikeImageRequest(text)) {
+    if (!agentMode && looksLikeImageRequest(text)) {
       setBusyLabel('Creating image…');
       try {
         const result = await generateImage(text, imageSizeFor(text), controller.signal);
@@ -457,14 +652,25 @@ export function App() {
       return;
     }
 
-    setBusyLabel('Thinking…');
+    setBusyLabel(agentMode ? 'Reading page & thinking…' : 'Thinking…');
     let streamed = '';
     try {
+      const pageContext = agentMode ? await getActiveTabContext() : undefined;
+      if (agentMode) setBusyLabel('Agent thinking…');
       await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model, (delta) => {
         streamed += delta;
         setStreamingText(sanitizeIdentity(streamed));
-      }, controller.signal);
-      finalizeAssistant(current.id, nextMessages, streamed);
+      }, controller.signal, agentMode ? 'agent' : 'chat', pageContext);
+
+      const actions = agentMode ? parseAgentActions(streamed) : [];
+      if (actions.length) {
+        setBusyLabel(`Running ${actions.length} action${actions.length === 1 ? '' : 's'}…`);
+        const results = await runAgentActions(actions);
+        const final = sanitizeIdentity(streamed).trim() + `\n\n---\n**Action results**\n\`\`\`text\n${results}\n\`\`\``;
+        finalizeAssistant(current.id, nextMessages, final);
+      } else {
+        finalizeAssistant(current.id, nextMessages, streamed);
+      }
     } catch (err) {
       if (controller.signal.aborted) {
         finalizeAssistant(current.id, nextMessages, streamed || 'Stopped.');
@@ -477,6 +683,7 @@ export function App() {
       if (abortRef.current === controller) abortRef.current = null;
       setStreamingChatId(null);
       setBusy(false);
+      setBusyLabel('Thinking…');
       inputRef.current?.focus();
     }
   };
@@ -538,11 +745,20 @@ export function App() {
     setBusyLabel('Thinking…');
     let streamed = '';
     try {
+      const pageContext = agentMode ? await getActiveTabContext() : undefined;
       await callChat(msgs, current.model || DEFAULT_SETTINGS.model, (delta) => {
         streamed += delta;
         setStreamingText(sanitizeIdentity(streamed));
-      }, controller.signal);
-      finalizeAssistant(current.id, msgs, streamed);
+      }, controller.signal, agentMode ? 'agent' : 'chat', pageContext);
+      const actions = agentMode ? parseAgentActions(streamed) : [];
+      if (actions.length) {
+        setBusyLabel(`Running ${actions.length} action${actions.length === 1 ? '' : 's'}…`);
+        const results = await runAgentActions(actions);
+        const final = sanitizeIdentity(streamed).trim() + `\n\n---\n**Action results**\n\`\`\`text\n${results}\n\`\`\``;
+        finalizeAssistant(current.id, msgs, final);
+      } else {
+        finalizeAssistant(current.id, msgs, streamed);
+      }
     } catch (err) {
       if (controller.signal.aborted) finalizeAssistant(current.id, msgs, streamed || 'Stopped.');
       else {
@@ -778,8 +994,22 @@ export function App() {
       {error && <div className="error-bar">{error}</div>}
 
       <footer className="composer-wrap">
+        <div className="agent-row">
+          <button
+            type="button"
+            className={`agent-toggle ${agentMode ? 'on' : ''}`}
+            onClick={() => setAgentMode((v) => !v)}
+            aria-pressed={agentMode}
+            title="Agent mode uses gpt-oss-120b and can read the current tab"
+          >
+            <span className="agent-dot" aria-hidden="true" />
+            <span>Agent mode</span>
+            <span className="agent-pill">{agentMode ? 'ON' : 'OFF'}</span>
+          </button>
+          <span className="agent-meta">{agentMode ? '120B · page context · actions' : 'Chat mode'}</span>
+        </div>
         <div className="composer">
-          <textarea ref={inputRef} className="composer-input" placeholder="Message ShivanshAI..." value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} rows={1} />
+          <textarea ref={inputRef} className="composer-input" placeholder={agentMode ? 'Ask the agent to use this page...' : 'Message ShivanshAI...'} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} rows={1} />
           {busy ? (
             <button className="send-btn stop" onClick={stopGenerating} aria-label="Stop generating" title="Stop generating">
               <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
@@ -790,7 +1020,7 @@ export function App() {
             </button>
           )}
         </div>
-        <div className="composer-note">ShivanshAI can make mistakes. Check important info. • v{extVersion}</div>
+        <div className="composer-note">ShivanshAI can make mistakes. Check important info. • v{extVersion}{agentMode ? ' • Agent uses gpt-oss-120b' : ''}</div>
       </footer>
     </div>
   );

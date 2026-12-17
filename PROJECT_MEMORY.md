@@ -67,3 +67,9 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 - **"Cross-origin requests are not allowed."** from extension API calls: means deployed API rejected the origin. With current code deployed, default should allow chrome-extension origins; ensure Vercel has latest `api/_admin.js` deployed. If `ALLOWED_EXTENSION_ORIGINS` is set, make sure it includes the extension origin/ID.
 - **Website says "Extension not detected"**: extension not installed/enabled, or website tab was opened before extension loaded/reloaded. Reload the ShivanshAI website tab after installing/reloading extension. Content script only runs on allowed site origins.
 - **Connect works but API calls fail**: check extension ID/origin allow behavior and Vercel deploy; also check Groq/Supabase env vars.
+
+## 2026-12-17 - Agent mode v1 (extension)
+- Website/normal chat model: `ShivanshAI-1.1` mapped to `openai/gpt-oss-20b` only (Fast/Pro removed from UI/API mapping).
+- Extension Agent mode (v0.3.0): toggle in side panel; sends `mode:"agent"` + active-tab `pageContext` to `/api/chat`; backend maps to `ShivanshAI-Agent` -> `openai/gpt-oss-120b` with larger context limits (120 msgs, 30k chars/msg, ~480k chars total, 120k pageContext, 8192 max completion tokens).
+- Agent v1 actions (best-effort, selector-based): open_url/open_tab/click/type/scroll/extract/wait. Results appended to chat.
+- Extension permissions added for agent mode: `activeTab`, `scripting`, `tabs`. Update by replacing same unpacked folder and reloading extension.

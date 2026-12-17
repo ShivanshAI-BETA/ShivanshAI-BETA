@@ -1,5 +1,4 @@
 {
-  "version": "0.2.2",
-  "downloadUrl": "https://shivanshai-beta.vercel.app/ShivanshAI-extension.zip",
-  "notes": "Image generation support and chat polish."
+  "version": "0.3.0",
+  "notes": "Agent mode v1 (gpt-oss-120b, page context/actions)."
 }

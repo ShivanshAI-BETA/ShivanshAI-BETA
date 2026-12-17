@@ -458,3 +458,14 @@ svg { width: 20px; height: 20px; flex: none; }
 
 .chat-image { margin: 10px 0; }
 .chat-image img { max-width: 100%; border-radius: 12px; border: 1px solid var(--border); display: block; }
+
+/* Agent mode */
+.agent-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin: 0 2px 8px; }
+.agent-toggle { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--border); background: rgba(255,255,255,.03); color: var(--text-soft); padding:7px 10px; border-radius:999px; font:inherit; font-size:12px; cursor:pointer; }
+.agent-toggle:hover { background: rgba(255,255,255,.06); color: var(--text); }
+.agent-toggle.on { border-color: rgba(195,231,255,.28); background: rgba(195,231,255,.10); color: var(--text); }
+.agent-dot { width:8px; height:8px; border-radius:999px; background: #6b7280; box-shadow: 0 0 0 2px rgba(255,255,255,.04); }
+.agent-toggle.on .agent-dot { background: #8fd3ff; box-shadow: 0 0 0 3px rgba(143,211,255,.12); }
+.agent-pill { font-size:10px; font-weight:700; letter-spacing:.04em; padding:2px 6px; border-radius:999px; background: rgba(255,255,255,.06); color: var(--text-muted); }
+.agent-toggle.on .agent-pill { background: rgba(195,231,255,.16); color: #dff3ff; }
+.agent-meta { font-size:11px; color: var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

@@ -142,10 +142,11 @@ function closeHumanizer() {
   els.humanizerBtn?.setAttribute("aria-pressed", "false");
 }
 
+const DEFAULT_MODEL_NAME = "ShivanshAI-1.1";
 const state = {
   chats: loadChats(),
   currentId: null,
-  model: "ShivanshAI-1.1",
+  model: DEFAULT_MODEL_NAME,
   streaming: false,
   stopped: false,
   abort: null,
@@ -877,7 +878,7 @@ function newChat() {
 function ensureChat() {
   if (state.currentId) return currentChat();
   const chat = {
-    id: uid(), title: "New conversation", model: state.model,
+    id: uid(), title: "New conversation", model: DEFAULT_MODEL_NAME,
     messages: [], createdAt: Date.now(), updatedAt: Date.now(),
   };
   state.chats.push(chat);
@@ -1057,7 +1058,7 @@ function sendPrompt(text, options = {}) {
   setStatus("Thinking…", "busy");
   updateSendBtn();
 
-  const model = chat.model || state.model;
+  const model = DEFAULT_MODEL_NAME; chat.model = DEFAULT_MODEL_NAME; state.model = DEFAULT_MODEL_NAME;
   const assistantMsg = { role: "assistant", content: "", model };
   chat.messages.push(assistantMsg);
 
@@ -1670,34 +1671,13 @@ els.openSidebar.addEventListener("click", () => setSidebar(true));
 els.backdrop.addEventListener("click", () => setSidebar(false));
 els.expandSidebar.addEventListener("click", () => setSidebar(true));
 
-// Model picker
-els.modelPickerBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  const open = els.modelMenu.hidden;
-  els.modelMenu.hidden = !open;
-  els.modelPickerBtn.setAttribute("aria-expanded", String(open));
-});
-
-els.modelMenu.addEventListener("click", (e) => {
-  const option = e.target.closest(".model-option[data-model]");
-  if (!option) return;
-  state.model = option.dataset.model;
-  const chat = currentChat();
-  if (chat && chat.messages.length) chat.model = state.model;
-  persist();
-  document.querySelectorAll(".model-option[data-model]").forEach((o) => o.classList.toggle("active", o === option));
-  els.modelPickerBtn.querySelector(".model-name").innerHTML = state.model.replace("ShivanshAI-", "ShivanshAI <strong>") + "</strong>";
-  els.modelMenu.hidden = true;
-  els.modelPickerBtn.setAttribute("aria-expanded", "false");
-  toast("Switched to " + state.model);
-});
-
-document.addEventListener("click", (e) => {
-  if (!e.target.closest(".model-picker-wrap")) {
-    els.modelMenu.hidden = true;
-    els.modelPickerBtn.setAttribute("aria-expanded", "false");
-  }
-});
+// Single model only (ShivanshAI-1.1). Keep picker UI static if present.
+if (els.modelPickerBtn && els.modelMenu) {
+  els.modelPickerBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    // no alternate models right now
+  });
+}
 
 // Message actions
 els.messages.addEventListener("click", (e) => {
@@ -1801,7 +1781,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     if (voice.recorder) stopRecording({ discard: true });
-    els.modelMenu.hidden = true;
+    if (els.modelMenu) els.modelMenu.hidden = true;
     if (isMobile()) setSidebar(false);
   }
 });
