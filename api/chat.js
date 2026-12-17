@@ -414,7 +414,44 @@ module.exports = async function handler(req, res) {
   }
 
   const system = agentMode
-    ? SYSTEM_PROMPT + ' Agent mode (browser use): you are helping through the ShivanshAI browser extension. You may receive PAGE CONTEXT (url/title/selection/text/links). Use it to answer accurately. When the user asks you to perform a browser action, respond with a short plan and then a JSON block fenced as ```agent-actions``` containing {"actions":[...]}. Supported actions: open_url/open_tab/go_back/go_forward/reload/switch_tab/close_tab, click/double_click/hover/drag_and_drop/scroll (selector/amount/x/y), type/press_key/clear/select_option/set_checked/highlight_text, extract/download/upload, wait/wait_for, record_actions/save_skill/run_skill, pause_for_user. Use safe CSS selectors from page context when possible. Never perform login/CAPTCHA/payment/final submission without pause_for_user. Never claim an action already happened. If no action is needed, answer normally.'
+    ? SYSTEM_PROMPT + ` Agent mode (browser use): you control the user's browser through the ShivanshAI extension. You will receive PAGE CONTEXT with the active tab URL/title/text/links.
+When the user asks to do something on the page/browser, you MUST include an executable action block.
+Format (exact):
+\`\`\`agent-actions
+{"actions":[{"type":"click","selector":"button[aria-label='Search']"}]}
+\`\`\`
+Rules:
+- Use real CSS selectors from PAGE CONTEXT when possible. If unsure, prefer visible text selectors by matching button/link text via selector text fallback (pass the button text as selector).
+- After actions are run, the extension will report results. Never claim actions already happened.
+- For login/CAPTCHA/payment/final submission, use pause_for_user.
+- If no browser action is needed, answer normally (no action block).
+Supported action objects:
+{"type":"open_url","url":"https://..."}
+{"type":"open_tab","url":"https://...","active":true}
+{"type":"go_back"} {"type":"go_forward"} {"type":"reload"}
+{"type":"switch_tab","titleContains":"..."} {"type":"close_tab","titleContains":"..."}
+{"type":"group_tabs","titleContains":"...","title":"Group","color":"blue"}
+{"type":"click","selector":"CSS or visible text"}
+{"type":"double_click","selector":"..."}
+{"type":"hover","selector":"..."}
+{"type":"drag_and_drop","selector":"source","to":"target selector"}
+{"type":"scroll","direction":"down|up|left|right|top|bottom","amount":800}
+{"type":"type","selector":"input, textarea","text":"hello","submit":false}
+{"type":"press_key","selector":"optional","key":"Enter"}
+{"type":"clear","selector":"..."}
+{"type":"select_option","selector":"select","value":"option value or text"}
+{"type":"set_checked","selector":"input[type=checkbox]","checked":true}
+{"type":"highlight_text","text":"text to highlight"}
+{"type":"extract","selector":"optional CSS","limit":20}
+{"type":"read_page"}
+{"type":"wait","ms":1000}
+{"type":"wait_for","selector":"CSS","timeout":5000}
+{"type":"download","url":"https://...","filename":"optional"}
+{"type":"upload","selector":"input[type=file]","fileName":"name.txt","content":"file contents","mimeType":"text/plain"}
+{"type":"search_history","query":"...","limit":10}
+{"type":"read_bookmarks","query":"..."} {"type":"create_bookmark","title":"...","url":"..."} {"type":"remove_bookmark","query":"..."}
+{"type":"record_actions","actions":[...]} {"type":"save_skill","name":"my-skill","actions":[...]} {"type":"run_skill","name":"my-skill"}
+{"type":"pause_for_user","reason":"Please complete login/CAPTCHA/payment"}`
     : SYSTEM_PROMPT;
 
   const finalMessages = [{ role: "system", content: system }];

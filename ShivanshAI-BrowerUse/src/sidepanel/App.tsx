@@ -57,16 +57,24 @@ async function saveSkill(name: string, actions: AgentAction[]) {
 }
 
 function parseAgentActions(text: string): AgentAction[] {
-  const m = String(text || '').match(/```agent-actions\s*([\s\S]*?)```/i);
-  if (!m) return [];
-  try {
-    const parsed = JSON.parse(m[1]);
-    const actions = Array.isArray(parsed) ? parsed : parsed?.actions;
-    if (!Array.isArray(actions)) return [];
-    return actions.filter((a) => a && typeof a.type === 'string').slice(0, 20) as AgentAction[];
-  } catch {
-    return [];
+  const src = String(text || '');
+  const candidates: string[] = [];
+  const fence = /```(?:agent-actions|json)?\s*([\s\S]*?)```/gi;
+  let m: RegExpExecArray | null;
+  while ((m = fence.exec(src))) candidates.push(m[1]);
+  // also bare JSON object
+  const bare = src.match(/\{[\s\S]*"actions"\s*:\s*\[[\s\S]*\][\s\S]*\}/);
+  if (bare) candidates.push(bare[0]);
+  for (const raw of candidates) {
+    try {
+      const parsed = JSON.parse(raw.trim());
+      const actions = Array.isArray(parsed) ? parsed : parsed?.actions;
+      if (!Array.isArray(actions)) continue;
+      const cleaned = actions.filter((a) => a && typeof a.type === 'string');
+      if (cleaned.length) return cleaned.slice(0, 25) as AgentAction[];
+    } catch { /* try next */ }
   }
+  return [];
 }
 
 async function agentPageAction(action: any): Promise<any> {
@@ -499,9 +507,11 @@ type AgentMode = 'chat' | 'agent';
 
 async function getActiveTabContext(): Promise<string> {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
-      return tab?.url ? `Active tab URL: ${tab.url}\nTitle: ${tab.title || ''}\n(Page content not accessible from this tab.)` : 'No accessible active tab.';
+    const tabs = await chrome.tabs.query({ currentWindow: true });
+    const tab = tabs.find((t) => t.active) || tabs[0];
+    const tabList = tabs.slice(0, 20).map((t, i) => `${i + 1}. ${t.active ? '[ACTIVE] ' : ''}${(t.title || '').slice(0, 80)} — ${(t.url || '').slice(0, 140)}`).join('\n');
+    if (!tab?.id || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') || tab.url.startsWith('edge://') || tab.url.startsWith('about:')) {
+      return `BROWSER TABS:\n${tabList || '(none)'}\n\nACTIVE TAB:\nURL: ${tab?.url || ''}\nTitle: ${tab?.title || ''}\n(Page content not accessible from this browser page. You can still use tab/navigation actions.)`;
     }
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
@@ -710,19 +720,28 @@ export function App() {
   useEffect(() => { saveLocalState(chats, currentId).catch(() => {}); }, [chats, currentId]);
   useEffect(() => { const el = scrollerRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy, currentId, streamingText]);
 
-  useEffect(() => {
+  const checkForUpdates = async (manual = false) => {
     const currentVersion = String((manifest as any).version || '0.0.0');
-    const check = async () => {
-      try {
-        const res = await fetch('https://shivanshai-beta.vercel.app/extension-version.json?ts=' + Date.now(), { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json().catch(() => null);
-        const latest = String(data?.version || '');
-        if (latest && latest !== currentVersion) setUpdateAvailable(latest);
-      } catch { /* ignore */ }
-    };
-    void check();
-    const id = window.setInterval(check, 60 * 60 * 1000);
+    try {
+      const res = await fetch('https://shivanshai-beta.vercel.app/extension-version.json?ts=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('Could not check version');
+      const data = await res.json().catch(() => null);
+      const latest = String(data?.version || '');
+      if (latest && latest !== currentVersion) {
+        setUpdateAvailable(latest);
+        if (manual) setNotice(`Update available: v${latest}`);
+      } else {
+        setUpdateAvailable(null);
+        if (manual) setNotice(`You're on the latest version (v${currentVersion}).`);
+      }
+    } catch {
+      if (manual) setNotice('Could not check for updates right now.');
+    }
+  };
+
+  useEffect(() => {
+    void checkForUpdates(false);
+    const id = window.setInterval(() => { void checkForUpdates(false); }, 15 * 60 * 1000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -910,7 +929,8 @@ export function App() {
         const final = sanitizeIdentity(streamed).trim() + `\n\n---\n**Action results**\n\`\`\`text\n${results}\n\`\`\``;
         finalizeAssistant(current.id, nextMessages, final);
       } else {
-        finalizeAssistant(current.id, nextMessages, streamed);
+        const note = agentMode ? '\n\n---\n*No executable actions were returned. Ask for a specific action (e.g. "click the Sign in button") and I\'ll run it.*' : '';
+        finalizeAssistant(current.id, nextMessages, streamed + note);
       }
     } catch (err) {
       if (controller.signal.aborted) {
@@ -1261,7 +1281,10 @@ export function App() {
             </button>
           )}
         </div>
-        <div className="composer-note">ShivanshAI can make mistakes. Check important info. • v{extVersion}{agentMode ? ' • Agent uses gpt-oss-120b' : ''}</div>
+        <div className="composer-note">
+          <span>ShivanshAI can make mistakes. Check important info. • v{extVersion}{agentMode ? ' • Agent uses gpt-oss-120b' : ''}</span>
+          <button type="button" className="link-btn" onClick={() => void checkForUpdates(true)}>Check updates</button>
+        </div>
       </footer>
     </div>
   );

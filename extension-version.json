@@ -1,4 +1,4 @@
 {
-  "version": "0.4.0",
-  "notes": "Agent cursor + more browser actions (tabs, forms, files, skills)."
+  "version": "0.4.1",
+  "notes": "Agent control fixes: cursor/action execution + update check."
 }
