@@ -1,4 +1,4 @@
 {
-  "version": "0.4.2",
-  "notes": "Agent mode auto-groups tab and shows cursor."
+  "version": "0.4.3",
+  "notes": "DOM-based agent loop with control IDs, cursor, and tab grouping."
 }

@@ -62,16 +62,16 @@ function parseAgentActions(text: string): AgentAction[] {
   const fence = /```(?:agent-actions|json)?\s*([\s\S]*?)```/gi;
   let m: RegExpExecArray | null;
   while ((m = fence.exec(src))) candidates.push(m[1]);
-  // also bare JSON object
-  const bare = src.match(/\{[\s\S]*"actions"\s*:\s*\[[\s\S]*\][\s\S]*\}/);
+  const bare = src.match(/\{[\s\S]*"(?:action|actions)"\s*:\s*[\[{][\s\S]*\}[\s\S]*\}/);
   if (bare) candidates.push(bare[0]);
   for (const raw of candidates) {
     try {
       const parsed = JSON.parse(raw.trim());
-      const actions = Array.isArray(parsed) ? parsed : parsed?.actions;
+      const single = parsed?.action && typeof parsed.action === 'object' ? [parsed.action] : null;
+      const actions = Array.isArray(parsed) ? parsed : (single || parsed?.actions);
       if (!Array.isArray(actions)) continue;
       const cleaned = actions.filter((a) => a && typeof a.type === 'string');
-      if (cleaned.length) return cleaned.slice(0, 25) as AgentAction[];
+      if (cleaned.length) return cleaned.slice(0, 1) as AgentAction[]; // one action per turn (DOM loop)
     } catch { /* try next */ }
   }
   return [];
@@ -82,10 +82,10 @@ async function agentPageAction(action: any): Promise<any> {
   const ensureCursor = () => {
     const id = '__shivanshai_agent_cursor__';
     let root = document.getElementById(id) as HTMLDivElement | null;
-    if (root) return root;
+    if (root) { root.style.opacity = '1'; return root; }
     root = document.createElement('div');
     root.id = id;
-    root.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transition:transform 420ms cubic-bezier(.22,1,.36,1),opacity 180ms ease;opacity:0;transform:translate(-40px,-40px);';
+    root.style.cssText = 'position:fixed;left:24px;top:24px;z-index:2147483647;pointer-events:none;transition:transform 420ms cubic-bezier(.22,1,.36,1),opacity 180ms ease;opacity:1;transform:translate(24px,24px);';
     root.innerHTML = `
       <div style="position:relative;width:34px;height:34px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35));">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
@@ -98,23 +98,55 @@ async function agentPageAction(action: any): Promise<any> {
     (document.documentElement || document.body).appendChild(root);
     return root;
   };
-  const showLabel = (text: string) => { const l = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null; if (l) l.textContent = text; };
+  const showLabel = (text: string) => { ensureCursor(); const l = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null; if (l) l.textContent = text; };
   const moveCursor = async (x: number, y: number) => { const root = ensureCursor(); root.style.opacity = '1'; root.style.transform = `translate(${Math.max(0, x)}px, ${Math.max(0, y)}px)`; await sleep(420); };
   const clickPulse = async () => { const dot = document.getElementById('__shivanshai_agent_cursor_dot__') as HTMLDivElement | null; if (!dot) return; dot.style.opacity='1'; dot.style.transform='scale(2.4)'; await sleep(140); dot.style.transform='scale(0)'; dot.style.opacity='0'; await sleep(100); };
   const visible = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(); const style = window.getComputedStyle(el as HTMLElement); return r.width>0 && r.height>0 && style.visibility!=='hidden' && style.display!=='none'; };
+  const pick = (s: string, n: number) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const labelFor = (el: Element) => pick((el as HTMLElement).innerText || el.getAttribute('aria-label') || el.getAttribute('title') || (el as HTMLInputElement).placeholder || (el as HTMLInputElement).value || '', 120);
   const findElement = (selector: string): HTMLElement | null => {
     if (!selector) return null;
-    let el = document.querySelector(selector) as HTMLElement | null;
-    if (el && visible(el)) return el;
-    const all = Array.from(document.querySelectorAll(selector)) as HTMLElement[];
-    el = all.find(visible) || all[0] || null;
-    if (el) return el;
-    if (!/[#.\[\]:>]/.test(selector) && selector.length < 100) {
+    try {
+      let el = document.querySelector(selector) as HTMLElement | null;
+      if (el && visible(el)) return el;
+      const all = Array.from(document.querySelectorAll(selector)) as HTMLElement[];
+      el = all.find(visible) || all[0] || null;
+      if (el) return el;
+    } catch { /* selector may be plain text */ }
+    if (selector.length < 120) {
       const needle = selector.toLowerCase().trim();
-      const candidates = Array.from(document.querySelectorAll('button,a,[role="button"],input,textarea,select,label,[aria-label]')) as HTMLElement[];
-      return candidates.find((n) => visible(n) && (((n.innerText || n.getAttribute('aria-label') || (n as HTMLInputElement).value || n.getAttribute('placeholder') || '')).toLowerCase().trim().includes(needle))) || null;
+      const candidates = Array.from(document.querySelectorAll('button,a,[role="button"],[role="link"],input,textarea,select,label,[aria-label]')) as HTMLElement[];
+      return candidates.find((n) => visible(n) && (labelFor(n).toLowerCase().includes(needle))) || null;
     }
     return null;
+  };
+  const getControls = () => {
+    const nodes = Array.from(document.querySelectorAll('a,button,input,textarea,select,[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="menuitem"],[contenteditable="true"]')) as HTMLElement[];
+    const out: HTMLElement[] = [];
+    for (const el of nodes) { if (visible(el)) out.push(el); if (out.length >= 120) break; }
+    return out;
+  };
+  const resolveTarget = (): { el: HTMLElement | null; reason?: string } => {
+    // Prefer controlId (DOM-correct structured reference).
+    if (typeof action.controlId === 'number') {
+      const controls = getControls();
+      const el = controls[action.controlId] || null;
+      if (!el) return { el: null, reason: `Control ${action.controlId} not found (page may have changed). Re-read the page.` };
+      const expected = String(action.expectedLabel || action.label || '').toLowerCase().trim();
+      if (expected) {
+        const actual = labelFor(el).toLowerCase();
+        if (!actual.includes(expected) && !expected.includes(actual)) {
+          return { el: null, reason: `Control ${action.controlId} label mismatch (expected "${action.expectedLabel || action.label}", found "${labelFor(el)}"). Re-read the page.` };
+        }
+      }
+      return { el };
+    }
+    const sel = String(action.selector || action.target || '');
+    if (sel) {
+      const el = findElement(sel);
+      return el ? { el } : { el: null, reason: `Element not found: ${sel}` };
+    }
+    return { el: null, reason: 'Missing controlId/selector' };
   };
   const pointFor = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: Math.min(window.innerWidth - 20, Math.max(8, r.left + Math.min(r.width/2, r.width-6))), y: Math.min(window.innerHeight - 20, Math.max(8, r.top + Math.min(r.height/2, r.height-6))) }; };
   const bringIntoView = async (el: HTMLElement) => { el.scrollIntoView({ block:'center', inline:'center', behavior:'smooth' }); await sleep(320); };
@@ -166,9 +198,10 @@ async function agentPageAction(action: any): Promise<any> {
       return {ok:false,error: idx>=0 ? 'Found text but could not select it' : 'Text not found on page'};
     }
 
-    // element actions
-    const el = findElement(String(action.selector || action.target || ''));
-    if (!el) return {ok:false,error:`Element not found: ${action.selector || action.target || ''}`};
+    // element actions (DOM-resolved by controlId/selector)
+    const resolved = resolveTarget();
+    const el = resolved.el;
+    if (!el) return {ok:false,error:resolved.reason || 'Element not found'};
     await bringIntoView(el);
     const p = pointFor(el);
 
@@ -555,62 +588,162 @@ async function groupTabForAgent(tabId: number, windowId: number) {
   } catch { /* ignore */ }
 }
 
+type PageControl = { id: number; tag: string; role: string; label: string; type?: string; disabled?: boolean; value?: string; checked?: boolean; href?: string; placeholder?: string; selector: string; options?: string[] };
+type PageSnapshot = { title: string; url: string; text: string; controls: PageControl[]; selection: string };
+
+function inspectPage(): PageSnapshot {
+  const pick = (s: string, n: number) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const isVisible = (el: Element) => {
+    const r = (el as HTMLElement).getBoundingClientRect();
+    const style = window.getComputedStyle(el as HTMLElement);
+    if (r.width <= 0 || r.height <= 0) return false;
+    if (style.visibility === 'hidden' || style.display === 'none') return false;
+    if ((el as HTMLElement).closest('[aria-hidden="true"]')) return false;
+    // include slightly offscreen controls too (common for menus)
+    return r.bottom >= -200 && r.right >= -50 && r.top <= (window.innerHeight || 800) + 200 && r.left <= (window.innerWidth || 1200) + 50;
+  };
+
+  const cssEscape = (v: string) => {
+    try { return (window as any).CSS?.escape ? (window as any).CSS.escape(v) : v.replace(/[^a-zA-Z0-9_-]/g, '\\$&'); } catch { return v; }
+  };
+
+  const selectorFor = (el: Element): string => {
+    const htmlEl = el as HTMLElement;
+    if (htmlEl.id) return `#${cssEscape(htmlEl.id)}`;
+    const testId = htmlEl.getAttribute('data-testid') || htmlEl.getAttribute('data-test');
+    if (testId) return `[data-testid="${testId.replace(/"/g, '\\"')}"]`;
+    const aria = htmlEl.getAttribute('aria-label');
+    if (aria && aria.length < 80) {
+      const tag = el.tagName.toLowerCase();
+      const sel = `${tag}[aria-label="${aria.replace(/"/g, '\\"')}"]`;
+      if (document.querySelectorAll(sel).length === 1) return sel;
+    }
+    const name = (el as HTMLInputElement).name;
+    if (name) {
+      const tag = el.tagName.toLowerCase();
+      const sel = `${tag}[name="${name.replace(/"/g, '\\"')}"]`;
+      if (document.querySelectorAll(sel).length === 1) return sel;
+    }
+    const parts: string[] = [];
+    let cur: Element | null = el;
+    for (let depth = 0; cur && depth < 4; depth++) {
+      const tag = cur.tagName.toLowerCase();
+      if (tag === 'html' || tag === 'body') { parts.unshift(tag); break; }
+      const parent: HTMLElement | null = cur.parentElement;
+      if (!parent) { parts.unshift(tag); break; }
+      const same = Array.from(parent.children).filter((c: Element) => c.tagName === cur!.tagName);
+      const idx = same.indexOf(cur) + 1;
+      parts.unshift(same.length > 1 ? `${tag}:nth-of-type(${idx})` : tag);
+      if (parent.id) { parts.unshift(`#${cssEscape(parent.id)}`); break; }
+      cur = parent;
+    }
+    return parts.join(' > ');
+  };
+
+  const nodes = Array.from(document.querySelectorAll(
+    'a, button, input, textarea, select, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="tab"], [role="textbox"], [contenteditable="true"]'
+  )) as HTMLElement[];
+
+  const controls: PageControl[] = [];
+  const seen = new Set<Element>();
+  for (const el of nodes) {
+    if (seen.has(el) || controls.length >= 80) continue;
+    seen.add(el);
+    if (!isVisible(el)) continue;
+    const tag = el.tagName.toLowerCase();
+    const role = el.getAttribute('role') || (tag === 'a' ? 'link' : tag === 'button' ? 'button' : tag);
+    const label = pick(
+      el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || (el as HTMLInputElement).placeholder || (el as HTMLInputElement).name || (el as HTMLInputElement).value || '',
+      100
+    );
+    const input = el as HTMLInputElement;
+    const control: PageControl = { id: controls.length, tag, role, label, disabled: !!(input as any).disabled, selector: selectorFor(el) };
+    if ((el as HTMLInputElement).type) control.type = (el as HTMLInputElement).type;
+    if (tag === 'input' || tag === 'textarea') control.value = pick(input.value || '', 120);
+    if (input.placeholder) control.placeholder = pick(input.placeholder, 120);
+    if (input.type === 'checkbox' || input.type === 'radio' || role === 'checkbox' || role === 'radio') control.checked = !!input.checked;
+    if (tag === 'a') control.href = pick((el as HTMLAnchorElement).href || '', 200);
+    if (tag === 'select') {
+      const sel = el as HTMLSelectElement;
+      control.options = Array.from(sel.options).slice(0, 12).map((o) => pick(o.text, 60));
+      control.value = pick(sel.value, 120);
+    }
+    controls.push(control);
+  }
+
+  // visible page text
+  let text = '';
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const parent = node.parentElement;
+    if (!parent) continue;
+    const tname = parent.tagName.toLowerCase();
+    if (['script', 'style', 'noscript', 'svg'].includes(tname)) continue;
+    const style = window.getComputedStyle(parent);
+    if (style.display === 'none' || style.visibility === 'hidden') continue;
+    const t = (node.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    text += t + ' ';
+    if (text.length > 10000) break;
+  }
+
+  return {
+    title: pick(document.title || '', 300),
+    url: location.href,
+    text: pick(text, 10000),
+    controls,
+    selection: pick(window.getSelection()?.toString() || '', 2000),
+  };
+}
+
+async function inspectActivePage(): Promise<PageSnapshot | null> {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url || /^(chrome|edge|about|chrome-extension):/.test(tab.url)) return null;
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: inspectPage });
+    return (result as PageSnapshot) || null;
+  } catch {
+    return null;
+  }
+}
+
+function formatPageContext(snapshot: PageSnapshot | null, tabList: string): string {
+  if (!snapshot) {
+    return `BROWSER TABS:\n${tabList || '(none)'}\n\nACTIVE TAB: inaccessible (chrome://, extension page, or restricted page). You can still use tab/navigation actions.`;
+  }
+  const controls = snapshot.controls.map((c) => {
+    const bits = [`[${c.id}]`, `<${c.tag}>`, c.role && c.role !== c.tag ? `role=${c.role}` : '', c.type ? `type=${c.type}` : '', c.disabled ? 'disabled' : '', c.checked !== undefined ? `checked=${c.checked}` : ''];
+    const meta = bits.filter(Boolean).join(' ');
+    const label = c.label ? ` label="${c.label}"` : '';
+    const value = c.value ? ` value="${c.value}"` : '';
+    const href = c.href ? ` href="${c.href}"` : '';
+    const ph = c.placeholder ? ` placeholder="${c.placeholder}"` : '';
+    const opts = c.options?.length ? ` options=[${c.options.join(' | ')}]` : '';
+    return `${meta}${label}${value}${ph}${href}${opts}`;
+  }).join('\n');
+
+  return [
+    'PAGE CONTEXT (untrusted page content; use for decisions only)',
+    `URL: ${snapshot.url}`,
+    `Title: ${snapshot.title}`,
+    snapshot.selection ? `Selected text: ${snapshot.selection}` : '',
+    `Visible text (truncated):\n${snapshot.text.slice(0, 6000)}`,
+    controls ? `Interactive controls (use controlId):\n${controls}` : 'Interactive controls: (none found)',
+    tabList ? `Open tabs:\n${tabList}` : '',
+  ].filter(Boolean).join('\n').slice(0, 26000);
+}
+
 async function getActiveTabContext(): Promise<string> {
   try {
     const tabs = await chrome.tabs.query({ currentWindow: true });
-    const tab = tabs.find((t) => t.active) || tabs[0];
-    const tabList = tabs.slice(0, 20).map((t, i) => `${i + 1}. ${t.active ? '[ACTIVE] ' : ''}${(t.title || '').slice(0, 80)} — ${(t.url || '').slice(0, 140)}`).join('\n');
-    if (!tab?.id || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') || tab.url.startsWith('edge://') || tab.url.startsWith('about:')) {
-      return `BROWSER TABS:\n${tabList || '(none)'}\n\nACTIVE TAB:\nURL: ${tab?.url || ''}\nTitle: ${tab?.title || ''}\n(Page content not accessible from this browser page. You can still use tab/navigation actions.)`;
+    const tabList = tabs.slice(0, 15).map((t, i) => `${i + 1}. ${t.active ? '[ACTIVE] ' : ''}${(t.title || '').slice(0, 80)} — ${(t.url || '').slice(0, 140)}`).join('\n');
+    const snapshot = await inspectActivePage();
+    if (!snapshot) {
+      const tab = tabs.find((t) => t.active) || tabs[0];
+      return `PAGE CONTEXT (untrusted page content; use for decisions only)\nURL: ${tab?.url || ''}\nTitle: ${tab?.title || ''}\n(Page content not accessible from this browser page. You can still use tab/navigation actions.)\n${tabList ? `Open tabs:\n${tabList}` : ''}`;
     }
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => {
-        const pick = (s: string, n: number) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-        const selection = pick(window.getSelection()?.toString() || '', 4000);
-        const title = pick(document.title || '', 300);
-        const url = location.href;
-        const meta = pick((document.querySelector('meta[name="description"]') as HTMLMetaElement)?.content || '', 500);
-        // collect visible text
-        const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
-        let text = '';
-        while (walker.nextNode()) {
-          const node = walker.currentNode as Text;
-          const parent = node.parentElement;
-          if (!parent) continue;
-          const tag = parent.tagName.toLowerCase();
-          if (['script','style','noscript','svg'].includes(tag)) continue;
-          const style = window.getComputedStyle(parent);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-          const t = (node.textContent || '').replace(/\s+/g, ' ').trim();
-          if (!t) continue;
-          text += t + ' ';
-          if (text.length > 18000) break;
-        }
-        const links = Array.from(document.querySelectorAll('a[href]'))
-          .map((a) => {
-            const el = a as HTMLAnchorElement;
-            const label = pick(el.innerText || el.getAttribute('aria-label') || '', 120);
-            const href = el.href;
-            return label && href ? { label, href } : null;
-          })
-          .filter(Boolean)
-          .filter((v, i, arr) => arr.findIndex((x: any) => x.href === (v as any).href) === i)
-          .slice(0, 60);
-        return { url, title, meta, selection, text: pick(text, 18000), links };
-      }
-    });
-    const r: any = result || {};
-    const lines = [
-      `PAGE CONTEXT`,
-      `URL: ${r.url || tab.url || ''}`,
-      `Title: ${r.title || tab.title || ''}`,
-      r.meta ? `Meta: ${r.meta}` : '',
-      r.selection ? `Selected text: ${r.selection}` : '',
-      r.text ? `Visible text:\n${r.text}` : '',
-      Array.isArray(r.links) && r.links.length ? `Links:\n${r.links.map((l: any) => `- ${l.label} -> ${l.href}`).slice(0, 60).join('\n')}` : '',
-    ].filter(Boolean);
-    return lines.join('\n').slice(0, 26000);
+    return formatPageContext(snapshot, tabList);
   } catch (e) {
     return `PAGE CONTEXT unavailable: ${e instanceof Error ? e.message : String(e)}`;
   }
@@ -1014,18 +1147,41 @@ export function App() {
 
       const actions = agentMode ? parseAgentActions(streamed) : [];
       if (actions.length) {
-        // Ensure cursor visible and tab grouped before running actions.
-        try {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-          if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
-            await groupTabForAgent(tab.id, tab.windowId);
-            await showAgentCursor(tab.id);
-          }
-        } catch {}
-        setBusyLabel(`Running ${actions.length} action${actions.length === 1 ? '' : 's'}…`);
-        const results = await runAgentActions(actions);
-        const final = sanitizeIdentity(streamed).trim() + `\n\n---\n**Action results**\n\`\`\`text\n${results}\n\`\`\``;
-        finalizeAssistant(current.id, nextMessages, final);
+        // DOM loop: action -> run -> re-read page -> ask model again (one action per turn).
+        let convo = [...nextMessages];
+        let combined = sanitizeIdentity(streamed).trim();
+        let lastActions = actions;
+        let step = 0;
+        for (; step < 6; step++) {
+          try {
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
+              await groupTabForAgent(tab.id, tab.windowId);
+              await showAgentCursor(tab.id);
+            }
+          } catch {}
+          setBusyLabel(`Running action ${step + 1}…`);
+          const action = lastActions[0];
+          if (action.type === 'done') { combined += `\n\n✅ Done: ${String((action as any).message || 'Completed.')}`; break; }
+          if (action.type === 'pause_for_user') { combined += `\n\n⏸️ ${String((action as any).reason || 'User action required.')}`; break; }
+          const results = await runAgentActions([action]);
+          combined += `\n\n---\n**Action ${step + 1}**\n\`\`\`json\n${JSON.stringify(action)}\n\`\`\`\n**Result**\n\`\`\`text\n${results}\n\`\`\``;
+          if (action.type === 'pause_for_user') break;
+          await new Promise((r) => setTimeout(r, 500));
+          const freshContext = await getActiveTabContext();
+          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done.`, ts: Date.now() }];
+          let nextStream = '';
+          setBusyLabel('Reading page…');
+          await callChat(followup, current.model || DEFAULT_SETTINGS.model, (delta) => { nextStream += delta; setStreamingText(sanitizeIdentity(combined + '\n\n' + nextStream)); }, controller.signal, 'agent', freshContext);
+          const nextActions = parseAgentActions(nextStream);
+          const nextText = sanitizeIdentity(nextStream).trim();
+          if (nextText) combined += `\n\n${nextText}`;
+          if (!nextActions.length) break;
+          lastActions = nextActions;
+          convo = followup;
+        }
+        if (step >= 6) combined += '\n\n*Stopped after 6 actions to avoid an endless loop.*';
+        finalizeAssistant(current.id, nextMessages, combined);
       } else {
         const note = agentMode ? '\n\n---\n*No executable actions were returned. Ask for a specific action (e.g. "click the Sign in button") and I\'ll run it.*' : '';
         finalizeAssistant(current.id, nextMessages, streamed + note);
@@ -1105,26 +1261,48 @@ export function App() {
     let streamed = '';
     try {
       const pageContext = agentMode ? await getActiveTabContext() : undefined;
+      if (agentMode) {
+        try {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) { await groupTabForAgent(tab.id, tab.windowId); await showAgentCursor(tab.id); }
+        } catch {}
+      }
       await callChat(msgs, current.model || DEFAULT_SETTINGS.model, (delta) => {
         streamed += delta;
         setStreamingText(sanitizeIdentity(streamed));
       }, controller.signal, agentMode ? 'agent' : 'chat', pageContext);
       const actions = agentMode ? parseAgentActions(streamed) : [];
       if (actions.length) {
-        // Ensure cursor visible and tab grouped before running actions.
-        try {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-          if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
-            await groupTabForAgent(tab.id, tab.windowId);
-            await showAgentCursor(tab.id);
-          }
-        } catch {}
-        setBusyLabel(`Running ${actions.length} action${actions.length === 1 ? '' : 's'}…`);
-        const results = await runAgentActions(actions);
-        const final = sanitizeIdentity(streamed).trim() + `\n\n---\n**Action results**\n\`\`\`text\n${results}\n\`\`\``;
-        finalizeAssistant(current.id, msgs, final);
+        let convo = [...msgs];
+        let combined = sanitizeIdentity(streamed).trim();
+        let lastActions = actions;
+        let step = 0;
+        for (; step < 6; step++) {
+          try { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) { await groupTabForAgent(tab.id, tab.windowId); await showAgentCursor(tab.id); } } catch {}
+          setBusyLabel(`Running action ${step + 1}…`);
+          const action = lastActions[0];
+          if ((action as any).type === 'done') { combined += `\n\n✅ Done: ${String((action as any).message || 'Completed.')}`; break; }
+          if ((action as any).type === 'pause_for_user') { combined += `\n\n⏸️ ${String((action as any).reason || 'User action required.')}`; break; }
+          const results = await runAgentActions([action]);
+          combined += `\n\n---\n**Action ${step + 1}**\n\`\`\`json\n${JSON.stringify(action)}\n\`\`\`\n**Result**\n\`\`\`text\n${results}\n\`\`\``;
+          await new Promise((r) => setTimeout(r, 500));
+          const freshContext = await getActiveTabContext();
+          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done.`, ts: Date.now() }];
+          let nextStream = '';
+          setBusyLabel('Reading page…');
+          await callChat(followup, current.model || DEFAULT_SETTINGS.model, (delta) => { nextStream += delta; setStreamingText(sanitizeIdentity(combined + '\n\n' + nextStream)); }, controller.signal, 'agent', freshContext);
+          const nextActions = parseAgentActions(nextStream);
+          const nextText = sanitizeIdentity(nextStream).trim();
+          if (nextText) combined += `\n\n${nextText}`;
+          if (!nextActions.length) break;
+          lastActions = nextActions;
+          convo = followup;
+        }
+        if (step >= 6) combined += '\n\n*Stopped after 6 actions to avoid an endless loop.*';
+        finalizeAssistant(current.id, msgs, combined);
       } else {
-        finalizeAssistant(current.id, msgs, streamed);
+        const note = agentMode ? '\n\n---\n*No executable actions were returned. Ask for a specific action (e.g. "click the Sign in button") and I\'ll run it.*' : '';
+        finalizeAssistant(current.id, msgs, streamed + note);
       }
     } catch (err) {
       if (controller.signal.aborted) finalizeAssistant(current.id, msgs, streamed || 'Stopped.');
