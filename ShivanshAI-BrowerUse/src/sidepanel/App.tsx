@@ -405,10 +405,10 @@ async function runAgentActions(actions: AgentAction[]): Promise<string> {
   if (usedCursor && tabId) {
     try {
       await chrome.scripting.executeScript({ target: { tabId }, func: () => {
-        const root = document.getElementById('__shivanshai_agent_cursor__') as HTMLDivElement | null;
         const label = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null;
-        if (label) label.textContent = 'Done';
-        if (root) { root.style.transition = 'transform 420ms cubic-bezier(.22,1,.36,1),opacity 500ms ease'; root.style.opacity='0'; setTimeout(()=>root.remove(), 600); }
+        if (label) label.textContent = 'Ready';
+        const root = document.getElementById('__shivanshai_agent_cursor__') as HTMLDivElement | null;
+        if (root) { root.style.opacity = '1'; }
       }});
     } catch { /* ignore */ }
   }
@@ -504,6 +504,56 @@ async function saveLocalState(chats: ChatRecord[], currentId: string | null) {
 }
 
 type AgentMode = 'chat' | 'agent';
+
+async function showAgentCursor(tabId: number) {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => {
+      const id = '__shivanshai_agent_cursor__';
+      let root = document.getElementById(id) as HTMLDivElement | null;
+      if (!root) {
+        root = document.createElement('div');
+        root.id = id;
+        root.style.cssText = 'position:fixed;left:24px;top:24px;z-index:2147483647;pointer-events:none;transition:transform 420ms cubic-bezier(.22,1,.36,1),opacity 180ms ease;opacity:1;transform:translate(24px,24px);';
+        root.innerHTML = `
+      <div style="position:relative;width:34px;height:34px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35));">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+          <path d="M5.2 2.8 19.3 10.8c.9.5.8 1.9-.2 2.2l-5.5 1.9-2.3 5.8c-.4.9-1.7.9-2.1 0L2.8 5.1c-.4-1 .6-2 1.6-1.6Z" fill="#0f172a" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M7 5.1 15.8 10.1 11.2 11.8 9.2 16.9Z" fill="#8fd3ff"/>
+        </svg>
+        <div id="__shivanshai_agent_cursor_dot__" style="position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:999px;background:rgba(143,211,255,.45);transform:scale(0);opacity:0;transition:transform 220ms ease,opacity 220ms ease;"></div>
+        <div id="__shivanshai_agent_cursor_label__" style="position:absolute;left:18px;top:16px;padding:3px 7px;border-radius:999px;background:rgba(15,23,42,.92);color:#e5f6ff;border:1px solid rgba(143,211,255,.35);font:600 10px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.28);">ShivanshAI</div>
+      </div>`;
+        (document.documentElement || document.body).appendChild(root);
+      } else {
+        root.style.opacity = '1';
+        const label = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null;
+        if (label) label.textContent = 'ShivanshAI';
+      }
+    }
+  });
+}
+
+async function hideAgentCursor(tabId: number) {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => { document.getElementById('__shivanshai_agent_cursor__')?.remove(); }
+  });
+}
+
+async function groupTabForAgent(tabId: number, windowId: number) {
+  try {
+    const groups = await chrome.tabGroups.query({ windowId, title: 'ShivanshAI' });
+    const existing = groups.find((g) => g.title === 'ShivanshAI');
+    if (existing) {
+      await chrome.tabs.group({ tabIds: [tabId], groupId: existing.id });
+      await chrome.tabGroups.update(existing.id, { title: 'ShivanshAI', color: 'orange' });
+    } else {
+      const groupId = await chrome.tabs.group({ tabIds: [tabId] });
+      await chrome.tabGroups.update(groupId, { title: 'ShivanshAI', color: 'orange' });
+    }
+  } catch { /* ignore */ }
+}
 
 async function getActiveTabContext(): Promise<string> {
   try {
@@ -720,6 +770,37 @@ export function App() {
   useEffect(() => { saveLocalState(chats, currentId).catch(() => {}); }, [chats, currentId]);
   useEffect(() => { const el = scrollerRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy, currentId, streamingText]);
 
+  // When Agent mode turns on: group active tab into "ShivanshAI" (orange) and show cursor.
+  useEffect(() => {
+    if (!agentMode) {
+      chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+        if (tab?.id && tab.url && !/^(chrome|edge|about|chrome-extension):/.test(tab.url)) hideAgentCursor(tab.id).catch(() => {});
+      }).catch(() => {});
+      return;
+    }
+
+    const apply = async () => {
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (!tab?.id || tab.windowId == null || !tab.url || /^(chrome|edge|about|chrome-extension):/.test(tab.url)) return;
+        await groupTabForAgent(tab.id, tab.windowId);
+        await showAgentCursor(tab.id);
+      } catch { /* ignore */ }
+    };
+
+    void apply();
+    const onActivated = () => { void apply(); };
+    const onUpdated = (_tabId: number, info: any, tab: chrome.tabs.Tab) => {
+      if (tab.active && info.status === 'complete') void apply();
+    };
+    chrome.tabs.onActivated.addListener(onActivated);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    return () => {
+      chrome.tabs.onActivated.removeListener(onActivated);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+    };
+  }, [agentMode]);
+
   const checkForUpdates = async (manual = false) => {
     const currentVersion = String((manifest as any).version || '0.0.0');
     try {
@@ -916,7 +997,16 @@ export function App() {
     let streamed = '';
     try {
       const pageContext = agentMode ? await getActiveTabContext() : undefined;
-      if (agentMode) setBusyLabel('Agent thinking…');
+      if (agentMode) {
+        setBusyLabel('Agent thinking…');
+        try {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
+            await groupTabForAgent(tab.id, tab.windowId);
+            await showAgentCursor(tab.id);
+          }
+        } catch {}
+      }
       await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model, (delta) => {
         streamed += delta;
         setStreamingText(sanitizeIdentity(streamed));
@@ -924,6 +1014,14 @@ export function App() {
 
       const actions = agentMode ? parseAgentActions(streamed) : [];
       if (actions.length) {
+        // Ensure cursor visible and tab grouped before running actions.
+        try {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
+            await groupTabForAgent(tab.id, tab.windowId);
+            await showAgentCursor(tab.id);
+          }
+        } catch {}
         setBusyLabel(`Running ${actions.length} action${actions.length === 1 ? '' : 's'}…`);
         const results = await runAgentActions(actions);
         const final = sanitizeIdentity(streamed).trim() + `\n\n---\n**Action results**\n\`\`\`text\n${results}\n\`\`\``;
@@ -1013,6 +1111,14 @@ export function App() {
       }, controller.signal, agentMode ? 'agent' : 'chat', pageContext);
       const actions = agentMode ? parseAgentActions(streamed) : [];
       if (actions.length) {
+        // Ensure cursor visible and tab grouped before running actions.
+        try {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
+            await groupTabForAgent(tab.id, tab.windowId);
+            await showAgentCursor(tab.id);
+          }
+        } catch {}
         setBusyLabel(`Running ${actions.length} action${actions.length === 1 ? '' : 's'}…`);
         const results = await runAgentActions(actions);
         const final = sanitizeIdentity(streamed).trim() + `\n\n---\n**Action results**\n\`\`\`text\n${results}\n\`\`\``;
