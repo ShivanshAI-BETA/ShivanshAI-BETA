@@ -62,10 +62,163 @@ function parseAgentActions(text: string): AgentAction[] {
   }
 }
 
+async function agentPageAction(action: any): Promise<any> {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  const ensureCursor = () => {
+    const id = '__shivanshai_agent_cursor__';
+    let root = document.getElementById(id) as HTMLDivElement | null;
+    if (root) return root;
+    root = document.createElement('div');
+    root.id = id;
+    root.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transition:transform 420ms cubic-bezier(.22,1,.36,1),opacity 180ms ease;opacity:0;transform:translate(-40px,-40px);';
+    root.innerHTML = `
+      <div style="position:relative;width:34px;height:34px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35));">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+          <path d="M5.2 2.8 19.3 10.8c.9.5.8 1.9-.2 2.2l-5.5 1.9-2.3 5.8c-.4.9-1.7.9-2.1 0L2.8 5.1c-.4-1 .6-2 1.6-1.6Z" fill="#0f172a" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M7 5.1 15.8 10.1 11.2 11.8 9.2 16.9Z" fill="#8fd3ff"/>
+        </svg>
+        <div id="__shivanshai_agent_cursor_dot__" style="position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:999px;background:rgba(143,211,255,.45);transform:scale(0);opacity:0;transition:transform 220ms ease,opacity 220ms ease;"></div>
+        <div id="__shivanshai_agent_cursor_label__" style="position:absolute;left:18px;top:16px;padding:3px 7px;border-radius:999px;background:rgba(15,23,42,.92);color:#e5f6ff;border:1px solid rgba(143,211,255,.35);font:600 10px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.28);">ShivanshAI</div>
+      </div>`;
+    (document.documentElement || document.body).appendChild(root);
+    return root;
+  };
+
+  const moveCursor = async (x: number, y: number) => {
+    const root = ensureCursor();
+    root.style.opacity = '1';
+    root.style.transform = `translate(${Math.max(0, x)}px, ${Math.max(0, y)}px)`;
+    await sleep(430);
+  };
+
+  const clickPulse = async () => {
+    const dot = document.getElementById('__shivanshai_agent_cursor_dot__') as HTMLDivElement | null;
+    if (!dot) return;
+    dot.style.opacity = '1';
+    dot.style.transform = 'scale(2.4)';
+    await sleep(140);
+    dot.style.transform = 'scale(0)';
+    dot.style.opacity = '0';
+    await sleep(120);
+  };
+
+  const showLabel = (text: string) => {
+    const label = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null;
+    if (label) label.textContent = text;
+  };
+
+  const visible = (el: Element) => {
+    const r = (el as HTMLElement).getBoundingClientRect();
+    const style = window.getComputedStyle(el as HTMLElement);
+    return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+  };
+
+  const findElement = (selector: string): HTMLElement | null => {
+    if (!selector) return null;
+    let el = document.querySelector(selector) as HTMLElement | null;
+    if (el && visible(el)) return el;
+    // try common fallbacks
+    const all = Array.from(document.querySelectorAll(selector)) as HTMLElement[];
+    el = all.find(visible) || all[0] || null;
+    if (el) return el;
+    // text-ish fallback for buttons/links when selector is plain text
+    if (!/[#.\[\]:>]/.test(selector) && selector.length < 80) {
+      const needle = selector.toLowerCase().trim();
+      const candidates = Array.from(document.querySelectorAll('button,a,[role="button"],input[type="submit"],input[type="button"]')) as HTMLElement[];
+      return candidates.find((n) => visible(n) && ((n.innerText || n.getAttribute('aria-label') || (n as HTMLInputElement).value || '').toLowerCase().trim().includes(needle))) || null;
+    }
+    return null;
+  };
+
+  const pointFor = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.min(window.innerWidth - 20, Math.max(8, r.left + Math.min(r.width / 2, r.width - 6))), y: Math.min(window.innerHeight - 20, Math.max(8, r.top + Math.min(r.height / 2, r.height - 6))) };
+  };
+
+  const bringIntoView = async (el: HTMLElement) => {
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    await sleep(350);
+  };
+
+  try {
+    if (action.type === 'scroll') {
+      const dir = action.direction || 'down';
+      const amount = Math.max(100, Math.min(4000, Number(action.amount) || 800));
+      showLabel('Scrolling');
+      const x = Math.round(window.innerWidth * 0.72);
+      const y = Math.round(window.innerHeight * 0.55);
+      await moveCursor(x, y);
+      if (dir === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+      else if (dir === 'bottom') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      else window.scrollBy({ top: dir === 'up' ? -amount : amount, behavior: 'smooth' });
+      await sleep(350);
+      return { ok: true, text: `Scrolled ${dir}` };
+    }
+
+    if (action.type === 'extract') {
+      const limit = Math.max(1, Math.min(50, Number(action.limit) || 10));
+      const selector = action.selector;
+      const pick = (s: string) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      const data = selector
+        ? Array.from(document.querySelectorAll(selector)).slice(0, limit).map((el) => ({ text: pick((el as HTMLElement).innerText || ''), href: (el as HTMLAnchorElement).href || '' }))
+        : Array.from(document.querySelectorAll('h1,h2,h3,p,li,a')).slice(0, limit).map((el) => ({ tag: el.tagName.toLowerCase(), text: pick((el as HTMLElement).innerText || ''), href: (el as HTMLAnchorElement).href || '' }));
+      return { ok: true, data };
+    }
+
+    if (action.type === 'click') {
+      const el = findElement(String(action.selector || ''));
+      if (!el) return { ok: false, error: `Element not found: ${action.selector}` };
+      await bringIntoView(el);
+      const p = pointFor(el);
+      showLabel('Clicking');
+      await moveCursor(p.x, p.y);
+      await clickPulse();
+      el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: p.x, clientY: p.y }));
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: p.x, clientY: p.y, button: 0 }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: p.x, clientY: p.y, button: 0 }));
+      el.click();
+      await sleep(120);
+      return { ok: true, text: ((el.innerText || el.getAttribute('aria-label') || el.tagName) || '').trim().slice(0, 120) };
+    }
+
+    if (action.type === 'type') {
+      const el = findElement(String(action.selector || '')) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!el) return { ok: false, error: `Element not found: ${action.selector}` };
+      await bringIntoView(el);
+      const p = pointFor(el);
+      showLabel('Typing');
+      await moveCursor(p.x, p.y);
+      await clickPulse();
+      el.focus();
+      el.click();
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (setter) setter.call(el, String(action.text || ''));
+      else (el as any).value = String(action.text || '');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(120);
+      if (action.submit) {
+        const form = el.closest('form');
+        if (form && (form as any).requestSubmit) (form as any).requestSubmit();
+        else if (form) form.submit();
+        else el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+      }
+      return { ok: true, text: `Typed into ${action.selector}` };
+    }
+
+    return { ok: false, error: `Unsupported action: ${String(action.type || '')}` };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || String(e) };
+  }
+}
+
 async function runAgentActions(actions: AgentAction[]): Promise<string> {
   const lines: string[] = [];
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const tabId = tab?.id;
+  let usedCursor = false;
   for (const action of actions) {
     try {
       if (action.type === 'open_url') {
@@ -83,85 +236,39 @@ async function runAgentActions(actions: AgentAction[]): Promise<string> {
         lines.push(`✅ wait: ${ms}ms`);
       } else if (!tabId) {
         throw new Error('No active tab');
-      } else if (action.type === 'scroll') {
-        const dir = action.direction || 'down';
-        const amount = Math.max(100, Math.min(4000, Number(action.amount) || 800));
-        await chrome.scripting.executeScript({
-          target: { tabId },
-          func: (d: string, amt: number) => {
-            if (d === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
-            else if (d === 'bottom') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-            else window.scrollBy({ top: d === 'up' ? -amt : amt, behavior: 'smooth' });
-            return true;
-          },
-          args: [dir, amount]
-        });
-        lines.push(`✅ scroll: ${dir}`);
-      } else if (action.type === 'click') {
-        if (!action.selector) throw new Error('Missing selector');
-        const [{ result }] = await chrome.scripting.executeScript({
-          target: { tabId },
-          func: (selector: string) => {
-            const el = document.querySelector(selector) as HTMLElement | null;
-            if (!el) return { ok: false, error: 'Element not found' };
-            el.click();
-            return { ok: true, text: (el.innerText || el.getAttribute('aria-label') || el.tagName).slice(0, 120) };
-          },
-          args: [action.selector]
-        });
-        const r: any = result;
-        if (!r?.ok) throw new Error(r?.error || 'Click failed');
-        lines.push(`✅ click: ${action.selector}${r.text ? ` (${r.text})` : ''}`);
-      } else if (action.type === 'type') {
-        if (!action.selector) throw new Error('Missing selector');
-        const [{ result }] = await chrome.scripting.executeScript({
-          target: { tabId },
-          func: (selector: string, value: string, submit: boolean) => {
-            const el = document.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement | null;
-            if (!el) return { ok: false, error: 'Element not found' };
-            el.focus();
-            (el as any).value = value;
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-            if (submit) {
-              const form = el.closest('form');
-              if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
-              else el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-            }
-            return { ok: true };
-          },
-          args: [action.selector, String(action.text || ''), Boolean(action.submit)]
-        });
-        const r: any = result;
-        if (!r?.ok) throw new Error(r?.error || 'Type failed');
-        lines.push(`✅ type: ${action.selector}`);
-      } else if (action.type === 'extract') {
-        const limit = Math.max(1, Math.min(50, Number(action.limit) || 10));
-        const [{ result }] = await chrome.scripting.executeScript({
-          target: { tabId },
-          func: (selector: string | undefined, lim: number) => {
-            const pick = (s: string) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-            if (selector) {
-              return Array.from(document.querySelectorAll(selector)).slice(0, lim).map((el) => ({
-                text: pick((el as HTMLElement).innerText || ''),
-                href: (el as HTMLAnchorElement).href || ''
-              }));
-            }
-            return Array.from(document.querySelectorAll('h1,h2,h3,p,li,a')).slice(0, lim).map((el) => ({
-              tag: el.tagName.toLowerCase(),
-              text: pick((el as HTMLElement).innerText || ''),
-              href: (el as HTMLAnchorElement).href || ''
-            }));
-          },
-          args: [action.selector, limit]
-        });
-        lines.push(`✅ extract: ${JSON.stringify(result).slice(0, 4000)}`);
       } else {
-        lines.push(`⚠️ skipped unsupported action: ${(action as any).type}`);
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: agentPageAction,
+          args: [action]
+        });
+        const r: any = result;
+        if (!r?.ok) throw new Error(r?.error || 'Action failed');
+        if (action.type === 'click' || action.type === 'type' || action.type === 'scroll') usedCursor = true;
+        if (action.type === 'extract') lines.push(`✅ extract: ${JSON.stringify(r.data).slice(0, 4000)}`);
+        else lines.push(`✅ ${action.type}${r.text ? `: ${r.text}` : ''}`);
       }
     } catch (err) {
       lines.push(`❌ ${(action as any).type}: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+  // Fade out the visual cursor after the action batch.
+  if (usedCursor && tabId) {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => {
+          const root = document.getElementById('__shivanshai_agent_cursor__') as HTMLDivElement | null;
+          const label = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null;
+          if (label) label.textContent = 'Done';
+          if (root) {
+            root.style.transition = 'transform 420ms cubic-bezier(.22,1,.36,1),opacity 500ms ease';
+            root.style.opacity = '0';
+            setTimeout(() => root.remove(), 600);
+          }
+        }
+      });
+    } catch { /* ignore */ }
   }
   return lines.length ? lines.join('\n') : 'No actions executed.';
 }
