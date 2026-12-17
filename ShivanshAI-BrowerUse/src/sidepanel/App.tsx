@@ -301,6 +301,49 @@ async function agentPageAction(action: any): Promise<any> {
     return {ok:false,error:e?.message || String(e)};
   }
 }
+async function readPage(): Promise<PageSnapshot | null> {
+  return inspectActivePage();
+}
+
+function isSensitiveAction(action: AgentAction): boolean {
+  const t = String(action.type || '');
+  if (['pause_for_user'].includes(t)) return true;
+  const text = JSON.stringify(action).toLowerCase();
+  return /\b(pay|payment|checkout|purchase|buy|order|submit|send message|post|delete|remove account|password|login|sign in|captcha)\b/.test(text);
+}
+
+async function performAllowedAction(action: AgentAction): Promise<string> {
+  const allowed = new Set(['click','double_click','hover','type','press_key','clear','select_option','set_checked','check','uncheck','scroll','wait','wait_for','open_url','open_tab','go_back','go_forward','reload','switch_tab','close_tab','read_page','extract','highlight_text','select_text','download','search_history','read_bookmarks','create_bookmark','remove_bookmark','group_tabs','save_skill','run_skill','record_actions','pause_for_user','done']);
+  if (!allowed.has(String(action.type))) return `❌ ${action.type}: unsupported action`;
+  if (action.type === 'done') return `✅ done: ${(action as any).message || 'Done'}`;
+  if (action.type === 'pause_for_user') return `⏸️ pause_for_user: ${(action as any).reason || 'User action required'}`;
+
+  // For DOM control actions, re-read page and verify control still exists before acting.
+  if (typeof (action as any).controlId === 'number') {
+    const snap = await readPage();
+    if (!snap) return `❌ ${action.type}: could not read page (page may be restricted or changed)`;
+    const control = snap.controls[(action as any).controlId];
+    if (!control) return `❌ ${action.type}: control ${(action as any).controlId} no longer exists (page changed). Re-read page.`;
+    if (control.disabled) return `❌ ${action.type}: control ${(action as any).controlId} is disabled.`;
+    const expected = String((action as any).expectedLabel || '').toLowerCase().trim();
+    if (expected) {
+      const actual = String(control.label || '').toLowerCase();
+      if (!actual.includes(expected) && !expected.includes(actual)) {
+        return `❌ ${action.type}: control ${(action as any).controlId} changed (expected "${(action as any).expectedLabel}", found "${control.label}"). Re-read page.`;
+      }
+    }
+    // Pass selector fallback from snapshot for robustness.
+    if (!action.selector) action.selector = control.selector;
+  }
+
+  // Safety pause for risky actions
+  if (isSensitiveAction(action) && action.type !== 'pause_for_user') {
+    return `⏸️ paused: risky action (${action.type}) needs user confirmation.`;
+  }
+
+  return await runAgentActions([action]);
+}
+
 async function runAgentActions(actions: AgentAction[]): Promise<string> {
   const lines: string[] = [];
   let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -1152,7 +1195,8 @@ export function App() {
         let combined = sanitizeIdentity(streamed).trim();
         let lastActions = actions;
         let step = 0;
-        for (; step < 6; step++) {
+        for (; step < 12; step++) {
+          if (controller.signal.aborted) { combined += '\n\nStopped.'; break; }
           try {
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
             if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
@@ -1160,18 +1204,20 @@ export function App() {
               await showAgentCursor(tab.id);
             }
           } catch {}
-          setBusyLabel(`Running action ${step + 1}…`);
           const action = lastActions[0];
           if (action.type === 'done') { combined += `\n\n✅ Done: ${String((action as any).message || 'Completed.')}`; break; }
-          if (action.type === 'pause_for_user') { combined += `\n\n⏸️ ${String((action as any).reason || 'User action required.')}`; break; }
-          const results = await runAgentActions([action]);
+          if (action.type === 'pause_for_user' || action.type === 'ask_user') { combined += `\n\n⏸️ ${String((action as any).reason || (action as any).question || 'User action required.')}`; break; }
+          setBusyLabel(`Running action ${step + 1}…`);
+          const results = await performAllowedAction(action);
           combined += `\n\n---\n**Action ${step + 1}**\n\`\`\`json\n${JSON.stringify(action)}\n\`\`\`\n**Result**\n\`\`\`text\n${results}\n\`\`\``;
-          if (action.type === 'pause_for_user') break;
-          await new Promise((r) => setTimeout(r, 500));
-          const freshContext = await getActiveTabContext();
-          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done.`, ts: Date.now() }];
-          let nextStream = '';
+          if (results.startsWith('⏸️') || results.startsWith('❌')) {
+            // For failures, keep going only after re-reading page; model can decide next step.
+          }
+          await new Promise((r) => setTimeout(r, 700));
           setBusyLabel('Reading page…');
+          const freshContext = await getActiveTabContext();
+          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done. If the action failed because the page changed, re-read controls and pick the correct controlId.`, ts: Date.now() }];
+          let nextStream = '';
           await callChat(followup, current.model || DEFAULT_SETTINGS.model, (delta) => { nextStream += delta; setStreamingText(sanitizeIdentity(combined + '\n\n' + nextStream)); }, controller.signal, 'agent', freshContext);
           const nextActions = parseAgentActions(nextStream);
           const nextText = sanitizeIdentity(nextStream).trim();
@@ -1180,7 +1226,7 @@ export function App() {
           lastActions = nextActions;
           convo = followup;
         }
-        if (step >= 6) combined += '\n\n*Stopped after 6 actions to avoid an endless loop.*';
+        if (step >= 12) combined += '\n\n*Stopped after reaching the 12-step limit.*';
         finalizeAssistant(current.id, nextMessages, combined);
       } else {
         const note = agentMode ? '\n\n---\n*No executable actions were returned. Ask for a specific action (e.g. "click the Sign in button") and I\'ll run it.*' : '';
@@ -1277,19 +1323,20 @@ export function App() {
         let combined = sanitizeIdentity(streamed).trim();
         let lastActions = actions;
         let step = 0;
-        for (; step < 6; step++) {
+        for (; step < 12; step++) {
+          if (controller.signal.aborted) { combined += '\n\nStopped.'; break; }
           try { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) { await groupTabForAgent(tab.id, tab.windowId); await showAgentCursor(tab.id); } } catch {}
-          setBusyLabel(`Running action ${step + 1}…`);
           const action = lastActions[0];
           if ((action as any).type === 'done') { combined += `\n\n✅ Done: ${String((action as any).message || 'Completed.')}`; break; }
-          if ((action as any).type === 'pause_for_user') { combined += `\n\n⏸️ ${String((action as any).reason || 'User action required.')}`; break; }
-          const results = await runAgentActions([action]);
+          if ((action as any).type === 'pause_for_user' || (action as any).type === 'ask_user') { combined += `\n\n⏸️ ${String((action as any).reason || (action as any).question || 'User action required.')}`; break; }
+          setBusyLabel(`Running action ${step + 1}…`);
+          const results = await performAllowedAction(action);
           combined += `\n\n---\n**Action ${step + 1}**\n\`\`\`json\n${JSON.stringify(action)}\n\`\`\`\n**Result**\n\`\`\`text\n${results}\n\`\`\``;
-          await new Promise((r) => setTimeout(r, 500));
-          const freshContext = await getActiveTabContext();
-          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done.`, ts: Date.now() }];
-          let nextStream = '';
+          await new Promise((r) => setTimeout(r, 700));
           setBusyLabel('Reading page…');
+          const freshContext = await getActiveTabContext();
+          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done. If the action failed because the page changed, re-read controls and pick the correct controlId.`, ts: Date.now() }];
+          let nextStream = '';
           await callChat(followup, current.model || DEFAULT_SETTINGS.model, (delta) => { nextStream += delta; setStreamingText(sanitizeIdentity(combined + '\n\n' + nextStream)); }, controller.signal, 'agent', freshContext);
           const nextActions = parseAgentActions(nextStream);
           const nextText = sanitizeIdentity(nextStream).trim();
@@ -1298,7 +1345,7 @@ export function App() {
           lastActions = nextActions;
           convo = followup;
         }
-        if (step >= 6) combined += '\n\n*Stopped after 6 actions to avoid an endless loop.*';
+        if (step >= 12) combined += '\n\n*Stopped after reaching the 12-step limit.*';
         finalizeAssistant(current.id, msgs, combined);
       } else {
         const note = agentMode ? '\n\n---\n*No executable actions were returned. Ask for a specific action (e.g. "click the Sign in button") and I\'ll run it.*' : '';

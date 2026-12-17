@@ -443,6 +443,7 @@ Supported actions:
 {"type":"select_option","controlId":9,"value":"Option text"}
 {"type":"set_checked","controlId":3,"checked":true}
 {"type":"scroll","direction":"down|up|left|right|top|bottom","amount":800}
+{"type":"wait","ms":800}
 {"type":"wait_for","selector":"CSS","timeout":5000}
 {"type":"open_url","url":"https://..."} {"type":"open_tab","url":"https://..."}
 {"type":"go_back"} {"type":"go_forward"} {"type":"reload"}
@@ -450,6 +451,7 @@ Supported actions:
 {"type":"read_page"} {"type":"extract","selector":"CSS","limit":20}
 {"type":"download","url":"https://...","filename":"optional"}
 {"type":"search_history","query":"..."} {"type":"read_bookmarks","query":"..."} {"type":"create_bookmark","title":"...","url":"..."}
+{"type":"ask_user","question":"..."} 
 {"type":"pause_for_user","reason":"..."}
 {"type":"done","message":"what was accomplished"}`
     : SYSTEM_PROMPT;

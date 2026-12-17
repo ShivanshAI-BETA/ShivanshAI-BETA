@@ -1,4 +1,4 @@
 {
-  "version": "0.4.3",
-  "notes": "DOM-based agent loop with control IDs, cursor, and tab grouping."
+  "version": "0.4.4",
+  "notes": "Auto DOM agent loop with action validation and stop/limits."
 }
