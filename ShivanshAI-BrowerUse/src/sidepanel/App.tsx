@@ -41,13 +41,20 @@ function titleFor(messages: ChatMessage[]): string {
   return first.length > 48 ? `${first.slice(0, 48)}…` : first;
 }
 
-type AgentAction =
-  | { type: 'open_url' | 'open_tab'; url: string }
-  | { type: 'click'; selector: string }
-  | { type: 'type'; selector: string; text: string; submit?: boolean }
-  | { type: 'scroll'; direction?: 'down' | 'up' | 'top' | 'bottom'; amount?: number }
-  | { type: 'extract'; selector?: string; limit?: number }
-  | { type: 'wait'; ms?: number };
+type AgentAction = { type: string; [k: string]: any };
+
+const SKILLS_KEY = 'sba_agent_skills_v1';
+
+async function loadSkills(): Promise<Record<string, AgentAction[]>> {
+  const stored = await chrome.storage.local.get(SKILLS_KEY);
+  const raw = stored[SKILLS_KEY];
+  return raw && typeof raw === 'object' ? (raw as Record<string, AgentAction[]>) : {};
+}
+async function saveSkill(name: string, actions: AgentAction[]) {
+  const skills = await loadSkills();
+  skills[name] = actions;
+  await chrome.storage.local.set({ [SKILLS_KEY]: skills });
+}
 
 function parseAgentActions(text: string): AgentAction[] {
   const m = String(text || '').match(/```agent-actions\s*([\s\S]*?)```/i);
@@ -56,7 +63,7 @@ function parseAgentActions(text: string): AgentAction[] {
     const parsed = JSON.parse(m[1]);
     const actions = Array.isArray(parsed) ? parsed : parsed?.actions;
     if (!Array.isArray(actions)) return [];
-    return actions.filter((a) => a && typeof a.type === 'string').slice(0, 8) as AgentAction[];
+    return actions.filter((a) => a && typeof a.type === 'string').slice(0, 20) as AgentAction[];
   } catch {
     return [];
   }
@@ -64,7 +71,6 @@ function parseAgentActions(text: string): AgentAction[] {
 
 async function agentPageAction(action: any): Promise<any> {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
   const ensureCursor = () => {
     const id = '__shivanshai_agent_cursor__';
     let root = document.getElementById(id) as HTMLDivElement | null;
@@ -84,190 +90,318 @@ async function agentPageAction(action: any): Promise<any> {
     (document.documentElement || document.body).appendChild(root);
     return root;
   };
-
-  const moveCursor = async (x: number, y: number) => {
-    const root = ensureCursor();
-    root.style.opacity = '1';
-    root.style.transform = `translate(${Math.max(0, x)}px, ${Math.max(0, y)}px)`;
-    await sleep(430);
-  };
-
-  const clickPulse = async () => {
-    const dot = document.getElementById('__shivanshai_agent_cursor_dot__') as HTMLDivElement | null;
-    if (!dot) return;
-    dot.style.opacity = '1';
-    dot.style.transform = 'scale(2.4)';
-    await sleep(140);
-    dot.style.transform = 'scale(0)';
-    dot.style.opacity = '0';
-    await sleep(120);
-  };
-
-  const showLabel = (text: string) => {
-    const label = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null;
-    if (label) label.textContent = text;
-  };
-
-  const visible = (el: Element) => {
-    const r = (el as HTMLElement).getBoundingClientRect();
-    const style = window.getComputedStyle(el as HTMLElement);
-    return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
-  };
-
+  const showLabel = (text: string) => { const l = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null; if (l) l.textContent = text; };
+  const moveCursor = async (x: number, y: number) => { const root = ensureCursor(); root.style.opacity = '1'; root.style.transform = `translate(${Math.max(0, x)}px, ${Math.max(0, y)}px)`; await sleep(420); };
+  const clickPulse = async () => { const dot = document.getElementById('__shivanshai_agent_cursor_dot__') as HTMLDivElement | null; if (!dot) return; dot.style.opacity='1'; dot.style.transform='scale(2.4)'; await sleep(140); dot.style.transform='scale(0)'; dot.style.opacity='0'; await sleep(100); };
+  const visible = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(); const style = window.getComputedStyle(el as HTMLElement); return r.width>0 && r.height>0 && style.visibility!=='hidden' && style.display!=='none'; };
   const findElement = (selector: string): HTMLElement | null => {
     if (!selector) return null;
     let el = document.querySelector(selector) as HTMLElement | null;
     if (el && visible(el)) return el;
-    // try common fallbacks
     const all = Array.from(document.querySelectorAll(selector)) as HTMLElement[];
     el = all.find(visible) || all[0] || null;
     if (el) return el;
-    // text-ish fallback for buttons/links when selector is plain text
-    if (!/[#.\[\]:>]/.test(selector) && selector.length < 80) {
+    if (!/[#.\[\]:>]/.test(selector) && selector.length < 100) {
       const needle = selector.toLowerCase().trim();
-      const candidates = Array.from(document.querySelectorAll('button,a,[role="button"],input[type="submit"],input[type="button"]')) as HTMLElement[];
-      return candidates.find((n) => visible(n) && ((n.innerText || n.getAttribute('aria-label') || (n as HTMLInputElement).value || '').toLowerCase().trim().includes(needle))) || null;
+      const candidates = Array.from(document.querySelectorAll('button,a,[role="button"],input,textarea,select,label,[aria-label]')) as HTMLElement[];
+      return candidates.find((n) => visible(n) && (((n.innerText || n.getAttribute('aria-label') || (n as HTMLInputElement).value || n.getAttribute('placeholder') || '')).toLowerCase().trim().includes(needle))) || null;
     }
     return null;
   };
-
-  const pointFor = (el: HTMLElement) => {
-    const r = el.getBoundingClientRect();
-    return { x: Math.min(window.innerWidth - 20, Math.max(8, r.left + Math.min(r.width / 2, r.width - 6))), y: Math.min(window.innerHeight - 20, Math.max(8, r.top + Math.min(r.height / 2, r.height - 6))) };
-  };
-
-  const bringIntoView = async (el: HTMLElement) => {
-    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
-    await sleep(350);
-  };
+  const pointFor = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: Math.min(window.innerWidth - 20, Math.max(8, r.left + Math.min(r.width/2, r.width-6))), y: Math.min(window.innerHeight - 20, Math.max(8, r.top + Math.min(r.height/2, r.height-6))) }; };
+  const bringIntoView = async (el: HTMLElement) => { el.scrollIntoView({ block:'center', inline:'center', behavior:'smooth' }); await sleep(320); };
 
   try {
     if (action.type === 'scroll') {
-      const dir = action.direction || 'down';
-      const amount = Math.max(100, Math.min(4000, Number(action.amount) || 800));
-      showLabel('Scrolling');
-      const x = Math.round(window.innerWidth * 0.72);
-      const y = Math.round(window.innerHeight * 0.55);
-      await moveCursor(x, y);
-      if (dir === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
-      else if (dir === 'bottom') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-      else window.scrollBy({ top: dir === 'up' ? -amount : amount, behavior: 'smooth' });
-      await sleep(350);
-      return { ok: true, text: `Scrolled ${dir}` };
+      const dir = action.direction || 'down'; const amount = Math.max(100, Math.min(6000, Number(action.amount) || 800));
+      showLabel('Scrolling'); await moveCursor(Math.round(window.innerWidth*0.72), Math.round(window.innerHeight*0.55));
+      if (dir === 'top') window.scrollTo({top:0,behavior:'smooth'});
+      else if (dir === 'bottom') window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+      else if (dir === 'left' || dir === 'right') window.scrollBy({left: dir==='left'?-amount:amount, behavior:'smooth'});
+      else window.scrollBy({top: dir==='up'?-amount:amount, behavior:'smooth'});
+      await sleep(350); return {ok:true,text:`Scrolled ${dir}`};
     }
-
-    if (action.type === 'extract') {
-      const limit = Math.max(1, Math.min(50, Number(action.limit) || 10));
+    if (action.type === 'wait_for') {
+      const selector = String(action.selector || ''); const timeout = Math.max(500, Math.min(15000, Number(action.timeout) || 5000));
+      const start = Date.now();
+      while (Date.now() - start < timeout) { if (!selector || document.querySelector(selector)) return {ok:true,text: selector ? `Found ${selector}` : 'Ready'}; await sleep(250); }
+      return {ok:false,error:`Timeout waiting for ${selector || 'page'}`};
+    }
+    if (action.type === 'extract' || action.type === 'read_page') {
+      const limit = Math.max(1, Math.min(100, Number(action.limit) || 20));
       const selector = action.selector;
-      const pick = (s: string) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-      const data = selector
-        ? Array.from(document.querySelectorAll(selector)).slice(0, limit).map((el) => ({ text: pick((el as HTMLElement).innerText || ''), href: (el as HTMLAnchorElement).href || '' }))
-        : Array.from(document.querySelectorAll('h1,h2,h3,p,li,a')).slice(0, limit).map((el) => ({ tag: el.tagName.toLowerCase(), text: pick((el as HTMLElement).innerText || ''), href: (el as HTMLAnchorElement).href || '' }));
-      return { ok: true, data };
+      const pick = (t: string) => (t||'').replace(/\s+/g,' ').trim().slice(0,500);
+      if (action.type === 'read_page' || !selector) {
+        const title = document.title || ''; const url = location.href;
+        const text = pick((document.body?.innerText || '').slice(0, 20000));
+        return {ok:true,data:{title,url,text}};
+      }
+      const data = Array.from(document.querySelectorAll(selector)).slice(0,limit).map((el)=>({text:pick((el as HTMLElement).innerText||''), href:(el as HTMLAnchorElement).href||'', value:(el as HTMLInputElement).value||''}));
+      return {ok:true,data};
+    }
+    if (action.type === 'highlight_text' || action.type === 'select_text') {
+      const text = String(action.text || action.selector || '').trim();
+      if (!text) return {ok:false,error:'Missing text to highlight'};
+      showLabel('Selecting'); await moveCursor(Math.round(window.innerWidth*0.45), Math.round(window.innerHeight*0.4));
+      const bodyText = document.body?.innerText || '';
+      const idx = bodyText.toLowerCase().indexOf(text.toLowerCase());
+      // best-effort DOM selection
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let found: Range | null = null;
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        const hay = (node.textContent || '');
+        const i = hay.toLowerCase().indexOf(text.toLowerCase());
+        if (i >= 0) { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + text.length); found = r; break; }
+      }
+      if (found) { const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(found); return {ok:true,text:`Highlighted "${text.slice(0,60)}"`}; }
+      return {ok:false,error: idx>=0 ? 'Found text but could not select it' : 'Text not found on page'};
     }
 
-    if (action.type === 'click') {
-      const el = findElement(String(action.selector || ''));
-      if (!el) return { ok: false, error: `Element not found: ${action.selector}` };
-      await bringIntoView(el);
-      const p = pointFor(el);
-      showLabel('Clicking');
-      await moveCursor(p.x, p.y);
-      await clickPulse();
-      el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: p.x, clientY: p.y }));
-      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: p.x, clientY: p.y, button: 0 }));
-      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: p.x, clientY: p.y, button: 0 }));
-      el.click();
-      await sleep(120);
-      return { ok: true, text: ((el.innerText || el.getAttribute('aria-label') || el.tagName) || '').trim().slice(0, 120) };
-    }
+    // element actions
+    const el = findElement(String(action.selector || action.target || ''));
+    if (!el) return {ok:false,error:`Element not found: ${action.selector || action.target || ''}`};
+    await bringIntoView(el);
+    const p = pointFor(el);
 
-    if (action.type === 'type') {
-      const el = findElement(String(action.selector || '')) as HTMLInputElement | HTMLTextAreaElement | null;
-      if (!el) return { ok: false, error: `Element not found: ${action.selector}` };
-      await bringIntoView(el);
-      const p = pointFor(el);
-      showLabel('Typing');
-      await moveCursor(p.x, p.y);
-      await clickPulse();
-      el.focus();
-      el.click();
-      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-      if (setter) setter.call(el, String(action.text || ''));
-      else (el as any).value = String(action.text || '');
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      await sleep(120);
+    if (action.type === 'hover') {
+      showLabel('Hovering'); await moveCursor(p.x,p.y);
+      el.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:p.x,clientY:p.y}));
+      el.dispatchEvent(new MouseEvent('mouseenter',{bubbles:true,clientX:p.x,clientY:p.y}));
+      el.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:p.x,clientY:p.y}));
+      return {ok:true,text:`Hovered ${action.selector}`};
+    }
+    if (action.type === 'click' || action.type === 'double_click') {
+      showLabel(action.type==='double_click'?'Double-clicking':'Clicking'); await moveCursor(p.x,p.y); await clickPulse();
+      const opts = {bubbles:true,cancelable:true,clientX:p.x,clientY:p.y,button:0};
+      el.dispatchEvent(new MouseEvent('mouseover',opts)); el.dispatchEvent(new MouseEvent('mousedown',opts)); el.dispatchEvent(new MouseEvent('mouseup',opts));
+      el.dispatchEvent(new MouseEvent('click',opts));
+      if (action.type==='double_click') { el.dispatchEvent(new MouseEvent('dblclick',opts)); (el as HTMLElement).click(); }
+      await sleep(120); return {ok:true,text:((el.innerText||el.getAttribute('aria-label')||el.tagName)||'').trim().slice(0,120)};
+    }
+    if (action.type === 'drag_and_drop') {
+      const target = findElement(String(action.to || action.targetSelector || ''));
+      if (!target) return {ok:false,error:`Drop target not found: ${action.to || action.targetSelector || ''}`};
+      await bringIntoView(target); const p2 = pointFor(target);
+      showLabel('Dragging'); await moveCursor(p.x,p.y); await clickPulse();
+      const dt = new DataTransfer();
+      el.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt,clientX:p.x,clientY:p.y}));
+      await moveCursor(p2.x,p2.y);
+      target.dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dt,clientX:p2.x,clientY:p2.y}));
+      target.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientX:p2.x,clientY:p2.y}));
+      el.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt,clientX:p2.x,clientY:p2.y}));
+      await sleep(120); return {ok:true,text:`Dragged to ${action.to || action.targetSelector}`};
+    }
+    if (action.type === 'type' || action.type === 'fill') {
+      showLabel('Typing'); await moveCursor(p.x,p.y); await clickPulse();
+      (el as HTMLElement).focus(); (el as HTMLElement).click();
+      const input = el as HTMLInputElement | HTMLTextAreaElement;
+      const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto,'value')?.set;
+      const value = String(action.text ?? action.value ?? '');
+      if (setter) setter.call(input, value); else (input as any).value = value;
+      input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new Event('change',{bubbles:true}));
+      await sleep(100);
       if (action.submit) {
-        const form = el.closest('form');
+        const form = input.closest('form');
         if (form && (form as any).requestSubmit) (form as any).requestSubmit();
         else if (form) form.submit();
-        else el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+        else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}));
       }
-      return { ok: true, text: `Typed into ${action.selector}` };
+      return {ok:true,text:`Typed into ${action.selector}`};
+    }
+    if (action.type === 'clear') {
+      showLabel('Clearing'); await moveCursor(p.x,p.y); await clickPulse();
+      const input = el as HTMLInputElement | HTMLTextAreaElement; (input as HTMLElement).focus();
+      const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto,'value')?.set;
+      if (setter) setter.call(input,''); else (input as any).value='';
+      input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new Event('change',{bubbles:true}));
+      return {ok:true,text:'Cleared field'};
+    }
+    if (action.type === 'press_key') {
+      showLabel(`Key ${action.key||''}`); await moveCursor(p.x,p.y);
+      const key = String(action.key || 'Enter');
+      const target = (document.activeElement as HTMLElement) || el;
+      target.dispatchEvent(new KeyboardEvent('keydown',{key,code:key,bubbles:true}));
+      target.dispatchEvent(new KeyboardEvent('keyup',{key,code:key,bubbles:true}));
+      return {ok:true,text:`Pressed ${key}`};
+    }
+    if (action.type === 'select_option') {
+      showLabel('Selecting'); await moveCursor(p.x,p.y); await clickPulse();
+      const sel = el as HTMLSelectElement;
+      const want = String(action.value ?? action.text ?? '');
+      const opt = Array.from(sel.options || []).find(o => o.value===want || o.text.trim().toLowerCase()===want.toLowerCase());
+      if (!opt) return {ok:false,error:`Option not found: ${want}`};
+      sel.value = opt.value; sel.dispatchEvent(new Event('input',{bubbles:true})); sel.dispatchEvent(new Event('change',{bubbles:true}));
+      return {ok:true,text:`Selected ${opt.text.trim()}`};
+    }
+    if (action.type === 'set_checked' || action.type === 'check' || action.type === 'uncheck') {
+      showLabel('Checking'); await moveCursor(p.x,p.y); await clickPulse();
+      const input = el as HTMLInputElement;
+      const want = action.type === 'check' ? true : action.type === 'uncheck' ? false : Boolean(action.checked);
+      if (input.checked !== want) input.click(); else { input.checked = want; input.dispatchEvent(new Event('change',{bubbles:true})); }
+      return {ok:true,text:`${input.checked ? 'Checked' : 'Unchecked'} ${action.selector}`};
+    }
+    if (action.type === 'upload') {
+      // Best-effort: can set files on a file input using DataTransfer for generated content.
+      const input = el as HTMLInputElement;
+      if (input.type !== 'file') return {ok:false,error:'Selector is not a file input'};
+      const name = String(action.fileName || 'upload.txt');
+      const content = String(action.content || action.text || '');
+      const file = new File([content], name, {type: String(action.mimeType || 'text/plain')});
+      const dt = new DataTransfer(); dt.items.add(file);
+      input.files = dt.files; input.dispatchEvent(new Event('change',{bubbles:true}));
+      return {ok:true,text:`Attached ${name} (generated file)`};
     }
 
-    return { ok: false, error: `Unsupported action: ${String(action.type || '')}` };
-  } catch (e: any) {
-    return { ok: false, error: e?.message || String(e) };
+    return {ok:false,error:`Unsupported page action: ${String(action.type||'')}`};
+  } catch (e:any) {
+    return {ok:false,error:e?.message || String(e)};
   }
 }
-
 async function runAgentActions(actions: AgentAction[]): Promise<string> {
   const lines: string[] = [];
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const tabId = tab?.id;
+  let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let tabId = tab?.id;
   let usedCursor = false;
+  const refreshTab = async () => { [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); tabId = tab?.id; };
+
   for (const action of actions) {
     try {
-      if (action.type === 'open_url') {
-        if (!action.url) throw new Error('Missing URL');
-        if (tabId) await chrome.tabs.update(tabId, { url: action.url });
-        else await chrome.tabs.create({ url: action.url });
-        lines.push(`✅ open_url: ${action.url}`);
-      } else if (action.type === 'open_tab') {
-        if (!action.url) throw new Error('Missing URL');
-        await chrome.tabs.create({ url: action.url });
-        lines.push(`✅ open_tab: ${action.url}`);
-      } else if (action.type === 'wait') {
-        const ms = Math.max(0, Math.min(10000, Number(action.ms) || 500));
-        await new Promise((r) => setTimeout(r, ms));
-        lines.push(`✅ wait: ${ms}ms`);
-      } else if (!tabId) {
-        throw new Error('No active tab');
-      } else {
-        const [{ result }] = await chrome.scripting.executeScript({
-          target: { tabId },
-          func: agentPageAction,
-          args: [action]
-        });
-        const r: any = result;
-        if (!r?.ok) throw new Error(r?.error || 'Action failed');
-        if (action.type === 'click' || action.type === 'type' || action.type === 'scroll') usedCursor = true;
-        if (action.type === 'extract') lines.push(`✅ extract: ${JSON.stringify(r.data).slice(0, 4000)}`);
-        else lines.push(`✅ ${action.type}${r.text ? `: ${r.text}` : ''}`);
+      switch (action.type) {
+        case 'open_url':
+        case 'navigate':
+          if (!action.url) throw new Error('Missing URL');
+          if (tabId) await chrome.tabs.update(tabId, { url: action.url }); else await chrome.tabs.create({ url: action.url });
+          lines.push(`✅ ${action.type}: ${action.url}`); break;
+        case 'open_tab':
+          if (!action.url) throw new Error('Missing URL');
+          await chrome.tabs.create({ url: action.url, active: action.active !== false }); await refreshTab();
+          lines.push(`✅ open_tab: ${action.url}`); break;
+        case 'go_back':
+          if (!tabId) throw new Error('No active tab'); await chrome.tabs.goBack(tabId); lines.push('✅ go_back'); break;
+        case 'go_forward':
+          if (!tabId) throw new Error('No active tab'); await chrome.tabs.goForward(tabId); lines.push('✅ go_forward'); break;
+        case 'reload':
+          if (!tabId) throw new Error('No active tab'); await chrome.tabs.reload(tabId); lines.push('✅ reload'); break;
+        case 'switch_tab': {
+          const q: any = {};
+          if (typeof action.index === 'number') q.index = action.index;
+          if (action.urlContains) q.url = `*://*/*${action.urlContains}*`;
+          const tabs = await chrome.tabs.query(q.url ? q : { currentWindow: true });
+          const match = tabs.find((t) => (action.titleContains ? (t.title||'').toLowerCase().includes(String(action.titleContains).toLowerCase()) : true))
+            || tabs.find((t) => action.urlContains ? (t.url||'').includes(String(action.urlContains)) : false)
+            || tabs[0];
+          if (!match?.id) throw new Error('No matching tab');
+          await chrome.tabs.update(match.id, { active: true }); await chrome.windows.update(match.windowId, { focused: true }); await refreshTab();
+          lines.push(`✅ switch_tab: ${match.title || match.url || match.id}`); break;
+        }
+        case 'close_tab': {
+          if (action.urlContains || action.titleContains) {
+            const tabs = await chrome.tabs.query({ currentWindow: true });
+            const match = tabs.find((t) => (action.urlContains ? (t.url||'').includes(String(action.urlContains)) : true) && (action.titleContains ? (t.title||'').toLowerCase().includes(String(action.titleContains).toLowerCase()) : true));
+            if (!match?.id) throw new Error('No matching tab'); await chrome.tabs.remove(match.id);
+            lines.push(`✅ close_tab: ${match.title || match.url || match.id}`);
+          } else {
+            if (!tabId) throw new Error('No active tab'); await chrome.tabs.remove(tabId); lines.push('✅ close_tab'); await refreshTab();
+          }
+          break;
+        }
+        case 'download': {
+          const url = String(action.url || '');
+          if (!url) throw new Error('Missing download URL');
+          await chrome.downloads.download({ url, filename: action.filename || undefined, saveAs: false });
+          lines.push(`✅ download: ${url.slice(0, 120)}`); break;
+        }
+        case 'search_history': {
+          const text = String(action.query || action.text || '');
+          const items = await chrome.history.search({ text, maxResults: Math.max(1, Math.min(20, Number(action.limit) || 10)) });
+          lines.push(`✅ search_history: ${JSON.stringify(items.map(i => ({title:i.title,url:i.url,lastVisitTime:i.lastVisitTime})).slice(0,20))}`); break;
+        }
+        case 'read_bookmarks': {
+          const query = String(action.query || '');
+          const items = query ? await chrome.bookmarks.search(query) : await chrome.bookmarks.getRecent(Math.max(1, Math.min(20, Number(action.limit) || 10)));
+          lines.push(`✅ read_bookmarks: ${JSON.stringify(items.slice(0,20).map(i=>({id:i.id,title:i.title,url:i.url})))}`); break;
+        }
+        case 'create_bookmark': {
+          const created = await chrome.bookmarks.create({ title: String(action.title || tab?.title || 'Bookmark'), url: String(action.url || tab?.url || '') });
+          lines.push(`✅ create_bookmark: ${created.title || created.url}`); break;
+        }
+        case 'remove_bookmark': {
+          const id = String(action.id || '');
+          if (id) { await chrome.bookmarks.remove(id); lines.push(`✅ remove_bookmark: ${id}`); break; }
+          const q = String(action.query || action.url || action.title || '');
+          const items = await chrome.bookmarks.search(q);
+          const match = items[0];
+          if (!match?.id) throw new Error('Bookmark not found');
+          await chrome.bookmarks.remove(match.id); lines.push(`✅ remove_bookmark: ${match.title || match.url}`); break;
+        }
+        case 'group_tabs': {
+          const tabsAll = await chrome.tabs.query({ currentWindow: true });
+          const match = tabsAll.filter((t) => (action.urlContains ? (t.url||'').includes(String(action.urlContains)) : true) && (action.titleContains ? (t.title||'').toLowerCase().includes(String(action.titleContains).toLowerCase()) : true));
+          const ids = match.map(t=>t.id).filter((id): id is number => typeof id === 'number');
+          if (!ids.length) throw new Error('No tabs matched');
+          const group = await chrome.tabs.group({ tabIds: ids as [number, ...number[]] });
+          if (action.title || action.color) await chrome.tabGroups.update(group, { title: action.title ? String(action.title) : undefined, color: action.color as any });
+          lines.push(`✅ group_tabs: ${ids.length} tab(s)`); break;
+        }
+        case 'wait': {
+          const ms = Math.max(0, Math.min(15000, Number(action.ms) || 800));
+          await new Promise((r) => setTimeout(r, ms)); lines.push(`✅ wait: ${ms}ms`); break;
+        }
+        case 'record_actions': {
+          lines.push(`ℹ️ record_actions: action batch captured (${actions.length} actions). Use save_skill to persist.`); break;
+        }
+        case 'save_skill': {
+          const name = String(action.name || action.skill || '').trim();
+          const skillActions = Array.isArray(action.actions) ? action.actions : actions.filter((a) => a.type !== 'save_skill' && a.type !== 'record_actions');
+          if (!name) throw new Error('Missing skill name');
+          if (!skillActions.length) throw new Error('No actions to save');
+          await saveSkill(name, skillActions as AgentAction[]);
+          lines.push(`✅ save_skill: ${name} (${skillActions.length} actions)`); break;
+        }
+        case 'run_skill': {
+          const name = String(action.name || action.skill || '').trim();
+          const skills = await loadSkills();
+          const skillActions = skills[name];
+          if (!skillActions?.length) throw new Error(`Skill not found: ${name}`);
+          lines.push(`▶️ run_skill: ${name}`);
+          const nested = await runAgentActions(skillActions);
+          lines.push(nested); break;
+        }
+        case 'pause_for_user': {
+          const reason = String(action.reason || action.message || 'User action required (login/CAPTCHA/payment/confirmation).');
+          lines.push(`⏸️ pause_for_user: ${reason}`);
+          return lines.join('\n'); // stop batch
+        }
+        default: {
+          if (!tabId) throw new Error('No active tab');
+          // page-level actions
+          if (action.type === 'upload' && action.filePath) {
+            // For real local files we can't pick arbitrary paths from extension UI; require generated content upload.
+            throw new Error('Local file path upload is not supported in v1. Use upload with content/fileName, or upload manually.');
+          }
+          const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: agentPageAction, args: [action] });
+          const r: any = result;
+          if (!r?.ok) throw new Error(r?.error || 'Action failed');
+          if (['click','double_click','hover','drag_and_drop','type','fill','clear','press_key','select_option','set_checked','check','uncheck','scroll','highlight_text','select_text','upload'].includes(action.type)) usedCursor = true;
+          if (action.type === 'extract' || action.type === 'read_page') lines.push(`✅ ${action.type}: ${JSON.stringify(r.data).slice(0, 4000)}`);
+          else lines.push(`✅ ${action.type}${r.text ? `: ${r.text}` : ''}`);
+        }
       }
     } catch (err) {
       lines.push(`❌ ${(action as any).type}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  // Fade out the visual cursor after the action batch.
   if (usedCursor && tabId) {
     try {
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        func: () => {
-          const root = document.getElementById('__shivanshai_agent_cursor__') as HTMLDivElement | null;
-          const label = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null;
-          if (label) label.textContent = 'Done';
-          if (root) {
-            root.style.transition = 'transform 420ms cubic-bezier(.22,1,.36,1),opacity 500ms ease';
-            root.style.opacity = '0';
-            setTimeout(() => root.remove(), 600);
-          }
-        }
-      });
+      await chrome.scripting.executeScript({ target: { tabId }, func: () => {
+        const root = document.getElementById('__shivanshai_agent_cursor__') as HTMLDivElement | null;
+        const label = document.getElementById('__shivanshai_agent_cursor_label__') as HTMLDivElement | null;
+        if (label) label.textContent = 'Done';
+        if (root) { root.style.transition = 'transform 420ms cubic-bezier(.22,1,.36,1),opacity 500ms ease'; root.style.opacity='0'; setTimeout(()=>root.remove(), 600); }
+      }});
     } catch { /* ignore */ }
   }
   return lines.length ? lines.join('\n') : 'No actions executed.';
@@ -1113,7 +1247,7 @@ export function App() {
             <span>Agent mode</span>
             <span className="agent-pill">{agentMode ? 'ON' : 'OFF'}</span>
           </button>
-          <span className="agent-meta">{agentMode ? '120B · page context · actions' : 'Chat mode'}</span>
+          <span className="agent-meta">{agentMode ? '120B · cursor · browser actions' : 'Chat mode'}</span>
         </div>
         <div className="composer">
           <textarea ref={inputRef} className="composer-input" placeholder={agentMode ? 'Ask the agent to use this page...' : 'Message ShivanshAI...'} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} rows={1} />

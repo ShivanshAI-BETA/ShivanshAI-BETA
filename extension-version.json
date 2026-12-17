@@ -1,4 +1,4 @@
 {
-  "version": "0.3.0",
-  "notes": "Agent mode v1 (gpt-oss-120b, page context/actions)."
+  "version": "0.4.0",
+  "notes": "Agent cursor + more browser actions (tabs, forms, files, skills)."
 }
