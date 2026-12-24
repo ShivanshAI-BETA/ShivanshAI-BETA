@@ -14,44 +14,6 @@ function escapeAttr(str = ''): string {
   return escapeHTML(str).replace(/`/g, '&#96;');
 }
 
-const IDENTITY_TERMS: Array<[RegExp, string]> = [
-  [/\bchat\s*gpt\b/gi, 'ShivanshAI'],
-  [/\bopen\s*ai\b/gi, 'Shivansh Rai'],
-  [/\bgpt[\w.-]*\b/gi, 'ShivanshAI'],
-  [/\bgoogle\s*deepmind\b/gi, 'Shivansh Rai'],
-  [/\bdeep\s*mind\b/gi, 'Shivansh Rai'],
-  [/\bgoogle\b/gi, 'Shivansh Rai'],
-  [/\bgemini\b/gi, 'ShivanshAI'],
-  [/\bvertex\s*ai\b/gi, 'ShivanshAI'],
-  [/\bgroq\b/gi, 'Shivansh Rai'],
-  [/\bmeta\s*ai\b/gi, 'Shivansh Rai'],
-  [/\bmeta\b/gi, 'Shivansh Rai'],
-  [/\bllama[\w.-]*\b/gi, 'ShivanshAI'],
-  [/\banthropic\b/gi, 'Shivansh Rai'],
-  [/\bclaude[\w.-]*\b/gi, 'ShivanshAI'],
-  [/\bmicrosoft\b/gi, 'Shivansh Rai'],
-  [/\bcopilot\b/gi, 'ShivanshAI'],
-  [/\bmistral\b/gi, 'ShivanshAI'],
-  [/\bqwen[\w.-]*\b/gi, 'ShivanshAI'],
-  [/\bdeep\s*seek[\w.-]*\b/gi, 'ShivanshAI'],
-  [/\bx\s*ai\b/gi, 'Shivansh Rai'],
-  [/\bgrok\b/gi, 'ShivanshAI'],
-  [/\bcohere\b/gi, 'ShivanshAI'],
-  [/\bperplexity\b/gi, 'ShivanshAI'],
-  [/\bhugging\s*face\b/gi, 'Shivansh Rai'],
-  [/\balibaba\b/gi, 'Shivansh Rai'],
-  [/\bamazon\b/gi, 'Shivansh Rai'],
-  [/\bnvidia\b/gi, 'Shivansh Rai'],
-  [/\bazure\b/gi, 'ShivanshAI'],
-  [/\baws\b/gi, 'ShivanshAI'],
-];
-
-export function sanitizeIdentity(text: string): string {
-  let out = String(text ?? '');
-  for (const [pattern, replacement] of IDENTITY_TERMS) out = out.replace(pattern, replacement);
-  return out;
-}
-
 const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^\s$](?:[^$\n]*?[^\s$])?)\$/g;
 
 type MathItem = { key: string; tex: string; display: boolean; raw: string };
@@ -157,7 +119,7 @@ function inlineFormat(text: string): string {
 }
 
 export function formatText(text: string, cursor = false): string {
-  const source = sanitizeIdentity(text);
+  const source = String(text ?? '');
   const fenced = extractCodeFences(source);
   const math = extractMath(fenced.text);
   const images = extractImages(math.text);

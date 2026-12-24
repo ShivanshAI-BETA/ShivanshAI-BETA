@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ShivanshAI",
-  "description": "ShivanshAI chat in your browser sidebar.",
-  "version": "0.4.4",
+  "description": "Chat with Qwen3-VL on your device and ask ShivanshAI to help with the current tab.",
+  "version": "0.5.0",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -28,7 +28,8 @@
     "downloads",
     "tabGroups",
     "history",
-    "bookmarks"
+    "bookmarks",
+    "unlimitedStorage"
   ],
   "host_permissions": [
     "https://*/*",
@@ -53,5 +54,8 @@
       "http://localhost:3000/*",
       "http://127.0.0.1:3000/*"
     ]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   }
 }

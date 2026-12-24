@@ -14,5 +14,5 @@ export interface AgentSettings {
 
 export const DEFAULT_SETTINGS: AgentSettings = {
   apiBase: 'https://shivanshai-beta.vercel.app',
-  model: 'ShivanshAI-1.1',
+  model: 'Qwen3-VL-2B-Instruct',
 };

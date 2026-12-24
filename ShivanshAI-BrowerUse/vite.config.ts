@@ -23,6 +23,7 @@ function packageExtension(): Plugin {
 export default defineConfig({
   plugins: [react(), packageExtension()],
   base: './',
+  worker: { format: 'es' },
   resolve: {
     alias: {
       '@shared': resolve(process.cwd(), 'src/shared')

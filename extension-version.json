@@ -1,4 +1,4 @@
 {
-  "version": "0.4.4",
-  "notes": "Auto DOM agent loop with action validation and stop/limits."
+  "version": "0.5.0",
+  "notes": "On-device Qwen3-VL chat with automatic warm-up and optional browser actions."
 }
