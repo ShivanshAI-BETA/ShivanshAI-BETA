@@ -5,7 +5,7 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 ## Product / repo context
 - **ShivanshAI** is the website/app in this repo (deployed to Vercel from `main`, prod: `https://shivanshai-beta.vercel.app`).
 - **Chrome extension** lives in `ShivanshAI-BrowerUse/` (MV3 side panel). This is the browser-use/chat extension that should connect to the same ShivanshAI account/chats as the website.
-- **Browser chat in the Chrome extension (v0.5.0)** runs Qwen3-VL-2B-Instruct locally in an extension worker using Transformers.js and pinned ONNX model weights. Browser auto mode routes requests about the current tab or explicit browser tasks through a one-step-at-a-time local agent loop and returns normal chat replies. Model generation, page observations, screenshots, and browser actions run locally. When online, chat turns still use the server safety and ban checks, without sending page context. Image generation remains an explicit online choice. Signed-in chats continue syncing with the website. The first model download is about 1.4–1.6 GB and is cached by Chrome.
+- **Autonomous browser-use mode is deferred**. When built later: use model `gpt-oss-120b` and show an **agent action trace drawer** (thought/action/result from the agent loop), not true model CoT.
 
 ## Security / constraints (do not forget)
 - Keep website/app secrets out of client code. The Groq key stays server-side (`GROQ_API_KEY` on Vercel) and is injected by `api/chat.js`.
@@ -70,6 +70,6 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 
 ## 2026-12-17 - Agent mode v1 (extension)
 - Website/normal chat model: `ShivanshAI-1.1` mapped to `openai/gpt-oss-20b` only (Fast/Pro removed from UI/API mapping).
-- Prior remote Agent mode (`ShivanshAI-Agent` / gpt-oss-120b) was replaced in v0.5.0 by on-device Qwen3-VL browser chat.
-- v0.5.0 local browser actions are grounded in a fresh active-page snapshot, rechecked before action, and bounded to 12 steps. They skip form submission and sensitive controls.
-- Extension browser actions use `activeTab`, `scripting`, and `tabs` permissions. Updates replace files in the same unpacked folder, then reload the extension.
+- Extension Agent mode (v0.3.0): toggle in side panel; sends `mode:"agent"` + active-tab `pageContext` to `/api/chat`; backend maps to `ShivanshAI-Agent` -> `openai/gpt-oss-120b` with larger context limits (120 msgs, 30k chars/msg, ~480k chars total, 120k pageContext, 8192 max completion tokens).
+- Agent v1 actions (best-effort, selector-based): open_url/open_tab/click/type/scroll/extract/wait. Results appended to chat.
+- Extension permissions added for agent mode: `activeTab`, `scripting`, `tabs`. Update by replacing same unpacked folder and reloading extension.

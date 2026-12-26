@@ -1,6 +1,6 @@
 {
   "name": "shivansh-browser-agent",
-  "version": "0.5.0",
+  "version": "0.4.4",
   "private": true,
   "description": "ShivanshAI sidebar chat Chrome extension",
   "type": "module",
@@ -8,11 +8,9 @@
     "dev": "vite build --watch --mode development",
     "build": "vite build && node scripts/copy-static.mjs && node scripts/package.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.mjs",
     "package": "node scripts/package.mjs"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
     "@supabase/supabase-js": "^2.57.4",
     "katex": "^0.19.1",
     "react": "^18.3.1",
