@@ -10,7 +10,7 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 ## Security / constraints (do not forget)
 - Keep website/app secrets out of client code. The Groq key stays server-side (`GROQ_API_KEY` on Vercel) and is injected by `api/chat.js`.
 - **Do not rotate the exposed Groq key** unless the user explicitly asks (user said to forget about it earlier).
-- Preserve existing moderation/bans/owner-only admin/auth/chat/DB/security behavior when making changes.
+- Preserve existing manual moderation/bans/owner-only admin/auth/chat/DB/security behavior when making changes.
 
 ## Extension architecture
 - Extension UI: `ShivanshAI-BrowerUse/src/sidepanel/App.tsx` (React side panel).
@@ -73,3 +73,7 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 - Extension Agent mode (v0.3.0): toggle in side panel; sends `mode:"agent"` + active-tab `pageContext` to `/api/chat`; backend maps to `ShivanshAI-Agent` -> `openai/gpt-oss-120b` with larger context limits (120 msgs, 30k chars/msg, ~480k chars total, 120k pageContext, 8192 max completion tokens).
 - Agent v1 actions (best-effort, selector-based): open_url/open_tab/click/type/scroll/extract/wait. Results appended to chat.
 - Extension permissions added for agent mode: `activeTab`, `scripting`, `tabs`. Update by replacing same unpacked folder and reloading extension.
+
+## 2026-12-28 - Removed automatic moderation (autoban)
+- Removed `api/_moderation.js`, `api/appeal.js`, `supabase-appeals.sql`, the moderation calls in `api/chat.js` and `api/image.js`, the ban appeal UI on `banned.html`, and the Tickets/appeals UI and admin actions.
+- Bans are manual only from the owner console (`banned.html` + `/api/ban-status` remain for manual account/IP/device bans). No message or image prompt is screened automatically.

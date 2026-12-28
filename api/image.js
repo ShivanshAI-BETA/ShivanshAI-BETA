@@ -22,8 +22,8 @@
         Every Vercel team gets $5 of free credits a month.
      3. Google Gemini directly, when GEMINI_API_KEY is set.
 
-   Every prompt goes through the same ban and moderation checks as
-   chat before anything is painted.
+   Every prompt goes through the same ban checks as chat before
+   anything is painted.
    ========================================================= */
 
 const crypto = require("crypto");
@@ -89,7 +89,6 @@ const {
   rateLimit,
   getConfig,
 } = require("./_admin.js");
-const { moderateAndMaybeBan } = require("./_moderation.js");
 
 function geminiKey() {
   return (
@@ -587,25 +586,6 @@ async function handlePost(req, res) {
     return json(res, 400, { error: "Describe the image you want first." });
   }
 
-  const autoBan = await moderateAndMaybeBan({
-    messages: [{ role: "user", content: prompt }],
-    transcript: [{ role: "user", content: prompt }],
-    userId: viewer.userId,
-    email: viewer.email,
-    ip: viewer.ip,
-    deviceId: viewer.deviceId,
-  });
-  if (autoBan) {
-    return json(res, 403, {
-      error: "You've been banned from ShivanshAI by its Moderation team.",
-      code: "banned",
-      scope: autoBan.scope || "device",
-      reason: autoBan.reason || "",
-      permanent: Boolean(autoBan.permanent),
-      expiresAt: autoBan.expiresAt || null,
-    });
-  }
-
   if (
     !rateLimit(
       `image:${viewer.userId || viewer.deviceId || ip}`,
@@ -682,7 +662,7 @@ async function handleGet(req, res) {
   }
 
   // Older transcripts linked a deterministic prompt URL. Regenerating
-  // from a bare GET would skip the ban and moderation gate, so show a
+  // from a bare GET would skip the ban gate, so show a
   // quiet placeholder instead of a broken image.
   const legacy = cleanPrompt(url.searchParams.get("q"));
   if (legacy.length >= 2) {

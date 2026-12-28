@@ -887,9 +887,9 @@ function ensureChat() {
 }
 
 /* ------------------------- image generation ------------------------- */
-/* Ask the server for a branded, moderated image URL. The server checks
-   bans, moderates the prompt, and returns a same-origin link to the
-   image proxy, so no provider ever reaches the browser. */
+/* Ask the server for a branded image URL. The server checks bans and
+   returns a same-origin link to the image proxy, so no provider ever
+   reaches the browser. */
 async function generateImage(prompt, size, signal) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000);

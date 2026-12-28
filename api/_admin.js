@@ -307,24 +307,6 @@ async function accountFromToken(token) {
   return { ok: false, banned: false, user: null, userId: "", email: "" };
 }
 
-/* Keep only real conversation turns and cap the stored size. */
-function cleanTranscript(value) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter(
-      (turn) =>
-        turn &&
-        (turn.role === "user" || turn.role === "assistant") &&
-        typeof turn.content === "string" &&
-        turn.content.trim()
-    )
-    .map((turn) => ({
-      role: turn.role,
-      content: String(turn.content).slice(0, 12_000),
-    }))
-    .slice(0, 200);
-}
-
 /* Turn a user_bans row into an active ban, or null when it is
    revoked or expired. */
 function activeBanFromRow(row) {
@@ -333,8 +315,6 @@ function activeBanFromRow(row) {
   return {
     active: true,
     reason: String(row.reason || ""),
-    evidence: String(row.evidence || ""),
-    transcript: cleanTranscript(row.transcript),
     bannedAt: row.banned_at || null,
     expiresAt: row.expires_at || null,
     permanent: !row.expires_at,
@@ -420,24 +400,19 @@ async function logAccountDevice({ userId, deviceId, ip, userAgent }) {
   return write.ok;
 }
 
-/* Revoke a device ban, or every device ban sharing a timestamp (the
-   siblings an automatic account/IP ban wrote at the same instant). */
-async function revokeDeviceBan(value, revokedBy, bannedAt = "") {
+/* Revoke a device ban. */
+async function revokeDeviceBan(value, revokedBy) {
   const deviceId = normalizeDeviceId(value);
+  if (!deviceId) return { tableOk: false };
   const now = new Date().toISOString();
-  const filter = bannedAt
-    ? `banned_at=eq.${encodeURIComponent(
-        new Date(bannedAt).toISOString()
-      )}&banned_by=eq.auto-moderation`
-    : deviceId
-      ? `device_id=eq.${encodeURIComponent(deviceId)}`
-      : "";
-  if (!filter) return { tableOk: false };
-  const write = await supabaseFetch(`/rest/v1/device_bans?${filter}`, {
-    method: "PATCH",
-    service: true,
-    body: { revoked_at: now, revoked_by: revokedBy, updated_at: now },
-  });
+  const write = await supabaseFetch(
+    `/rest/v1/device_bans?device_id=eq.${encodeURIComponent(deviceId)}`,
+    {
+      method: "PATCH",
+      service: true,
+      body: { revoked_at: now, revoked_by: revokedBy, updated_at: now },
+    }
+  );
   return { tableOk: write.ok };
 }
 

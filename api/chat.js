@@ -39,7 +39,6 @@ const {
   sameOrigin,
   applyCors,
 } = require("./_admin.js");
-const { moderateAndMaybeBan } = require("./_moderation.js");
 
 const SYSTEM_PROMPT = [
   "You are ShivanshAI, a thoughtful, private AI assistant.",
@@ -189,27 +188,6 @@ function cleanMessages(input, limits = {}) {
     out.push({ role, content });
   }
   return out.length ? out : null;
-}
-
-/* Snapshot the whole conversation the browser sent so a ban can keep
-   the context that led to the flagged message. This is intentionally
-   larger than the model window: the owner should see earlier turns
-   even when the model only receives the latest ones. */
-function transcriptFrom(input) {
-  if (!Array.isArray(input)) return [];
-  const out = [];
-  let total = 0;
-  for (const raw of input.slice(-200)) {
-    if (!raw || typeof raw.content !== "string") continue;
-    const role = raw.role === "assistant" ? "assistant" : raw.role === "user" ? "user" : null;
-    if (!role) continue;
-    const content = raw.content.trim();
-    if (!content) continue;
-    if (content.length > 12_000 || total + content.length > 150_000) break;
-    total += content.length;
-    out.push({ role, content });
-  }
-  return out;
 }
 
 module.exports = async function handler(req, res) {
@@ -385,32 +363,10 @@ module.exports = async function handler(req, res) {
     return json(res, 400, { error: "Send a message first." });
   }
 
-  // Optional page context for agent mode (from extension). Kept out of moderation.
+  // Optional page context for agent mode (from extension).
   let pageContext = '';
   if (agentMode && typeof body.pageContext === 'string') {
     pageContext = body.pageContext.trim().slice(0, 120000);
-  }
-
-  // Automatic moderation: a clear violation bans the sender on the
-  // spot, scaled by severity, before the message reaches the model.
-  const transcript = transcriptFrom(body.messages);
-  const autoBan = await moderateAndMaybeBan({
-    messages,
-    transcript,
-    userId: viewer.userId,
-    email: viewer.email,
-    ip: viewer.ip,
-    deviceId: viewer.deviceId,
-  });
-  if (autoBan) {
-    return json(res, 403, {
-      error: "You've been banned from ShivanshAI by its Moderation team.",
-      code: "banned",
-      scope: autoBan.scope || "account",
-      reason: autoBan.reason || "",
-      permanent: Boolean(autoBan.permanent),
-      expiresAt: autoBan.expiresAt || null,
-    });
   }
 
   const system = agentMode

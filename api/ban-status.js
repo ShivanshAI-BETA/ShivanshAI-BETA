@@ -47,7 +47,6 @@ function bannedPayload(scope, ban, signedIn) {
     banned: true,
     scope,
     reason: ban.reason || "",
-    evidence: ban.evidence || "",
     permanent: Boolean(ban.permanent),
     expiresAt: ban.expiresAt || null,
     bannedAt: ban.bannedAt || null,
@@ -139,7 +138,6 @@ module.exports = async function handler(req, res) {
     ? (await banForUser(user)) || {
         active: true,
         reason: "",
-        evidence: "",
         bannedAt: null,
         expiresAt: user.banned_until || null,
         permanent: false,

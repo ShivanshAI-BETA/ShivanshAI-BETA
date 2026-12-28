@@ -17,8 +17,6 @@
      unban_ip        revoke an IP ban immediately
      ban_device      ban a browser's device id for a set time or permanently
      unban_device    revoke a device ban immediately
-     appeal_detail   one appeal ticket with its saved chat transcript
-     resolve_appeal  lift or keep an automatic-moderation ban after review
      delete_user     remove an account and its data (email-confirmed)
    ========================================================= */
 
@@ -121,10 +119,9 @@ async function loadChatsForUser(userId) {
   return chats.map((chat) => ({ ...chat, messages: byChat.get(chat.id) || [] }));
 }
 
-/* Lift every ban row written for the same offense. Automatic moderation
-   stamps the account/IP ban and the device ban with one timestamp, so
-   revoking any of them clears the whole set. Manual bans only revoke
-   rows they actually wrote at that instant. */
+/* Lift every ban row written at the same instant. An account or IP ban
+   writes sibling device rows with the same timestamp, so revoking one
+   clears the whole set. */
 async function revokeBansAt(
   bannedAt,
   revokedBy,
@@ -286,7 +283,6 @@ module.exports = async function handler(req, res) {
         ipBansRes,
         deviceBansRes,
         accountDevicesRes,
-        appealsRes,
         accountCount,
         chatCount,
         messageCount,
@@ -317,10 +313,6 @@ module.exports = async function handler(req, res) {
           "/rest/v1/account_devices?select=*&order=last_seen.desc&limit=5000",
           { service: true }
         ),
-        supabaseFetch(
-          "/rest/v1/ban_appeals?select=*&order=created_at.desc&limit=300",
-          { service: true }
-        ),
         countRows("profiles"),
         countRows("chats"),
         countRows("messages"),
@@ -337,8 +329,6 @@ module.exports = async function handler(req, res) {
       const accountDeviceRows = Array.isArray(accountDevicesRes.data)
         ? accountDevicesRes.data
         : [];
-      const appealRows = Array.isArray(appealsRes.data) ? appealsRes.data : [];
-      const appealsReady = Boolean(appealsRes.ok);
       const devicesReady = Boolean(accountDevicesRes.ok);
 
       const chatsByUser = new Map();
@@ -404,9 +394,9 @@ module.exports = async function handler(req, res) {
         devicesByUser.set(device.user_id, list);
       }
 
-      // An automatic ban writes an account/IP row and a device row with
-      // the same timestamp. Count that offense once in the "Banned"
-      // total, but still count a device banned on its own.
+      // An account/IP ban also writes sibling device rows with the same
+      // timestamp. Count that ban once in the "Banned" total, but still
+      // count a device banned on its own.
       const primaryStamps = new Set(
         [...bansByUser.values(), ...ipBans.values()]
           .map((ban) => ban.bannedAt)
@@ -431,13 +421,8 @@ module.exports = async function handler(req, res) {
           bannedAccounts: bansByUser.size,
           bannedIps: ipBans.size,
           bannedDevices: deviceBans.size,
-          openAppeals: appealRows.filter((row) => row.status === "open").length,
         },
-        appealsReady,
         devicesReady,
-        // Transcripts are large; the ticket detail endpoint loads one
-        // at a time.
-        appeals: appealRows.map(({ transcript, ...appeal }) => appeal),
         users: users.map((user) => ({
           ...safeUser(user),
           chats: chatsByUser.get(user.id) || [],
@@ -839,167 +824,6 @@ module.exports = async function handler(req, res) {
       }
 
       return json(res, 200, { ok: true, deviceId });
-    }
-
-    if (action === "appeal_detail") {
-      const appealId = String(body?.appealId || "").trim();
-      if (!/^[a-f0-9-]{36}$/i.test(appealId)) {
-        return json(res, 400, { error: "Missing or invalid ticket id." });
-      }
-      const appealRes = await supabaseFetch(
-        `/rest/v1/ban_appeals?select=*&id=eq.${encodeURIComponent(appealId)}&limit=1`,
-        { service: true }
-      );
-      if (!appealRes.ok) {
-        return json(res, 404, { error: "This ticket could not be loaded." });
-      }
-      const appeal = Array.isArray(appealRes.data) ? appealRes.data[0] : null;
-      if (!appeal) return json(res, 404, { error: "Ticket not found." });
-      return json(res, 200, { ok: true, appeal });
-    }
-
-    if (action === "resolve_appeal") {
-      const appealId = String(body?.appealId || "").trim();
-      const decision =
-        body?.decision === "accept"
-          ? "accept"
-          : body?.decision === "deny"
-            ? "deny"
-            : "";
-      const decisionNote = String(body?.decisionNote || "").trim().slice(0, 300);
-      if (!/^[a-f0-9-]{36}$/i.test(appealId)) {
-        return json(res, 400, { error: "Missing or invalid ticket id." });
-      }
-      if (!decision) {
-        return json(res, 400, {
-          error: "Choose whether to lift the ban or keep it.",
-        });
-      }
-
-      const appealRes = await supabaseFetch(
-        `/rest/v1/ban_appeals?select=*&id=eq.${encodeURIComponent(appealId)}&limit=1`,
-        { service: true }
-      );
-      if (!appealRes.ok) {
-        return json(res, 500, {
-          error:
-            "Could not read tickets. Run supabase-appeals.sql in Supabase, then try again.",
-        });
-      }
-      const appeal = Array.isArray(appealRes.data) ? appealRes.data[0] : null;
-      if (!appeal) return json(res, 404, { error: "Ticket not found." });
-      if (appeal.status !== "open") {
-        return json(res, 409, { error: "This ticket was already resolved." });
-      }
-      if (
-        (appeal.scope === "account" &&
-          !/^[a-f0-9-]{36}$/i.test(String(appeal.user_id || ""))) ||
-        (appeal.scope === "ip" && !isIpLike(appeal.ip)) ||
-        (appeal.scope === "device" &&
-          !normalizeDeviceId(appeal.device_id)) ||
-        (appeal.scope !== "account" &&
-          appeal.scope !== "ip" &&
-          appeal.scope !== "device")
-      ) {
-        return json(res, 400, { error: "This ticket has an invalid subject." });
-      }
-
-      // Accepting a ticket must only lift the ban the owner actually
-      // reviewed. If the account, IP, or device was banned again since
-      // the ticket was filed, stop and let the owner look first.
-      if (decision === "accept" && appeal.ban_banned_at) {
-        const current =
-          appeal.scope === "ip"
-            ? await ipBanForIp(appeal.ip)
-            : appeal.scope === "device"
-              ? await deviceBanForId(appeal.device_id)
-              : /^[a-f0-9-]{36}$/i.test(String(appeal.user_id || ""))
-                ? await banForUser({ id: appeal.user_id })
-                : null;
-        const reviewedAt = new Date(appeal.ban_banned_at).getTime();
-        const currentAt = current?.bannedAt
-          ? new Date(current.bannedAt).getTime()
-          : 0;
-        if (currentAt && reviewedAt && currentAt !== reviewedAt) {
-          return json(res, 409, {
-            error:
-              "This account, network, or device has been banned again since the ticket was filed. Review the current ban before lifting it.",
-          });
-        }
-      }
-
-      let unbanWarning = "";
-      if (decision === "accept") {
-        if (appeal.scope === "ip") {
-          const result = await revokeIpBan(normalizeIp(appeal.ip), admin.email);
-          if (!result.tableOk) {
-            return json(res, 500, {
-              error:
-                "The ticket is still open, but the IP ban could not be cleared. Run supabase-ip-bans.sql, then try again.",
-            });
-          }
-        } else if (appeal.scope === "device") {
-          const result = await revokeDeviceBan(
-            appeal.device_id,
-            admin.email
-          );
-          if (!result.tableOk) {
-            return json(res, 500, {
-              error:
-                "The ticket is still open, but the device ban could not be cleared. Run supabase-device-bans.sql, then try again.",
-            });
-          }
-        } else {
-          const result = await revokeAccountBan(appeal.user_id, admin.email);
-          if (!result.tableOk) {
-            return json(res, 500, {
-              error:
-                "The ticket is still open, but the ban could not be cleared. Run supabase-bans.sql, then try again.",
-            });
-          }
-          if (!result.authOk) {
-            unbanWarning =
-              "The app ban is cleared, but the Supabase sign-in block could not be removed.";
-          }
-        }
-
-        // One automatic ban writes an account/IP row plus a device row
-        // at the same instant. Lifting the reviewed ban lifts the whole
-        // set so the person is not left blocked on their browser.
-        await revokeBansAt(appeal.ban_banned_at, admin.email, {
-          includeAccounts: true,
-          includeIp: true,
-          includeDevices: true,
-        });
-      }
-
-      const now = new Date().toISOString();
-      const write = await supabaseFetch(
-        `/rest/v1/ban_appeals?id=eq.${encodeURIComponent(appealId)}`,
-        {
-          method: "PATCH",
-          service: true,
-          body: {
-            status: decision === "accept" ? "accepted" : "denied",
-            resolved_at: now,
-            resolved_by: admin.email,
-            decision_note: decisionNote,
-            updated_at: now,
-          },
-        }
-      );
-      if (!write.ok) {
-        return json(res, 500, {
-          error:
-            "Could not update the ticket. Run supabase-appeals.sql in Supabase, then try again.",
-        });
-      }
-
-      return json(res, 200, {
-        ok: true,
-        status: decision === "accept" ? "accepted" : "denied",
-        unbanWarning,
-      });
     }
 
     if (action === "delete_user") {

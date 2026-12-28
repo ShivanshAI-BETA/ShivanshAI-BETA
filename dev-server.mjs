@@ -39,7 +39,6 @@ const image = require("./api/image.js");
 const admin = require("./api/admin.js");
 const guestSync = require("./api/guest-sync.js");
 const banStatus = require("./api/ban-status.js");
-const appeal = require("./api/appeal.js");
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -78,9 +77,6 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === "/api/ban-status") {
     return banStatus(req, res);
-  }
-  if (url.pathname === "/api/appeal") {
-    return appeal(req, res);
   }
 
   let file = decodeURIComponent(url.pathname);
