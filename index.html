@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="ShivanshAI is a private AI chat workspace for thinking out loud. Ask, draft, plan, and keep the thread." />
-  <meta name="theme-color" content="#050506" />
+  <meta name="theme-color" content="#c9ddf5" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050506'/%3E%3Crect x='21' y='21' width='22' height='22' rx='6' fill='%23f4f4f5'/%3E%3C/svg%3E" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ShivanshAI — A private room to think out loud" />
@@ -14,333 +14,496 @@
   <title>ShivanshAI — A private room to think out loud</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="auth.css" />
   <link rel="stylesheet" href="landing.css" />
   <script>document.documentElement.classList.add("js");</script>
 </head>
 <body class="landing-page">
-  <a class="skip-link" href="#stage">Skip to content</a>
-
-  <div class="scene-bg" aria-hidden="true"></div>
-  <canvas id="scene" aria-hidden="true"></canvas>
-  <div class="scene-lamp" id="sceneLamp" aria-hidden="true"></div>
-  <div class="scene-vignette" aria-hidden="true"></div>
-  <div class="scene-grain" aria-hidden="true"></div>
-  <div class="sweep" id="sweep" aria-hidden="true"></div>
-  <div class="timeline" aria-hidden="true"><span id="timelineBar"></span></div>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-head" id="siteHead">
-    <div class="head-inner">
-      <a class="landing-brand" href="index.html" aria-label="ShivanshAI home">
-        <span class="landing-mark" aria-hidden="true"></span>
-        <span class="landing-word">ShivanshAI</span>
+    <div class="wrap head-inner">
+      <a class="l-brand" href="index.html" aria-label="ShivanshAI home">
+        <span class="l-mark" aria-hidden="true"><span></span></span>
+        <span class="l-word">ShivanshAI</span>
       </a>
 
-      <nav class="site-nav" id="siteNav" aria-label="Scenes">
-        <a href="#what" data-go="what">What it does</a>
-        <a href="#thread" data-go="thread">The thread</a>
-        <a href="#examples" data-go="examples">Examples</a>
-        <a href="#how" data-go="how">How it works</a>
+      <nav class="site-nav" id="siteNav" aria-label="Primary">
+        <a href="#what" data-nav>What it does</a>
+        <a href="#how" data-nav>How it works</a>
+        <a href="#features" data-nav>Features</a>
+        <a href="#faq" data-nav>FAQ</a>
+        <a class="nav-login" href="signup.html?mode=login" data-login-link>Log in</a>
       </nav>
 
       <div class="head-actions">
         <a class="head-login" href="signup.html?mode=login" data-login-link>Log in</a>
         <a class="head-cta" href="signup.html" data-primary-link>
           <span data-primary-label>Start free</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
         </a>
-        <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="siteNav">
+        <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="siteNav">
           <span></span><span></span>
         </button>
       </div>
     </div>
   </header>
 
-  <main class="stage" id="stage" data-dir="fwd" tabindex="-1">
-    <!-- 01 — THE ROOM -->
-    <section class="scene is-active" id="room" data-scene="room" data-label="The room" aria-label="The room">
-      <div class="scene-inner hero-inner">
+  <main id="main">
+    <!-- ============================== HERO ============================== -->
+    <section class="hero" id="top" aria-labelledby="heroTitle">
+      <div class="hero-sky" aria-hidden="true">
+        <span class="cloud cloud-1"></span>
+        <span class="cloud cloud-2"></span>
+        <span class="cloud cloud-3"></span>
+        <span class="cloud cloud-4"></span>
+        <svg class="hero-peaks" viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" focusable="false">
+          <defs>
+            <linearGradient id="peakA" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#9db6d4" stop-opacity=".62" />
+              <stop offset=".72" stop-color="#d5e1ef" stop-opacity=".35" />
+              <stop offset="1" stop-color="#f6f8fb" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="peakB" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#b3c8e0" stop-opacity=".7" />
+              <stop offset=".75" stop-color="#dfe9f4" stop-opacity=".35" />
+              <stop offset="1" stop-color="#f6f8fb" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path d="M0 520V342l58-44 46 40 74-104 62 84 38-28 60 92 66 46v92Z" fill="url(#peakA)" />
+          <path d="M142 276l20 28 16-12 22 30-38 8-44-26Z" fill="#ffffff" opacity=".7" />
+          <path d="M1440 520V316l-70-54-40 48-78-96-56 78-38-22-68 100-54 54v96Z" fill="url(#peakB)" />
+          <path d="M1288 264l-18 26-14-14-22 28 38 8 40-24Z" fill="#ffffff" opacity=".65" />
+        </svg>
+      </div>
+
+      <div class="wrap hero-stage">
         <div class="hero-copy">
-          <h1 class="hero-title" data-split>
-            A private room to think out loud.
-          </h1>
-
-          <p class="hero-sub">
-            ShivanshAI is a chat workspace for the thinking you do alone.
-            <span class="hero-sub-more">Ask a question, draft the difficult message, then pick the thread up tomorrow.</span>
+          <h1 class="display hero-title" id="heroTitle">A private room to <em>think out loud.</em></h1>
+          <p class="lede hero-lede">
+            ShivanshAI is a chat workspace for the thinking you do alone. Ask a question, draft the difficult message, then pick the thread up tomorrow.
           </p>
-
           <div class="hero-actions">
-            <a class="btn btn-primary" href="signup.html" data-primary-link data-magnetic>
+            <a class="btn btn-primary" href="signup.html" data-primary-link>
               <span data-primary-label>Start a thread</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
             </a>
-            <button class="btn btn-ghost" type="button" data-go="thread" data-magnetic>See a thread</button>
+            <a class="btn btn-glass" href="#how">See how it works</a>
           </div>
-
-          <p class="hero-now">
-            <span class="now-dot" aria-hidden="true"></span>
-            <span class="now-label">In the room</span>
-            <span class="now-words" id="nowWords" aria-live="off">
-              <span class="now-word is-on">rewriting the intro to a talk</span>
-              <span class="now-word">untangling a decision</span>
-              <span class="now-word">planning a week that won't collapse</span>
-              <span class="now-word">naming a studio</span>
-              <span class="now-word">writing the message they keep deleting</span>
-            </span>
-          </p>
+          <p class="fine hero-fine">Google or email sign-in. Private by default.</p>
         </div>
 
-        <div class="hero-thread" data-tilt>
-          <article class="thread" aria-label="Example conversation with ShivanshAI">
-            <header class="thread-head">
-              <span class="thread-title">Intro for the Thursday talk</span>
-              <span class="thread-state">Only you</span>
-            </header>
+        <div class="hero-chips" aria-hidden="true">
+          <div class="chip chip-1">
+            <span class="chip-dot sage"></span>
+            <div><strong>Intro for the Thursday talk</strong><small>12 messages · today</small></div>
+          </div>
+          <div class="chip chip-2">
+            <span class="chip-dot amber"></span>
+            <div><strong>Kitchen budget, honestly</strong><small>Saved Sunday</small></div>
+          </div>
+          <div class="chip chip-3">
+            <span class="chip-dot lilac"></span>
+            <div><strong>A name for the studio</strong><small>21 messages · last week</small></div>
+          </div>
+          <div class="chip chip-4">
+            <span class="chip-dot ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+            <div><strong>Only you</strong><small>Private to your account</small></div>
+          </div>
+        </div>
 
-            <div class="thread-body">
-              <div class="turn turn-user">
-                <p>I'm rewriting the intro to my talk. It keeps sounding like a LinkedIn post.</p>
-              </div>
+        <div class="hero-window">
+          <div class="window">
+            <div class="window-bar" aria-hidden="true">
+              <span class="window-dots"><i></i><i></i><i></i></span>
+              <span class="window-url">shivanshai-beta.vercel.app/app</span>
+              <span class="window-bar-space"></span>
+            </div>
+            <div class="window-shot">
+              <div class="appmock" role="img" aria-label="The ShivanshAI workspace showing a saved thread titled Intro for the Thursday talk">
+                <aside class="am-side" aria-hidden="true">
+                  <div class="am-brand">
+                    <span class="am-mark"><span></span></span>
+                    <span>ShivanshAI</span>
+                  </div>
+                  <div class="am-new">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>New chat</span>
+                    <kbd>⌘ K</kbd>
+                  </div>
+                  <div class="am-search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+                    <span>Search chats</span>
+                  </div>
+                  <p class="am-section">Threads</p>
+                  <ul class="am-list">
+                    <li class="is-on"><span>Intro for the Thursday talk</span><em>Today</em></li>
+                    <li><span>Kitchen budget, honestly</span><em>Sun</em></li>
+                    <li><span>A name for the studio</span><em>Fri</em></li>
+                    <li><span>Notes from the call with Priya</span><em>Wed</em></li>
+                    <li><span>Why the second draft is slower</span><em>Mon</em></li>
+                  </ul>
+                  <div class="am-user">
+                    <span class="am-avatar">S</span>
+                    <span><strong>Shivansh</strong><small>Private workspace</small></span>
+                  </div>
+                </aside>
 
-              <div class="turn turn-ai">
-                <p class="turn-label"><span class="turn-mark" aria-hidden="true"></span>ShivanshAI</p>
-                <p class="type-line" data-type="Open with the part you're afraid to say. Everything after it can be plain.">Open with the part you're afraid to say. Everything after it can be plain.</p>
-                <div class="rewrite">
-                  <p>Most of what I know about shipping software, I learned from the two years it went badly.</p>
+                <div class="am-main" aria-hidden="true">
+                  <header class="am-head">
+                    <div>
+                      <p class="am-title">Intro for the Thursday talk</p>
+                      <p class="am-sub">12 messages · saved today</p>
+                    </div>
+                    <div class="am-head-right">
+                      <span class="am-model">ShivanshAI <b>1.1</b></span>
+                      <span class="am-private"><i></i>Only you</span>
+                    </div>
+                  </header>
+
+                  <div class="am-chat">
+                    <div class="am-thread-card">
+                      <div class="am-msg">
+                        <span class="am-msg-avatar user">S</span>
+                        <div class="am-msg-body">
+                          <p class="am-msg-name">You</p>
+                          <p class="am-msg-text">I'm rewriting the intro to my talk. It keeps sounding like a LinkedIn post.</p>
+                        </div>
+                      </div>
+
+                      <div class="am-msg">
+                        <span class="am-msg-avatar ai"><span class="am-mark xs"><span></span></span></span>
+                        <div class="am-msg-body">
+                          <p class="am-msg-name">ShivanshAI</p>
+                          <p class="am-msg-text am-type type-line" data-type="Open with the part you're afraid to say. Everything after it can be plain.">Open with the part you're afraid to say. Everything after it can be plain.</p>
+                          <div class="am-quote">
+                            <p>Most of what I know about shipping software, I learned from the two years it went badly.</p>
+                          </div>
+                          <p class="am-msg-note">Then go straight into the three lessons. The first line carries the weight, so the rest doesn't have to.</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="am-composer">
+                    <span>Ask a follow-up</span>
+                    <span class="am-send">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+                    </span>
+                  </div>
                 </div>
-                <p class="turn-note">Then go straight into the three lessons. The first line carries the weight, so the rest doesn't have to.</p>
               </div>
-            </div>
-
-            <div class="thread-composer">
-              <span>Ask a follow-up</span>
-              <span class="thread-send" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
-              </span>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 02 — WHAT IT DOES -->
-    <section class="scene" id="what" data-scene="what" data-label="What it does" aria-label="What it does" aria-hidden="true" inert>
-      <div class="scene-inner what-inner">
-        <div class="scene-head">
-          <h2 data-enter style="--i:0">Quiet where it counts.</h2>
-          <p class="scene-sub" data-enter style="--i:1">Four things the workspace does, and nothing it doesn't.</p>
-        </div>
-
-        <div class="what-grid">
-          <article class="feature" data-enter style="--i:2">
-            <span class="feature-index">01</span>
-            <h3>Private by default</h3>
-            <p>Every thread is yours, closed to everyone else down to the database row.</p>
-          </article>
-
-          <article class="feature" data-enter style="--i:3">
-            <span class="feature-index">02</span>
-            <h3>It keeps the thread</h3>
-            <p>Saved with their context, so tomorrow starts where today stopped.</p>
-          </article>
-
-          <article class="feature" data-enter style="--i:4">
-            <span class="feature-index">03</span>
-            <h3>One account, any screen</h3>
-            <p>Start on your phone, finish on your laptop. The same thread is waiting.</p>
-          </article>
-
-          <article class="feature" data-enter style="--i:5">
-            <span class="feature-index">04</span>
-            <h3>Nothing else in the room</h3>
-            <p>No feed, no strangers' prompts, no notifications pulling you away.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 03 — THE THREAD -->
-    <section class="scene" id="thread" data-scene="thread" data-label="The thread" aria-label="The thread" aria-hidden="true" inert>
-      <div class="scene-inner thread-inner">
-        <div class="scene-head thread-head-copy">
-          <h2 data-enter style="--i:0">The thread keeps its place.</h2>
-          <p class="scene-sub" data-enter style="--i:1">Close the tab, switch devices, come back next week. It's still here, with its title and its context.</p>
-          <p class="archive-note" data-enter style="--i:2">Only you can see this list.</p>
-        </div>
-
-        <div class="app-mock" data-enter style="--i:1" aria-label="Example ShivanshAI workspace">
-          <aside class="app-side" aria-hidden="true">
-            <div class="app-side-head">
-              <span class="side-mark"></span>
-              Threads
-            </div>
-            <ul class="app-side-list">
-              <li class="is-on"><span>Intro for the Thursday talk</span><em>Today</em></li>
-              <li><span>Kitchen budget, honestly</span><em>Sun</em></li>
-              <li><span>A name for the studio</span><em>Fri</em></li>
-              <li><span>Notes from the call with Priya</span><em>Wed</em></li>
-              <li><span>Why the second draft is slower</span><em>Mon</em></li>
-            </ul>
-            <div class="app-side-foot">
-              <span class="side-dot" aria-hidden="true"></span>
-              Signed in · only you
-            </div>
-          </aside>
-
-          <div class="app-main">
-            <header class="app-head">
-              <div>
-                <p class="app-title">Intro for the Thursday talk</p>
-                <p class="app-sub">12 messages · last opened today</p>
-              </div>
-              <span class="thread-state">Only you</span>
-            </header>
-
-            <div class="app-body">
-              <div class="turn turn-user">
-                <p>I'm rewriting the intro to my talk. It keeps sounding like a LinkedIn post.</p>
-              </div>
-
-              <div class="turn turn-ai">
-                <p class="turn-label"><span class="turn-mark" aria-hidden="true"></span>ShivanshAI</p>
-                <p class="type-line app-type" data-type="Open with the part you're afraid to say. Everything after it can be plain.">Open with the part you're afraid to say. Everything after it can be plain.</p>
-                <div class="rewrite">
-                  <p>Most of what I know about shipping software, I learned from the two years it went badly.</p>
-                </div>
-                <p class="turn-note">Then go straight into the three lessons. The first line carries the weight, so the rest doesn't have to.</p>
-              </div>
-            </div>
-
-            <div class="app-composer">
-              <span>Ask a follow-up</span>
-              <span class="thread-send" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
-              </span>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 04 — EXAMPLES -->
-    <section class="scene" id="examples" data-scene="examples" data-label="Examples" aria-label="Examples" aria-hidden="true" inert>
-      <div class="scene-inner examples-inner">
-        <div class="scene-head">
-          <h2 data-enter style="--i:0">The things people bring in.</h2>
-          <p class="scene-sub" data-enter style="--i:1">Not prompts for a demo. The message they keep deleting.</p>
+    <!-- ============================== WHAT IT DOES ============================== -->
+    <section class="strip" id="what" aria-labelledby="stripTitle">
+      <div class="wrap reveal">
+        <h2 class="strip-title" id="stripTitle">Quiet where it <em>counts</em>.</h2>
+        <ul class="pill-row" role="list">
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            Private by default
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16v9H9l-5 3.5v-12.5Z"/><path d="M8 10.5h8M8 13h5"/></svg>
+            Keeps the thread
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="10" rx="2"/><rect x="14" y="10" width="7" height="9" rx="1.6"/><path d="M7 19h5"/></svg>
+            One account, any screen
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></svg>
+            Nothing else in the room
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================== HOW IT WORKS ============================== -->
+    <section class="steps" id="how" aria-labelledby="stepsTitle">
+      <div class="steps-band">
+        <span class="band-cloud band-cloud-1" aria-hidden="true"></span>
+        <span class="band-cloud band-cloud-2" aria-hidden="true"></span>
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2 id="stepsTitle">Three steps, then it's <em>out of the way</em>.</h2>
+            <p>No setup ritual. Sign in, start talking, and pick the thread up whenever you come back.</p>
+          </div>
+
+          <div class="step-grid">
+            <article class="step-card reveal" style="--r:1">
+              <span class="step-num">1</span>
+              <h3>Sign in</h3>
+              <p>Use Google or your email. It takes a few seconds.</p>
+              <div class="step-visual" aria-hidden="true">
+                <div class="mini-panel">
+                  <div class="mini-choice is-on"><span class="mini-dot">G</span><span>Continue with Google</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg></div>
+                  <div class="mini-choice"><span class="mini-dot">@</span><span>Continue with email</span></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="step-card reveal" style="--r:2">
+              <span class="step-num">2</span>
+              <h3>Ask</h3>
+              <p>Draft the message, plan the week, untangle the decision. Start with the messy version.</p>
+              <div class="step-visual" aria-hidden="true">
+                <div class="mini-panel">
+                  <div class="mini-bubble user">It keeps sounding like a LinkedIn post.</div>
+                  <div class="mini-bubble ai"><span class="mini-mark"></span><p>Open with the part you're afraid to say.</p></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="step-card reveal" style="--r:3">
+              <span class="step-num">3</span>
+              <h3>Come back</h3>
+              <p>The thread is saved with its context, ready when you are.</p>
+              <div class="step-visual" aria-hidden="true">
+                <div class="mini-panel">
+                  <div class="mini-thread is-on"><span><i></i>Intro for the Thursday talk</span><em>Today</em></div>
+                  <div class="mini-thread"><span><i></i>Kitchen budget, honestly</span><em>Sun</em></div>
+                  <div class="mini-thread"><span><i></i>A name for the studio</span><em>Fri</em></div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== FEATURES ============================== -->
+    <section class="features" id="features" aria-labelledby="featuresTitle">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <h2 id="featuresTitle">One room for the thinking you <em>do alone</em>.</h2>
+          <p>Four things the workspace does, and nothing it doesn't.</p>
         </div>
 
-        <div class="example-grid">
-          <article class="example" data-enter style="--i:2">
-            <p class="example-quote">“It keeps sounding like a LinkedIn post.”</p>
-            <div class="example-foot">
-              <span class="example-title">Intro for the Thursday talk</span>
-              <span class="example-meta">12 messages · today</span>
+        <div class="feature-rows">
+          <article class="feature-row reveal">
+            <div class="feature-copy">
+              <h2>The thread keeps <em>its place</em>.</h2>
+              <p>Close the tab, switch devices, come back next week. It's still here, with its title and its context.</p>
+              <ul class="check-list">
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Saved with the context that made it useful</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Titled and easy to find again</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Only you can see the list</li>
+              </ul>
+            </div>
+            <div class="feature-art art-sky" aria-hidden="true">
+              <div class="art-panel">
+                <div class="art-panel-head"><span>Your threads</span><span>5 saved</span></div>
+                <div class="art-row is-on"><span class="art-dot sage"></span><div><strong>Intro for the Thursday talk</strong><small>12 messages · today</small></div><em>Today</em></div>
+                <div class="art-row"><span class="art-dot amber"></span><div><strong>Kitchen budget, honestly</strong><small>8 messages · Sunday</small></div><em>Sun</em></div>
+                <div class="art-row"><span class="art-dot lilac"></span><div><strong>A name for the studio</strong><small>21 messages · last week</small></div><em>Fri</em></div>
+                <div class="art-row"><span class="art-dot coral"></span><div><strong>Notes from the call with Priya</strong><small>6 messages · last week</small></div><em>Wed</em></div>
+                <div class="art-row"><span class="art-dot blue"></span><div><strong>Why the second draft is slower</strong><small>9 messages · Monday</small></div><em>Mon</em></div>
+              </div>
+              <div class="art-chip"><span class="chip-dot ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><div><strong>Only you</strong><small>Private to your account</small></div></div>
             </div>
           </article>
 
-          <article class="example" data-enter style="--i:3">
-            <p class="example-quote">“We have four thousand left for the kitchen.”</p>
-            <div class="example-foot">
-              <span class="example-title">Kitchen budget, honestly</span>
-              <span class="example-meta">8 messages · Sunday</span>
+          <article class="feature-row is-flip reveal" id="examples">
+            <div class="feature-copy">
+              <h2>The things people <em>bring in</em>.</h2>
+              <p>Not prompts for a demo. The message they keep deleting.</p>
+              <ul class="check-list">
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Rewriting the intro to a talk</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>An honest look at the kitchen budget</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>A name that sounds like the studio</li>
+              </ul>
+            </div>
+            <div class="feature-art art-peach" aria-hidden="true">
+              <div class="quote-stack">
+                <div class="quote-card">
+                  <p>“It keeps sounding like a LinkedIn post.”</p>
+                  <div class="quote-foot"><strong>Intro for the Thursday talk</strong><span>12 messages · today</span></div>
+                </div>
+                <div class="quote-card">
+                  <p>“We have four thousand left for the kitchen.”</p>
+                  <div class="quote-foot"><strong>Kitchen budget, honestly</strong><span>8 messages · Sunday</span></div>
+                </div>
+                <div class="quote-card">
+                  <p>“Nothing we've tried sounds like us.”</p>
+                  <div class="quote-foot"><strong>A name for the studio</strong><span>21 messages · last week</span></div>
+                </div>
+              </div>
             </div>
           </article>
 
-          <article class="example" data-enter style="--i:4">
-            <p class="example-quote">“Nothing we've tried sounds like us.”</p>
-            <div class="example-foot">
-              <span class="example-title">A name for the studio</span>
-              <span class="example-meta">21 messages · last week</span>
+          <article class="feature-row reveal">
+            <div class="feature-copy">
+              <h2>One account, <em>any screen</em>.</h2>
+              <p>Start on your phone, finish on your laptop. The same thread is waiting.</p>
+              <ul class="check-list">
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Works in any modern browser</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Your threads follow your account</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Nothing to install</li>
+              </ul>
+            </div>
+            <div class="feature-art art-lilac" aria-hidden="true">
+              <div class="phone">
+                <div class="phone-screen">
+                  <span class="phone-notch"></span>
+                  <div class="phone-head">
+                    <span class="phone-brand"><span class="am-mark xs"><span></span></span>ShivanshAI</span>
+                    <span class="phone-badge">Only you</span>
+                  </div>
+                  <p class="phone-title">Intro for the Thursday talk</p>
+                  <div class="phone-thread">
+                    <p class="phone-user">I'm rewriting the intro to my talk. It keeps sounding like a LinkedIn post.</p>
+                    <div class="phone-ai">
+                      <span class="am-mark xs"><span></span></span>
+                      <p>Open with the part you're afraid to say.</p>
+                    </div>
+                    <div class="phone-quote">Most of what I know about shipping software, I learned from the two years it went badly.</div>
+                  </div>
+                  <div class="phone-composer"><span>Ask a follow-up</span><i>↑</i></div>
+                </div>
+              </div>
+              <div class="art-chip phone-chip"><span class="chip-dot sage"></span><div><strong>Saved to your account</strong><small>Same thread, any screen</small></div></div>
+            </div>
+          </article>
+
+          <article class="feature-row is-flip reveal">
+            <div class="feature-copy">
+              <h2>Nothing else in <em>the room</em>.</h2>
+              <p>No feed, no strangers' prompts, no notifications pulling you away. Every thread is yours, closed to everyone else down to the database row.</p>
+              <ul class="check-list">
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>Private by default</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>No feed, no social layer</li>
+                <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>No notifications</li>
+              </ul>
+            </div>
+            <div class="feature-art art-mint" aria-hidden="true">
+              <div class="room-card">
+                <div class="room-head">
+                  <span class="room-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+                  <div><strong>Your room</strong><small>Visible to you only</small></div>
+                </div>
+                <div class="room-row"><span>Feed</span><em>Off</em></div>
+                <div class="room-row"><span>Strangers' prompts</span><em>Off</em></div>
+                <div class="room-row"><span>Notifications</span><em>Off</em></div>
+                <p class="room-foot">Closed to everyone else down to the database row.</p>
+              </div>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- 05 — HOW IT WORKS -->
-    <section class="scene" id="how" data-scene="how" data-label="How it works" aria-label="How it works" aria-hidden="true" inert>
-      <div class="scene-inner how-inner">
-        <div class="scene-head">
-          <h2 data-enter style="--i:0">Three steps, then it's out of the way.</h2>
+    <!-- ============================== FAQ ============================== -->
+    <section class="faq" id="faq" aria-labelledby="faqTitle">
+      <div class="wrap faq-in">
+        <div class="section-head faq-head reveal">
+          <h2 id="faqTitle">Questions, <em>answered</em>.</h2>
+          <p>Still curious? The <button type="button" class="text-link" data-legal="terms">Terms of Service</button> and <button type="button" class="text-link" data-legal="privacy">Privacy Policy</button> go deeper.</p>
         </div>
 
-        <ol class="steps">
-          <li data-enter style="--i:1">
-            <span class="step-number">01</span>
-            <h3>Sign in</h3>
-            <p>Use Google or your email. It takes a few seconds.</p>
-          </li>
-          <li data-enter style="--i:2">
-            <span class="step-number">02</span>
-            <h3>Ask</h3>
-            <p>Draft the message, plan the week, untangle the decision. Start with the messy version.</p>
-          </li>
-          <li data-enter style="--i:3">
-            <span class="step-number">03</span>
-            <h3>Come back</h3>
-            <p>The thread is saved with its context, ready when you are.</p>
-          </li>
-        </ol>
+        <div class="faq-list reveal" style="--r:1">
+          <details class="qa">
+            <summary>Do I need an account to start?<span class="qa-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+            <div class="qa-a"><p>Sign in with Google or email in a few seconds. Your threads are saved to your account, so they're here when you come back.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Who can see my threads?<span class="qa-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+            <div class="qa-a"><p>Only you. Each saved thread is tied to your account and closed to everyone else down to the database row.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Does ShivanshAI remember the conversation?<span class="qa-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+            <div class="qa-a"><p>Yes. Each thread is saved with its title, messages and context, so you can pick it up later without starting over.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Can I use it on my phone?<span class="qa-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+            <div class="qa-a"><p>Yes. ShivanshAI runs in any modern browser, and the layout adapts to your screen. Sign in and the same threads are waiting.</p></div>
+          </details>
+          <details class="qa">
+            <summary>What happens to my messages?<span class="qa-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+            <div class="qa-a"><p>They're sent to our AI provider to generate a reply. When you're signed in, your threads are saved to your account. The Privacy Policy has the full detail.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Can I rely on every answer?<span class="qa-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+            <div class="qa-a"><p>ShivanshAI is an AI assistant in beta. Answers are generated automatically and may be incomplete or wrong, so check anything important before you rely on it.</p></div>
+          </details>
+        </div>
       </div>
     </section>
 
-    <!-- 06 — START -->
-    <section class="scene" id="start" data-scene="start" data-label="Start" aria-label="Start a thread" aria-hidden="true" inert>
-      <div class="scene-inner start-inner">
-        <h2 data-enter style="--i:0">Bring the thought you keep circling.</h2>
-        <p class="start-sub" data-enter style="--i:1">Start a thread now. It will be here tomorrow.</p>
-        <div class="start-action" data-enter style="--i:2">
-          <a class="btn btn-primary btn-large" href="signup.html" data-primary-link data-magnetic>
-            <span data-primary-label>Start a thread</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
-          </a>
-          <p class="cta-note">Google or email sign-in. Private by default.</p>
-        </div>
-
-        <div class="start-legal" data-enter style="--i:3">
-          <button type="button" data-legal="terms">Terms</button>
-          <span aria-hidden="true">·</span>
-          <button type="button" data-legal="privacy">Privacy</button>
-          <span class="legal-copy">© <span id="year">2026</span> ShivanshAI</span>
+    <!-- ============================== START ============================== -->
+    <section class="cta" aria-labelledby="ctaTitle">
+      <div class="cta-band">
+        <span class="cta-cloud cta-cloud-1" aria-hidden="true"></span>
+        <span class="cta-cloud cta-cloud-2" aria-hidden="true"></span>
+        <span class="cta-cloud cta-cloud-3" aria-hidden="true"></span>
+        <div class="cta-card reveal">
+          <span class="l-mark cta-mark" aria-hidden="true"><span></span></span>
+          <h2 id="ctaTitle">Bring the thought you keep <em>circling</em>.</h2>
+          <p>Start a thread now. It will be here tomorrow.</p>
+          <div class="cta-actions">
+            <a class="btn btn-primary btn-lg" href="signup.html" data-primary-link>
+              <span data-primary-label>Start a thread</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+            </a>
+          </div>
+          <p class="fine">Google or email sign-in. Private by default.</p>
         </div>
       </div>
     </section>
   </main>
 
-  <div class="scene-ui">
-    <div class="scene-meta" aria-hidden="true">
-      <span class="meta-count"><span id="sceneNum">01</span><span class="meta-sep">/</span>06</span>
-      <span class="meta-label" id="sceneLabel">The room</span>
+  <footer class="footer">
+    <div class="wrap">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="l-brand" href="index.html" aria-label="ShivanshAI home">
+            <span class="l-mark" aria-hidden="true"><span></span></span>
+            <span class="l-word">ShivanshAI</span>
+          </a>
+          <p>A private AI chat workspace for thinking out loud. Your threads stay yours.</p>
+        </div>
+
+        <div class="footer-cols">
+          <div class="footer-col">
+            <h3>Explore</h3>
+            <ul>
+              <li><a href="#what">What it does</a></li>
+              <li><a href="#how">How it works</a></li>
+              <li><a href="#features">Features</a></li>
+              <li><a href="#faq">FAQ</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h3>Account</h3>
+            <ul>
+              <li><a href="signup.html" data-primary-link><span data-primary-label>Start a thread</span></a></li>
+              <li><a href="signup.html?mode=login" data-login-link>Log in</a></li>
+              <li><a href="mailto:privacy@shivanshai.app">Contact</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h3>Legal</h3>
+            <ul>
+              <li><button type="button" class="foot-link" data-legal="terms">Terms of Service</button></li>
+              <li><button type="button" class="foot-link" data-legal="privacy">Privacy Policy</button></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-fine">
+        <span>© <span id="year">2026</span> ShivanshAI · A private room to think out loud.</span>
+        <span>Your threads stay yours.</span>
+      </div>
     </div>
-
-    <nav class="scene-dots" aria-label="Scenes">
-      <button class="scene-dot is-active" type="button" data-go="room" aria-label="The room" aria-current="true"></button>
-      <button class="scene-dot" type="button" data-go="what" aria-label="What it does"></button>
-      <button class="scene-dot" type="button" data-go="thread" aria-label="The thread"></button>
-      <button class="scene-dot" type="button" data-go="examples" aria-label="Examples"></button>
-      <button class="scene-dot" type="button" data-go="how" aria-label="How it works"></button>
-      <button class="scene-dot" type="button" data-go="start" aria-label="Start a thread"></button>
-    </nav>
-
-    <div class="scene-arrows">
-      <button class="scene-btn" id="scenePause" type="button" aria-label="Pause auto-advance" aria-pressed="false">
-        <svg class="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9.5 7v10M14.5 7v10"/></svg>
-        <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M9 6.5v11l9-5.5-9-5.5Z"/></svg>
-      </button>
-      <button class="scene-btn" id="prevScene" type="button" aria-label="Previous scene">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg>
-      </button>
-      <button class="scene-btn" id="nextScene" type="button" aria-label="Next scene">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg>
-      </button>
-    </div>
-  </div>
-
-  <p class="sr-only" id="sceneStatus" aria-live="polite"></p>
+  </footer>
 
   <dialog class="legal-modal" id="legalModal" aria-label="Legal documents">
     <div class="legal-inner">

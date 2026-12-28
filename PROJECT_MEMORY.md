@@ -77,3 +77,8 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 ## 2026-12-28 - Removed automatic moderation (autoban)
 - Removed `api/_moderation.js`, `api/appeal.js`, `supabase-appeals.sql`, the moderation calls in `api/chat.js` and `api/image.js`, the ban appeal UI on `banned.html`, and the Tickets/appeals UI and admin actions.
 - Bans are manual only from the owner console (`banned.html` + `/api/ban-status` remain for manual account/IP/device bans). No message or image prompt is screened automatically.
+
+## 2026-12-28 - Landing page redesign (Docket-inspired, ShivanshAI branding)
+- Replaced the fixed full-viewport six-scene film in `index.html` / `landing.css` / `landing.js` with a scrollable landing page: floating glass header, light sky hero with CSS clouds/peaks, centered Newsreader headline, floating browser-window chat mockup with thread chips, feature strip, 3-step section, alternating feature rows with pastel art cards, FAQ accordion, sky CTA band, and footer.
+- Kept ShivanshAI identity: name, square mark, copy, Newsreader + IBM Plex Sans fonts, monochrome ink accent. No Docket assets or blue accent were copied; sky uses pure CSS/SVG.
+- Preserved legal modal (`legal.js` + `#legalModal`), signed-in link/label swaps (`data-primary-link`/`data-login-link`), Supabase auth-hash forwarding, mobile menu, in-window typewriter, and added scroll reveal + scroll-spy nav. No changes to app/auth/API/ban behavior.

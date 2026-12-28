@@ -16,7 +16,7 @@ No build step, frameworks, or dependencies required.
 
 ## What's included
 
-- A landing page at the root URL built around a live example thread, a saved-thread archive, a quiet feature list, and a CTA
+- A scrollable landing page at the root URL with a sky-and-cloud hero, floating browser-window chat mockup, feature cards, FAQ, and CTA (Newsreader + IBM Plex Sans, monochrome ink)
 - Sidebar with new chat, searchable chat history, and delete chats
 - Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
 - Welcome screen with prompt suggestion cards
