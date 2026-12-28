@@ -67,8 +67,8 @@
       label.textContent = "Open chat";
     });
     document.querySelectorAll("[data-login-link]").forEach((link) => {
-      link.textContent = "Open chat";
-      link.setAttribute("href", "app.html");
+      const item = link.closest("li");
+      (item || link).hidden = true;
     });
   }
 
