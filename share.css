@@ -173,3 +173,35 @@ body.share-page {
   .share-loading-mark { animation: none; }
   .share-open { transition: none; }
 }
+
+/* ================= Mobile shared conversation ================= */
+@media (max-width: 640px) {
+  .share-nav {
+    height: auto;
+    min-height: 58px;
+    padding: env(safe-area-inset-top, 0px) 12px 0;
+    gap: 10px;
+  }
+  .share-brand { padding: 8px 0; min-height: 44px; }
+  .share-brand .brand-name { font-size: 19px; }
+  .share-open { min-height: 44px; padding: 0 13px; font-size: 12.5px; }
+  .share-main { padding: 20px 12px 40px; }
+  .share-doc, .share-error { border-radius: 18px; }
+  .share-doc { padding: 20px 16px; }
+  .share-doc-head { padding-bottom: 18px; }
+  .share-doc h1, .share-error h1 { font-size: 26px; }
+  .share-thread { gap: 20px; padding: 20px 0 4px; }
+  .share-message { gap: 10px; }
+  .share-message .msg-avatar { width: 26px; height: 26px; font-size: 10.5px; }
+  .share-message .msg-name { font-size: 11px; margin-bottom: 4px; }
+  .share-message .msg-text { font-size: 15px; line-height: 1.66; overflow-wrap: anywhere; }
+  .share-message .msg-text p { margin-bottom: 10px; }
+  .share-message .msg-text .chat-image img { max-height: 56vh; border-radius: 14px; }
+  .share-end { margin-top: 22px; padding-top: 22px; }
+  .share-open-strong { min-height: 46px; margin-top: 14px; }
+  .share-error { padding: 28px 18px; }
+  .share-error-actions { width: 100%; gap: 8px; }
+  .share-error-actions .share-open,
+  .share-error-link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .share-footer { padding: 0 16px calc(22px + env(safe-area-inset-bottom, 0px)); line-height: 1.5; }
+}

@@ -47,7 +47,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m13.5 5.5 3 3"/><path d="M18 15v2m0 0v2m0-2h2m-2 0h-2"/></svg>
           <span>AI Humanizer</span>
         </button>
-        <button class="sidebar-link" id="browserUseBtn" type="button">
+        <button class="sidebar-link" id="browserUseBtn" type="button" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/></svg>
           <span>Browser Use</span>
           <span class="sidebar-badge">New</span>
@@ -69,7 +69,7 @@
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn mobile-menu" id="openSidebar" aria-label="Open sidebar" title="Open sidebar">
+          <button class="icon-btn mobile-menu" id="openSidebar" aria-label="Open sidebar" title="Open sidebar" aria-controls="sidebar" aria-expanded="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
           <button class="icon-btn" id="expandSidebar" title="Open sidebar" aria-label="Open sidebar" hidden>
@@ -289,14 +289,25 @@
       <div class="share-head">
         <div>
           <h2 id="browserUseTitle">Browser Use</h2>
-          <p class="share-sub">Download the ShivanshAI extension, load it in Chrome, then connect it to your account.</p>
+          <p class="share-sub" id="browserUseSub">Download the ShivanshAI extension, load it in Chrome, then connect it to your account.</p>
         </div>
         <button type="button" class="icon-btn" id="browserUseClose" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
 
-      <div class="share-workspace">
+      <!-- Phones/tablets: Browser Use needs desktop Chrome. -->
+      <div class="browseruse-mobile" id="browserUseMobileNotice" hidden>
+        <span class="browseruse-device" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        </span>
+        <h3>Use this on a computer</h3>
+        <p>Browser Use runs through the ShivanshAI Chrome extension, so it only works on desktop Chrome. Open ShivanshAI on a computer to download and connect it.</p>
+        <p class="browseruse-mobile-hint">On this device you can still chat, keep your history, and use AI Humanizer.</p>
+        <button type="button" class="share-primary" id="browserUseMobileDismiss">Got it</button>
+      </div>
+
+      <div class="share-workspace" id="browserUseDesktopContent">
         <div class="share-controls">
           <a class="share-primary" id="browserUseDownload" href="ShivanshAI-extension.zip" download>Download extension</a>
           <button type="button" class="share-copy" id="browserUseConnectBtn">Connect extension</button>

@@ -1801,3 +1801,88 @@ body.landing-page {
   .btn, .head-cta, .btn svg, .step-card, .quote-card, .pill-row li { transition: none !important; }
   .am-type:not(.typed)::after { animation: none; }
 }
+
+/* ================= Mobile optimization ================= */
+.landing-page { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.landing-page a,
+.landing-page button,
+.landing-page summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+@media (max-width: 900px) {
+  .site-head { padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 0; }
+  .site-head::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgba(12, 19, 32, .3);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+  .site-head.menu-open::before { opacity: 1; pointer-events: auto; }
+  .site-head .head-inner { height: 60px; padding: 0 8px 0 16px; }
+  .site-head .l-brand { min-height: 44px; display: inline-flex; align-items: center; }
+  .menu-btn { width: 44px; height: 44px; }
+  .menu-btn span { left: 14px; right: 14px; }
+  .menu-btn span:first-child { top: 17px; }
+  .menu-btn span:last-child { top: 25px; }
+  .site-head.menu-open .menu-btn span:first-child,
+  .site-head.menu-open .menu-btn span:last-child { top: 21px; }
+  .site-nav {
+    top: calc(80px + env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - 96px - env(safe-area-inset-top, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .site-nav a { display: flex; align-items: center; min-height: 46px; padding: 0 16px; }
+  .site-nav .nav-login { margin-top: 6px; }
+}
+
+@media (max-width: 640px) {
+  html:has(body.landing-page) { scroll-padding-top: calc(var(--l-head) + 20px + env(safe-area-inset-top, 0px)); }
+  .head-cta { min-height: 44px; height: 44px; }
+  .hero-lede { font-size: 15.5px; line-height: 1.58; }
+  .hero-actions .btn { min-height: 52px; }
+  .suggestion-card,
+  .qa summary { -webkit-tap-highlight-color: transparent; }
+  .qa summary { min-height: 52px; }
+  .footer-col ul { gap: 4px; }
+  .footer-col a,
+  .foot-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .footer-col:last-child ul { gap: 4px 18px; }
+  .footer-fine { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+  /* Legal reader as a full-width bottom sheet on phones. */
+  .landing-page .legal-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 12px);
+    margin: auto 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+  }
+  .landing-page .legal-inner { max-height: calc(100dvh - 12px); }
+  .landing-page .legal-header { padding: 12px; gap: 8px; }
+  .landing-page .legal-tab { min-height: 44px; padding: 0 12px; }
+  .landing-page .legal-close { width: 44px; height: 44px; }
+  .landing-page .legal-content { padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .landing-page .legal-footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .landing-page .legal-done { min-height: 44px; padding: 0 18px; }
+  .cta-actions .btn { min-height: 52px; }
+}
+
+@media (max-width: 420px) {
+  .site-head .head-inner { padding-left: 14px; padding-right: 6px; }
+  .head-cta { height: 44px; min-height: 44px; padding: 0 13px 0 14px; }
+  .hero-title { font-size: clamp(40px, 12vw, 58px); }
+  .hero-lede { font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation { scroll-behavior: auto; }
+}

@@ -102,7 +102,9 @@
     });
     nav.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
     document.addEventListener("click", (event) => {
-      if (!head.contains(event.target)) closeMenu();
+      if (!head.classList.contains("menu-open")) return;
+      if (event.target.closest("#siteNav") || event.target.closest("#menuBtn")) return;
+      closeMenu();
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") closeMenu();

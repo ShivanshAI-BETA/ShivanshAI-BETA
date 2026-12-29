@@ -32,6 +32,11 @@ const els = {
   browserUseBtn: $("browserUseBtn"),
   browserUseModal: $("browserUseModal"),
   browserUseClose: $("browserUseClose"),
+  browserUseTitle: $("browserUseTitle"),
+  browserUseSub: $("browserUseSub"),
+  browserUseMobileNotice: $("browserUseMobileNotice"),
+  browserUseMobileDismiss: $("browserUseMobileDismiss"),
+  browserUseDesktopContent: $("browserUseDesktopContent"),
   browserUseConnectBtn: $("browserUseConnectBtn"),
   browserUseStatus: $("browserUseStatus"),
   adminLink: $("adminLink"),
@@ -359,7 +364,7 @@ function applyUsageLock(until = state.usageUntil) {
   if (els.promptInput) {
     els.promptInput.disabled = locked;
     els.promptInput.placeholder = locked
-      ? "Usage limit reached — please wait for the reset"
+      ? (isNarrowScreen() ? "Usage limit reached" : "Usage limit reached — please wait for the reset")
       : defaultPlaceholder();
   }
   if (els.micBtn) els.micBtn.disabled = locked || voice.busy;
@@ -390,16 +395,25 @@ function applyUsageLock(until = state.usageUntil) {
 }
 
 /* ------------------------- voice input ------------------------- */
+function isNarrowScreen() {
+  return window.matchMedia("(max-width: 640px)").matches;
+}
+
 function defaultPlaceholder() {
-  return "Ask anything, or describe an image to make";
+  // The composer is one line tall, so keep the hint short on phones where
+  // the textarea is only a couple of words wide.
+  return isNarrowScreen() ? "Ask anything…" : "Ask anything, or describe an image to make";
 }
 
 function restorePromptPlaceholder() {
   if (!els.promptInput) return;
+  const narrow = isNarrowScreen();
   if (state.usageUntil > Date.now()) {
-    els.promptInput.placeholder = "Usage limit reached — please wait for the reset";
+    els.promptInput.placeholder = narrow
+      ? "Usage limit reached"
+      : "Usage limit reached — please wait for the reset";
   } else if (voice.recorder) {
-    els.promptInput.placeholder = "Listening… tap the mic to stop";
+    els.promptInput.placeholder = narrow ? "Listening…" : "Listening… tap the mic to stop";
   } else if (voice.busy) {
     els.promptInput.placeholder = "Transcribing…";
   } else {
@@ -674,14 +688,63 @@ async function streamAssistant(messages, model, onDelta, signal) {
 }
 
 /* ------------------------- sidebar ------------------------- */
-function isMobile() { return window.matchMedia("(max-width: 900px)").matches; }
+function isMobile() { return window.matchMedia("(max-width: 960px)").matches; }
+
+/* Keep the app sized to the real visible viewport when the mobile keyboard
+   opens, without breaking pinch-zoom. */
+function syncViewportHeight() {
+  const vv = window.visualViewport;
+  if (!vv || !isMobile() || Math.abs(vv.scale - 1) > 0.01) {
+    document.documentElement.style.removeProperty("--app-height");
+  } else {
+    document.documentElement.style.setProperty("--app-height", Math.round(vv.height) + "px");
+  }
+  requestAnimationFrame(() => {
+    syncComposerHeight();
+    if (!els.messages.hidden && nearBottom()) scrollToBottom();
+  });
+}
 
 function setSidebar(open) {
+  const mobile = isMobile();
   els.sidebar.classList.toggle("collapsed", !open);
-  if (!isMobile()) {
+  if (!mobile) {
     els.openSidebar.hidden = open;
     els.expandSidebar.hidden = open;
+    els.sidebar.inert = false;
+    els.sidebar.removeAttribute("aria-hidden");
+    els.openSidebar.setAttribute("aria-expanded", "true");
+  } else {
+    els.sidebar.inert = !open;
+    els.sidebar.setAttribute("aria-hidden", open ? "false" : "true");
+    els.openSidebar.setAttribute("aria-expanded", open ? "true" : "false");
+    const main = document.querySelector(".main");
+    if (main) main.inert = open;
+    if (open) {
+      requestAnimationFrame(() => {
+        if (!els.sidebar.inert) els.newChatBtn?.focus({ preventScroll: true });
+      });
+    } else if (els.sidebar.contains(document.activeElement) || document.activeElement === document.body) {
+      els.openSidebar.focus({ preventScroll: true });
+    }
   }
+}
+
+function closeSidebarOnSwipe() {
+  let start = null;
+  els.sidebar.addEventListener("touchstart", (event) => {
+    if (!isMobile() || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    start = { x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  els.sidebar.addEventListener("touchend", (event) => {
+    if (!start || !isMobile()) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    start = null;
+    if (dx < -56 && Math.abs(dx) > Math.abs(dy) * 1.25) setSidebar(false);
+  }, { passive: true });
 }
 
 function groupLabel(date) {
@@ -835,8 +898,8 @@ function newChat() {
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
   renderChatList();
-  els.promptInput.focus();
   if (isMobile()) setSidebar(false);
+  else els.promptInput.focus();
 }
 
 function ensureChat() {
@@ -1252,9 +1315,18 @@ async function sendImagePrompt(prompt, size = "square", options = {}) {
   }
 }
 
+function syncComposerHeight() {
+  const area = document.querySelector(".composer-area");
+  const main = document.querySelector(".main");
+  if (!area || !main) return;
+  main.style.setProperty("--composer-h", Math.ceil(area.getBoundingClientRect().height) + "px");
+}
+
 function autoResize() {
+  const maxHeight = isMobile() ? 124 : 180;
   els.promptInput.style.height = "auto";
-  els.promptInput.style.height = Math.min(els.promptInput.scrollHeight, 180) + "px";
+  els.promptInput.style.height = Math.min(els.promptInput.scrollHeight, maxHeight) + "px";
+  syncComposerHeight();
 }
 
 function updateSendBtn() {
@@ -1475,8 +1547,17 @@ els.composer.addEventListener("submit", (e) => {
 });
 
 els.promptInput.addEventListener("input", () => { autoResize(); updateSendBtn(); });
+els.promptInput.addEventListener("focus", () => {
+  if (!isMobile()) return;
+  setTimeout(() => {
+    syncComposerHeight();
+    if (nearBottom()) scrollToBottom();
+  }, 320);
+});
 els.promptInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.isComposing) return;
+  const touchKeyboard = window.matchMedia("(pointer: coarse)").matches;
+  if (e.key === "Enter" && !e.shiftKey && !touchKeyboard) {
     e.preventDefault();
     sendPrompt(els.promptInput.value);
   }
@@ -1675,19 +1756,39 @@ window.addEventListener("popstate", () => {
   else if (!isAdminRoute() && adminOpen) closeAdminView({ push: false });
 });
 
+const BROWSER_USE_SUB = "Download the ShivanshAI extension, load it in Chrome, then connect it to your account.";
+
+function needsDesktopForBrowserUse() {
+  return window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 640;
+}
+
 function openBrowserUseModal() {
   closeHumanizer();
   if (isMobile()) setSidebar(false);
+  const computerRequired = needsDesktopForBrowserUse();
+  if (els.browserUseTitle) els.browserUseTitle.textContent = computerRequired ? "Browser Use needs a computer" : "Browser Use";
+  if (els.browserUseSub) {
+    els.browserUseSub.textContent = computerRequired
+      ? "This feature runs in desktop Chrome."
+      : BROWSER_USE_SUB;
+  }
+  if (els.browserUseMobileNotice) els.browserUseMobileNotice.hidden = !computerRequired;
+  if (els.browserUseDesktopContent) els.browserUseDesktopContent.hidden = computerRequired;
+
+  els.browserUseModal?.showModal?.();
+  if (computerRequired) {
+    els.browserUseMobileDismiss?.focus({ preventScroll: true });
+    return;
+  }
   if (els.browserUseStatus) {
     els.browserUseStatus.textContent = extensionPresent
       ? "Extension detected. Click Connect extension."
       : "Checking for extension...";
   }
-  els.browserUseModal?.showModal?.();
   // Ping so the content script (if present) announces itself.
   window.postMessage({ source: "shivanshai-web", type: "ping-extension" }, window.location.origin);
   setTimeout(() => {
-    if (!els.browserUseStatus) return;
+    if (!els.browserUseStatus || computerRequired) return;
     if (extensionPresent) {
       els.browserUseStatus.textContent = "Extension detected. Click Connect extension.";
     } else if (els.browserUseStatus.textContent === "Checking for extension...") {
@@ -1703,7 +1804,7 @@ window.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.source === "shivanshai-extension" && data.type === "extension-present") {
     extensionPresent = true;
-    if (els.browserUseStatus && els.browserUseModal?.open && !/Connecting|connected/i.test(els.browserUseStatus.textContent || "")) {
+    if (els.browserUseStatus && els.browserUseModal?.open && !els.browserUseDesktopContent?.hidden && !/Connecting|connected/i.test(els.browserUseStatus.textContent || "")) {
       els.browserUseStatus.textContent = "Extension detected. Click Connect extension.";
     }
   }
@@ -1766,6 +1867,7 @@ function connectExtensionFromWebsite() {
 
 els.browserUseBtn?.addEventListener("click", openBrowserUseModal);
 els.browserUseClose?.addEventListener("click", closeBrowserUseModal);
+els.browserUseMobileDismiss?.addEventListener("click", closeBrowserUseModal);
 els.browserUseModal?.addEventListener("click", (e) => {
   if (e.target === els.browserUseModal) closeBrowserUseModal();
 });
@@ -1923,8 +2025,15 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+let wasMobileLayout = isMobile();
 window.addEventListener("resize", () => {
-  setSidebar(!isMobile() ? !els.sidebar.classList.contains("collapsed") : false);
+  syncViewportHeight();
+  syncComposerHeight();
+  restorePromptPlaceholder();
+  const mobile = isMobile();
+  if (mobile === wasMobileLayout) return;
+  wasMobileLayout = mobile;
+  setSidebar(!mobile);
 });
 
 window.addEventListener("online", () => {
@@ -2043,11 +2152,19 @@ async function checkAccountBan() {
   });
   window.addEventListener("focus", checkAccountBan);
 
+  syncViewportHeight();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncViewportHeight);
+    window.visualViewport.addEventListener("scroll", syncViewportHeight);
+  }
+  if (window.matchMedia("(pointer: coarse)").matches) els.promptInput.setAttribute("enterkeyhint", "enter");
   setSidebar(!isMobile());
+  closeSidebarOnSwipe();
   renderChatList();
   renderMessages();
   applyUsageLock();
   updateSendBtn();
+  syncComposerHeight();
   setStatus(navigator.onLine === false ? "Offline" : "Ready", navigator.onLine === false ? "offline" : "ready");
   if (window.matchMedia("(pointer: fine)").matches && !state.usageUntil) els.promptInput.focus();
 
