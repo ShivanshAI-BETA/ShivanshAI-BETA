@@ -21,7 +21,7 @@ const {
   logAccountDevice,
   supabaseFetch,
   clientIp,
-  rateLimit,
+  consumeSharedRateLimits,
   getConfig,
 } = require("./_admin.js");
 
@@ -89,8 +89,10 @@ async function status(req, res) {
   }
   const deviceId = normalizeDeviceId(body?.deviceId);
 
-  if (!rateLimit(`ban-status:${clientIp(req)}`, 300, 60_000)) {
-    return json(res, 429, { error: "Too many checks. Try again shortly." });
+  const [limit] = await consumeSharedRateLimits([`ban-status:ip:${clientIp(req)}`], 300, 60_000);
+  if (!limit.allowed) {
+    res.setHeader("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)));
+    return json(res, 429, { error: "Too many checks. Try again shortly.", retryAfterMs: limit.retryAfterMs });
   }
 
   // Guests have no account, so a guest ban is keyed by request IP and

@@ -140,10 +140,16 @@ async function forAccountDevices(userId, write) {
 }
 
 async function banDevicesForUser(userId, { reason, window, bannedBy, now }) {
-  return forAccountDevices(userId, ids =>
+  const linked = await supabaseFetch("/rest/v1/rpc/link_account_ban_devices", {
+    method: "POST",
+    service: true,
+    body: { p_user_id: userId, p_banned_at: now.toISOString() },
+  });
+  if (linked.ok || linked.status !== 404) return linked;
+  // Older schemas retain the original device table behavior until migration.
+  return forAccountDevices(userId, (ids) =>
     supabaseFetch("/rest/v1/device_bans?on_conflict=device_id", {
-      method: "POST",
-      service: true,
+      method: "POST", service: true,
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: ids.map(device_id => ({
         device_id, reason, banned_at: now.toISOString(), expires_at: window.expiresAt,

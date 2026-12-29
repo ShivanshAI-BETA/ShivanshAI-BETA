@@ -13,11 +13,11 @@
 const BASE = (process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
 const STT_URL = `${BASE}/audio/transcriptions`;
 const STT_MODEL = process.env.GROQ_TRANSCRIBE_MODEL || "whisper-large-v3-turbo";
+const { consumeSharedRateLimits } = require("./_admin.js");
 
 const MAX_AUDIO = 4 * 1024 * 1024; // under Vercel's request limit
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 12;
-const buckets = new Map();
 
 const TYPES = {
   "audio/webm": "audio.webm",
@@ -46,25 +46,6 @@ function clientIp(req) {
   const forwarded = req.headers["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded) return forwarded.split(",")[0].trim();
   return req.socket?.remoteAddress || "unknown";
-}
-
-/* Returns 0 when allowed, otherwise the milliseconds until a slot frees up. */
-function overLimit(ip) {
-  const now = Date.now();
-  const recent = (buckets.get(ip) || []).filter((time) => now - time < WINDOW_MS);
-  if (recent.length >= MAX_REQUESTS) {
-    buckets.set(ip, recent);
-    return Math.max(1000, WINDOW_MS - (now - recent[0]));
-  }
-  recent.push(now);
-  buckets.set(ip, recent);
-
-  if (buckets.size > 5000) {
-    for (const [key, times] of buckets) {
-      if (!times.some((time) => now - time < WINDOW_MS)) buckets.delete(key);
-    }
-  }
-  return 0;
 }
 
 function sameOrigin(req) {
@@ -121,12 +102,12 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const wait = overLimit(clientIp(req));
-  if (wait) {
-    res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
+  const [limit] = await consumeSharedRateLimits([`transcribe:ip:${clientIp(req)}`], MAX_REQUESTS, WINDOW_MS);
+  if (!limit.allowed) {
+    res.setHeader("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)));
     return json(res, 429, {
       error: "Too many voice clips at once. Give it a minute and try again.",
-      retryAfterMs: wait,
+      retryAfterMs: limit.retryAfterMs,
     });
   }
 

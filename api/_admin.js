@@ -11,6 +11,8 @@
    is never returned to the browser or committed to this repo.
    ========================================================= */
 
+const { createHash } = require("node:crypto");
+
 const ADMIN_EMAIL = "shivanshprint11@gmail.com";
 const DEFAULT_PROJECT_URL = "https://swzmttwzohfoglnpkfxh.supabase.co";
 const DEFAULT_PUBLISHABLE_KEY = "sb_publishable_91jCSQa_s-B_kuU_1g5HKg_9x0Pt1GD";
@@ -145,6 +147,48 @@ function rateLimit(key, max, windowMs) {
     }
   }
   return true;
+}
+
+let sharedRateLimitWarningLogged = false;
+async function consumeSharedRateLimits(keys, max, windowMs) {
+  const unique = [...new Set((Array.isArray(keys) ? keys : [keys]).filter(Boolean))];
+  if (!unique.length) return [];
+  const keyHashes = unique.map((key) => createHash("sha256").update(String(key)).digest("hex"));
+  let response;
+  try {
+    response = await supabaseFetch("/rest/v1/rpc/consume_api_rate_limits", {
+      method: "POST",
+      service: true,
+      body: {
+        p_key_hashes: keyHashes,
+        p_limit: Math.max(1, Math.min(10_000, Number(max) || 1)),
+        p_window_seconds: Math.max(1, Math.ceil((Number(windowMs) || 1000) / 1000)),
+      },
+    });
+  } catch {
+    response = null;
+  }
+  if (response?.ok && Array.isArray(response.data)) {
+    const rows = new Map(response.data.map((row) => [row?.key_hash, row]));
+    const resolved = keyHashes.map((keyHash) => rows.get(keyHash));
+    if (resolved.every(Boolean)) {
+      return resolved.map((row) => ({
+        allowed: Boolean(row.allowed),
+        retryAfterMs: Number(row.retry_after_ms) || windowMs,
+      }));
+    }
+  }
+
+  // Keep requests available until the additive hardening migration is applied.
+  // The fallback preserves the previous per-instance limit during rollout.
+  if (!sharedRateLimitWarningLogged) {
+    sharedRateLimitWarningLogged = true;
+    console.error("[rate-limit] shared database counter is unavailable; using per-instance fallback");
+  }
+  return unique.map((key) => ({
+    allowed: rateLimit(`shared-fallback:${key}`, max, windowMs),
+    retryAfterMs: windowMs,
+  }));
 }
 
 async function supabaseFetch(path, { method = "GET", headers = {}, body, service = false } = {}) {
@@ -341,12 +385,24 @@ async function deviceBanForId(value) {
   );
   if (!res.ok || !Array.isArray(res.data)) throw new Error("Device ban lookup failed.");
   const row = Array.isArray(res.data) ? res.data[0] : null;
-  const ban = activeBanFromRow(row);
+  let resolvedRow = row;
+  let ban = activeBanFromRow(row);
+  if (!ban) {
+    const linked = await supabaseFetch("/rest/v1/rpc/account_device_ban_for", {
+      method: "POST", service: true, body: { p_device_id: deviceId },
+    }).catch(() => null);
+    if (linked?.ok && Array.isArray(linked.data)) {
+      resolvedRow = linked.data[0] || null;
+      ban = activeBanFromRow(resolvedRow);
+    } else if (linked && linked.status !== 404) {
+      throw new Error("Account device ban lookup failed.");
+    }
+  }
   if (!ban) return null;
   ban.scope = "device";
   ban.deviceId = deviceId;
-  ban.ip = row.last_ip || "";
-  ban.email = row.last_email || "";
+  ban.ip = resolvedRow.last_ip || "";
+  ban.email = resolvedRow.last_email || "";
   return ban;
 }
 
@@ -432,6 +488,7 @@ module.exports = {
   requestOrigin,
   clientIp,
   rateLimit,
+  consumeSharedRateLimits,
   supabaseFetch,
   countRows,
   safeUser,

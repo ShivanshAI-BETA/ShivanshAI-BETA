@@ -1526,35 +1526,68 @@ els.newChatBtn.addEventListener("click", newChat);
 
 /* ------------------------- AI humanizer view ------------------------- */
 const HUMANIZER_WIDGET_ID = "9abdabcd3fcb48a0af4acecf5269b2cf";
-const HUMANIZER_SCRIPT = "https://widgets.cleverhumanizer.ai/widget.js";
+const HUMANIZER_ORIGIN = "https://widgets.cleverhumanizer.ai";
+let humanizerAbort;
 
 function humanizerTheme() {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
-/* Clever's loader scans for a widget node, builds the iframe, and then
-   resizes it to the widget's real height. Re-running it is how we refresh
-   the theme and let the frame hug its content instead of a fixed box. */
+/* Load Clever directly in a sandboxed cross-origin frame. */
 function mountHumanizer(theme) {
   const mount = els.humanizerMount;
   if (!mount) return;
+  humanizerAbort?.abort();
+  humanizerAbort = new AbortController();
+  const { signal } = humanizerAbort;
   els.humanizerStatus.textContent = "Loading AI Humanizer…";
-
-  mount.replaceChildren();
-  const node = document.createElement("div");
-  node.dataset.cleverWidget = HUMANIZER_WIDGET_ID;
-  node.dataset.theme = theme;
-  mount.appendChild(node);
-
-  document.querySelectorAll("script[data-clever-loader]").forEach((s) => s.remove());
-  const script = document.createElement("script");
-  script.src = HUMANIZER_SCRIPT;
-  script.async = true;
-  script.dataset.cleverLoader = "true";
-  script.onload = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const channel = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  const frame = document.createElement("iframe");
+  frame.title = "Clever AI Humanizer";
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+  frame.setAttribute("allow", "clipboard-write");
+  frame.referrerPolicy = "origin";
+  frame.dataset.theme = theme;
+  const send = (message) => frame.contentWindow?.postMessage({ ...message, channel }, HUMANIZER_ORIGIN);
+  frame.addEventListener("load", () => {
+    send({ type: "clever:init", scheme: theme });
+  }, { signal });
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (event.origin !== HUMANIZER_ORIGIN || event.source !== frame.contentWindow || data?.channel !== channel) return;
+    if (data.type === "clever:credit" && Array.isArray(data.rects)) {
+      const box = frame.getBoundingClientRect();
+      const host = els.humanizerView.getBoundingClientRect();
+      const scale = frame.clientWidth ? box.width / frame.clientWidth : 1;
+      let report = { scale, offscreen: false, cropped: false, covered: false, masked: false, hidden: false, opacity: 1, filter: "" };
+      for (let node = frame; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        report.opacity *= Number(style.opacity);
+        if (style.display === "none" || style.visibility === "hidden") report.hidden = true;
+        if (style.maskImage !== "none" || style.clipPath !== "none") report.masked = true;
+        if (style.filter !== "none") report.filter += style.filter + " ";
+      }
+      for (const rect of data.rects.slice(0, 10)) {
+        if (![rect?.x, rect?.y, rect?.width, rect?.height].every(Number.isFinite)) continue;
+        const x = box.left + scale * (rect.x + rect.width / 2);
+        const y = box.top + scale * (rect.y + rect.height / 2);
+        if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight) report.offscreen = true;
+        else if (x < host.left || x > host.right || y < host.top || y > host.bottom) report.cropped = true;
+        else if (document.elementFromPoint(x, y) !== frame) report.covered = true;
+      }
+      send({ type: "clever:host", report });
+      return;
+    }
+    if (data.type !== "clever:resize" || !Number.isFinite(data.height) || data.height < 100 || data.height > 20000) return;
+    clearTimeout(timer);
+    frame.hidden = false;
+    frame.style.height = `${data.height}px`;
+    frame.style.opacity = "1";
     els.humanizerStatus.textContent = "";
-  };
-  script.onerror = () => {
+  }, { signal });
+  const timer = setTimeout(() => {
+    if (!frame.isConnected) return;
     const retry = document.createElement("button");
     retry.type = "button";
     retry.textContent = "Retry";
@@ -1564,9 +1597,14 @@ function mountHumanizer(theme) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = "open Clever AI";
+    frame.hidden = true;
     els.humanizerStatus.replaceChildren("AI Humanizer could not load. ", retry, " or ", link, ".");
-  };
-  document.body.appendChild(script);
+  }, 12000);
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  frame.style.opacity = "0";
+  frame.style.height = "540px";
+  frame.src = `${HUMANIZER_ORIGIN}/embed/${HUMANIZER_WIDGET_ID}?theme=${theme}`;
+  mount.replaceChildren(frame);
 }
 
 function openHumanizer() {
@@ -1578,7 +1616,7 @@ function openHumanizer() {
   els.humanizerBtn?.setAttribute("aria-pressed", "true");
 
   const theme = humanizerTheme();
-  if (els.humanizerMount && els.humanizerMount.dataset.theme !== theme) {
+  if (els.humanizerMount && (!els.humanizerMount.querySelector("iframe") || els.humanizerMount.dataset.theme !== theme)) {
     els.humanizerMount.dataset.theme = theme;
     mountHumanizer(theme);
   }
@@ -1588,6 +1626,9 @@ function openHumanizer() {
 function closeHumanizer() {
   const main = document.querySelector(".main");
   if (!main) return;
+  humanizerAbort?.abort();
+  els.humanizerMount.replaceChildren();
+  els.humanizerStatus.textContent = "";
   main.classList.remove("view-humanizer");
   els.humanizerView.hidden = true;
   els.humanizerBtn?.classList.remove("active");

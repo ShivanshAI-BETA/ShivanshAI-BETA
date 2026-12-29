@@ -34,6 +34,7 @@ const {
   deviceBanForId,
   logAccountDevice,
   normalizeDeviceId,
+  consumeSharedRateLimits,
   sameOrigin,
   applyCors,
 } = require("./_admin.js");
@@ -65,7 +66,6 @@ const AGENT_MAX_BODY = 700_000;
 const AGENT_MAX_COMPLETION_TOKENS = 8192;
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 20;
-const buckets = new Map();
 
 function json(res, status, payload) {
   res.statusCode = status;
@@ -93,25 +93,6 @@ function clientIp(req) {
   const forwarded = req.headers["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded) return forwarded.split(",")[0].trim();
   return req.socket?.remoteAddress || "unknown";
-}
-
-/* Returns 0 when allowed, otherwise the milliseconds until a slot frees up. */
-function overLimit(ip) {
-  const now = Date.now();
-  const recent = (buckets.get(ip) || []).filter((time) => now - time < WINDOW_MS);
-  if (recent.length >= MAX_REQUESTS) {
-    buckets.set(ip, recent);
-    return Math.max(1000, WINDOW_MS - (now - recent[0]));
-  }
-  recent.push(now);
-  buckets.set(ip, recent);
-
-  if (buckets.size > 5000) {
-    for (const [key, times] of buckets) {
-      if (!times.some((time) => now - time < WINDOW_MS)) buckets.delete(key);
-    }
-  }
-  return 0;
 }
 
 /* Parse "7.5s", "1m30s", "500ms" or a plain number of seconds. */
@@ -333,14 +314,14 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const wait = overLimit(ip);
-  if (wait) {
-    res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
+  const [limit] = await consumeSharedRateLimits([`chat:ip:${ip}`], MAX_REQUESTS, WINDOW_MS);
+  if (!limit.allowed) {
+    res.setHeader("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)));
     return json(res, 429, {
       error: "ShivanshAI usage over.",
       code: "rate_limited",
-      retryAfterMs: wait,
-      resetAt: Date.now() + wait,
+      retryAfterMs: limit.retryAfterMs,
+      resetAt: Date.now() + limit.retryAfterMs,
     });
   }
 

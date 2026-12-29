@@ -15,7 +15,7 @@ const {
   sameOrigin,
   applyCors,
   clientIp,
-  rateLimit,
+  consumeSharedRateLimits,
   getConfig,
   supabaseFetch,
   ipBanForIp,
@@ -69,8 +69,10 @@ module.exports = async function handler(req, res) {
   if (!serviceRoleKey) return json(res, 503, { error: "Guest sync is not configured." });
 
   const ip = clientIp(req);
-  if (!rateLimit(`guest-sync:${ip}`, 120, 60_000)) {
-    return json(res, 429, { error: "Too many requests." });
+  const [limit] = await consumeSharedRateLimits([`guest-sync:ip:${ip}`], 120, 60_000);
+  if (!limit.allowed) {
+    res.setHeader("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)));
+    return json(res, 429, { error: "Too many requests.", retryAfterMs: limit.retryAfterMs });
   }
 
   let body;
@@ -132,7 +134,6 @@ module.exports = async function handler(req, res) {
     ip,
     user_agent: userAgent,
     last_seen: new Date().toISOString(),
-    chat_count: chats.length,
   };
 
   const upsert = await supabaseFetch("/rest/v1/guest_sessions?on_conflict=device_id", {
@@ -148,6 +149,22 @@ module.exports = async function handler(req, res) {
   const sessionId = Array.isArray(upsert.data) ? upsert.data[0]?.id : null;
 
   if (!sessionId) return json(res, 500, { error: "Could not identify guest session." });
+  const atomic = await supabaseFetch("/rest/v1/rpc/replace_guest_snapshot", {
+    method: "POST",
+    service: true,
+    body: {
+      p_device_id: deviceId,
+      p_guest_id: sessionId,
+      p_chats: chats.map((chat) => ({ ...chat, updated_at: chat.updated_at })),
+    },
+  }).catch(() => null);
+  if (atomic?.ok) return json(res, 200, { ok: true });
+  if (atomic && atomic.status !== 404) {
+    return json(res, 500, { error: "Could not atomically save guest chats." });
+  }
+
+  // Old installations remain usable during rollout. The migration enables
+  // the transaction above, while this path preserves the prior safe ordering.
   // Resolve database IDs only within this device. Never trust a client-supplied row ID.
   const scope = "/rest/v1/guest_chats?device_id=eq." + encodeURIComponent(deviceId);
   const previous = await supabaseFetch(scope + "&select=id,chat_id&order=id", { service: true });
@@ -176,6 +193,12 @@ module.exports = async function handler(req, res) {
     });
     if (!deleted.ok) return json(res, 500, { error: "Could not remove old guest chats." });
   }
+
+  const countUpdate = await supabaseFetch(
+    `/rest/v1/guest_sessions?id=eq.${encodeURIComponent(sessionId)}`,
+    { method: "PATCH", service: true, body: { chat_count: chats.length, last_seen: new Date().toISOString() } }
+  );
+  if (!countUpdate.ok) return json(res, 500, { error: "Could not update guest session." });
 
   return json(res, 200, { ok: true });
 };

@@ -32,7 +32,7 @@ The local server binds to `127.0.0.1` and does not serve hidden files. A plain s
 
 ## AI Humanizer
 
-The sidebar loads Clever’s widget loader, which embeds the humanizer in a sandboxed, cross-origin iframe. Clever receives text entered in that frame under its own terms. The loader runs on the chat page and relays iframe size and credit visibility. The public embed ID is in `app.js`. The production domain and development hosts must be on the widget’s allowed list in Clever.
+The sidebar opens Clever AI in a sandboxed, cross-origin iframe. The first-party chat page creates the frame and exchanges only sizing and credit-visibility messages with it. Clever processes text entered in the frame under its own terms. The public embed ID is in `app.js`. The production domain and development hosts must be on the widget’s allowed list in Clever.
 
 ## Browser Use extension
 
@@ -70,13 +70,15 @@ Sharing requires an account because the snapshot is stored in Supabase. Open a c
 
 **Existing projects:** run [`supabase-share.sql`](supabase-share.sql) once in Supabase → **SQL Editor** to add the `chat_shares` table and the `get_shared_chat()` public read function. Fresh projects get the same block from `supabase-schema.sql`. The website sends guest snapshots for owner review. Only saved account chats can be shared. Signing in keeps guest history separate.
 
+After the guest, account-ban, device-ban, and share tables exist, run [`supabase-hardening.sql`](supabase-hardening.sql) once in Supabase → **SQL Editor**. It adds shared API counters, atomic guest snapshot replacement, exact account-ban/device links, and a database lock that keeps one active share per chat. If the shared counter RPC is unavailable, the server falls back to temporary per-instance counters.
+
 ## Owner console and moderation
 
 The owner console lives at `admin.html` and is inert without a server-verified owner session. Accounts, chats, guest snapshots, password resets, impersonation, and bans are handled through `POST /api/admin`; every action is re-checked on the server against `shivanshprint11@gmail.com`.
 
-**Existing projects:** run [`supabase-admin.sql`](supabase-admin.sql) once to add the guest tables, then [`supabase-bans.sql`](supabase-bans.sql) for `user_bans`, [`supabase-ip-bans.sql`](supabase-ip-bans.sql) for guest IP bans, [`supabase-device-bans.sql`](supabase-device-bans.sql) for device bans and signed-in device/IP history, and [`supabase-grants.sql`](supabase-grants.sql) so the server-side secret key can read profiles, chats, and messages and read/write the guest tables. Each ban migration grants its own table to the server-side key.
+**Existing projects:** run [`supabase-admin.sql`](supabase-admin.sql) once to add the guest tables, then [`supabase-bans.sql`](supabase-bans.sql) for `user_bans`, [`supabase-ip-bans.sql`](supabase-ip-bans.sql) for guest IP bans, [`supabase-device-bans.sql`](supabase-device-bans.sql) for device bans and signed-in device/IP history, and [`supabase-grants.sql`](supabase-grants.sql) so the server-side secret key can read profiles, chats, and messages and read/write the guest tables. Each ban migration grants its own table to the server-side key. Run [`supabase-hardening.sql`](supabase-hardening.sql) last, after the guest, ban, and share tables exist.
 
-Bans can last any length from one minute to five years, or be permanent, and can be revoked at any time. An account ban is written to `user_bans` and mirrored to Supabase Auth's `ban_duration`, so it blocks new sign-ins and active sessions immediately. Guest chats are not tied to an account, so a guest ban blocks the request IP through `ip_bans`. Every account ban set from the console also writes a row in `device_bans` for the browser's random device id, so signing out, switching accounts, or continuing as a guest does not lift it; signed-in requests record their IP, browser, and device id in `account_devices` so the owner can see where an account is used and ban a device directly. Banned people see `banned.html`, which shows the reason, the end date, and returns them to the app within about two seconds once the ban is revoked or expires. The owner account cannot be banned from the console.
+Bans can last any length from one minute to five years, or be permanent, and can be revoked at any time. An account ban is written to `user_bans` and mirrored to Supabase Auth's `ban_duration`, so it blocks new sign-ins and active sessions immediately. Guest chats are not tied to an account, so a guest ban blocks the request IP through `ip_bans`. After the hardening migration, account device restrictions are linked to the exact account ban that created them. Signed-in requests record their IP, browser, and device id in `account_devices` so the owner can see where an account is used and ban a device directly. Banned people see `banned.html`, which shows the reason, the end date, and returns them to the app within about two seconds once the ban is revoked or expires. The owner account cannot be banned from the console.
 
 Bans are manual only. Messages and image prompts are not screened automatically and no automatic bans are issued.
 
@@ -103,7 +105,7 @@ The optional `GROQ_BASE_URL` setting changes the API endpoint. The model IDs are
 
 **Image generation**
 
-Describe a picture in an ordinary chat message (“make an image of an apple”, “a wide photo of a misty forest”) and it is generated automatically, so the chat model never invents a picture link. Questions about image generation stay as normal text. The size follows the words: “wide”, “landscape”, or “banner” gives Wide, “tall”, “portrait”, or “vertical” gives Tall, and everything else is Square. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account or per guest IP and device, and 60 image loads per minute per IP. These limits, like chat and transcription limits, apply per server instance. If image storage fails, a picture can be embedded in the transcript. Guest snapshots show a placeholder for embedded pictures.
+Describe a picture in an ordinary chat message and it is generated automatically. The browser calls `POST /api/image`, which checks account, device and IP bans, then returns a same-origin link. `GET /api/image` streams the picture from Supabase Storage. If storage fails, the request returns an error instead of creating a chat image that cannot be saved. The migration in [`supabase-hardening.sql`](supabase-hardening.sql) enables shared counters for image, chat, transcription, guest-sync and ban-status limits. If the shared counter RPC is unavailable, the server logs a warning and uses temporary per-instance limits.
 
 Providers are tried in order:
 
