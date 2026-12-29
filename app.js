@@ -24,6 +24,11 @@ const els = {
   newChatBtn: $("newChatBtn"),
   searchChats: $("searchChats"),
   chatList: $("chatList"),
+  humanizerBtn: $("humanizerBtn"),
+  humanizerView: $("humanizerView"),
+  humanizerBack: $("humanizerBack"),
+  humanizerMount: $("humanizerMount"),
+  humanizerStatus: $("humanizerStatus"),
   browserUseBtn: $("browserUseBtn"),
   browserUseModal: $("browserUseModal"),
   browserUseClose: $("browserUseClose"),
@@ -841,6 +846,7 @@ function setSendMode(streaming) {
 }
 
 function openChat(id) {
+  closeHumanizer();
   state.currentId = id;
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
@@ -849,6 +855,7 @@ function openChat(id) {
 }
 
 function newChat() {
+  closeHumanizer();
   if (!ownsSession()) return;
   state.currentId = null;
   if (els.shareModal.open) els.shareModal.close();
@@ -1517,7 +1524,86 @@ els.suggestions.addEventListener("click", (e) => {
 
 els.newChatBtn.addEventListener("click", newChat);
 
+/* ------------------------- AI humanizer view ------------------------- */
+const HUMANIZER_WIDGET_ID = "9abdabcd3fcb48a0af4acecf5269b2cf";
+const HUMANIZER_SCRIPT = "https://widgets.cleverhumanizer.ai/widget.js";
+
+function humanizerTheme() {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+/* Clever's loader scans for a widget node, builds the iframe, and then
+   resizes it to the widget's real height. Re-running it is how we refresh
+   the theme and let the frame hug its content instead of a fixed box. */
+function mountHumanizer(theme) {
+  const mount = els.humanizerMount;
+  if (!mount) return;
+  els.humanizerStatus.textContent = "Loading AI Humanizer…";
+
+  mount.replaceChildren();
+  const node = document.createElement("div");
+  node.dataset.cleverWidget = HUMANIZER_WIDGET_ID;
+  node.dataset.theme = theme;
+  mount.appendChild(node);
+
+  document.querySelectorAll("script[data-clever-loader]").forEach((s) => s.remove());
+  const script = document.createElement("script");
+  script.src = HUMANIZER_SCRIPT;
+  script.async = true;
+  script.dataset.cleverLoader = "true";
+  script.onload = () => {
+    els.humanizerStatus.textContent = "";
+  };
+  script.onerror = () => {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "Retry";
+    retry.addEventListener("click", () => mountHumanizer(theme), { once: true });
+    const link = document.createElement("a");
+    link.href = "https://cleverhumanizer.ai/";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "open Clever AI";
+    els.humanizerStatus.replaceChildren("AI Humanizer could not load. ", retry, " or ", link, ".");
+  };
+  document.body.appendChild(script);
+}
+
+function openHumanizer() {
+  const main = document.querySelector(".main");
+  if (!main) return;
+  main.classList.add("view-humanizer");
+  els.humanizerView.hidden = false;
+  els.humanizerBtn?.classList.add("active");
+  els.humanizerBtn?.setAttribute("aria-pressed", "true");
+
+  const theme = humanizerTheme();
+  if (els.humanizerMount && els.humanizerMount.dataset.theme !== theme) {
+    els.humanizerMount.dataset.theme = theme;
+    mountHumanizer(theme);
+  }
+  if (isMobile()) setSidebar(false);
+}
+
+function closeHumanizer() {
+  const main = document.querySelector(".main");
+  if (!main) return;
+  main.classList.remove("view-humanizer");
+  els.humanizerView.hidden = true;
+  els.humanizerBtn?.classList.remove("active");
+  els.humanizerBtn?.setAttribute("aria-pressed", "false");
+}
+
+els.humanizerBack.addEventListener("click", closeHumanizer);
+els.humanizerBtn?.addEventListener("click", () => {
+  if (!els.humanizerView.hidden) { closeHumanizer(); return; }
+  if (voice.recorder) stopRecording({ discard: true });
+  openHumanizer();
+  els.humanizerBack.focus();
+});
+
 function openBrowserUseModal() {
+  closeHumanizer();
   if (isMobile()) setSidebar(false);
   if (els.browserUseStatus) {
     els.browserUseStatus.textContent = extensionPresent
@@ -1722,6 +1808,10 @@ els.themeBtn.addEventListener("click", () => {
   else {
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem("shivanshai.theme", next); } catch { /* tab only */ }
+  }
+  if (!els.humanizerView.hidden) {
+    els.humanizerMount.dataset.theme = next;
+    mountHumanizer(next);
   }
 });
 

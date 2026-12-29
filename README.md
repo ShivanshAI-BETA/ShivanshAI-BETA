@@ -22,12 +22,17 @@ The local server binds to `127.0.0.1` and does not serve hidden files. A plain s
 - Welcome screen with prompt suggestion cards
 - Real streaming answers from Groq, with lightweight markdown formatting and LaTeX math via KaTeX (inline `$…$`, display `$$…$$`)
 - Image generation: describe a picture in chat and it is painted inline, with the size inferred from words like “wide” or “portrait”
+- AI Humanizer in the sidebar for rewriting a passage with Clever AI
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
 - Copy and regenerate actions on replies
 - Light/dark theme saved to your account when signed in, or to this device (random device id + `localStorage`) as a guest, with responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
 - Chat history saved to Supabase for signed-in users, with account-separated local backups
+
+## AI Humanizer
+
+The sidebar loads Clever’s widget loader, which embeds the humanizer in a sandboxed, cross-origin iframe. Clever receives text entered in that frame under its own terms. The loader runs on the chat page and relays iframe size and credit visibility. The public embed ID is in `app.js`. The production domain and development hosts must be on the widget’s allowed list in Clever.
 
 ## Browser Use extension
 
