@@ -1,27 +1,10 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
-import { execSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
-
-function packageExtension(): Plugin {
-  return {
-    name: 'package-extension',
-    closeBundle() {
-      const root = process.cwd();
-      const dist = resolve(root, 'dist');
-      const zip = resolve(root, '..', 'ShivanshAI-extension.zip');
-      if (!existsSync(dist)) return;
-      rmSync(zip, { force: true });
-      execSync(`zip -r "${zip}" . -x "*.DS_Store"`, { cwd: dist, stdio: 'inherit' });
-      console.log(`Packaged extension: ${zip}`);
-    }
-  };
-}
 
 // Main build: sidepanel (React) + background service worker + website bridge.
 export default defineConfig({
-  plugins: [react(), packageExtension()],
+  plugins: [react()],
   base: './',
   resolve: {
     alias: {

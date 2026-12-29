@@ -97,6 +97,7 @@ async function loadChatsForUser(userId) {
     `/rest/v1/chats?select=*&user_id=eq.${encodeURIComponent(userId)}&order=updated_at.desc`,
     { service: true }
   );
+  if (!chatsRes.ok) throw new Error("Could not load account chats.");
   const chats = Array.isArray(chatsRes.data) ? chatsRes.data.slice(0, 200) : [];
   if (!chats.length) return [];
 
@@ -105,6 +106,7 @@ async function loadChatsForUser(userId) {
     `/rest/v1/messages?select=*&chat_id=in.(${ids})&order=created_at.asc&limit=5000`,
     { service: true }
   );
+  if (!messagesRes.ok) throw new Error("Could not load account messages.");
   const messages = Array.isArray(messagesRes.data) ? messagesRes.data : [];
   const byChat = new Map();
   for (const message of messages) {
@@ -119,76 +121,55 @@ async function loadChatsForUser(userId) {
   return chats.map((chat) => ({ ...chat, messages: byChat.get(chat.id) || [] }));
 }
 
-/* Lift every ban row written at the same instant. An account or IP ban
-   writes sibling device rows with the same timestamp, so revoking one
-   clears the whole set. */
-async function revokeBansAt(
-  bannedAt,
-  revokedBy,
-  { includeAccounts = false, includeIp = true, includeDevices = true } = {}
-) {
-  if (!bannedAt) return;
-  const iso = encodeURIComponent(new Date(bannedAt).toISOString());
-  const now = new Date().toISOString();
-  const filter = `banned_at=eq.${iso}`;
-  const patch = {
-    method: "PATCH",
-    service: true,
-    body: { revoked_at: now, revoked_by: revokedBy, updated_at: now },
-  };
-
-  if (includeDevices) {
-    await supabaseFetch(`/rest/v1/device_bans?${filter}`, patch).catch(() => null);
-  }
-  if (includeIp) {
-    await supabaseFetch(`/rest/v1/ip_bans?${filter}`, patch).catch(() => null);
-  }
-  if (includeAccounts) {
-    const rowsRes = await supabaseFetch(
-      `/rest/v1/user_bans?select=user_id&${filter}`,
+// Stable pagination and one batch write per page keep large accounts
+// within the function time limit. Always report a partial write.
+async function forAccountDevices(userId, write) {
+  for (let offset = 0; ; ) {
+    const page = await supabaseFetch(
+      '/rest/v1/account_devices?select=device_id&user_id=eq.' + encodeURIComponent(userId) +
+        '&order=device_id.asc&limit=100&offset=' + offset,
       { service: true }
-    ).catch(() => ({ ok: false }));
-    const rows = rowsRes.ok && Array.isArray(rowsRes.data) ? rowsRes.data : [];
-    await supabaseFetch(`/rest/v1/user_bans?${filter}`, patch).catch(() => null);
-    for (const row of rows) {
-      if (!/^[a-f0-9-]{36}$/i.test(String(row.user_id || ""))) continue;
-      await supabaseFetch(
-        `/auth/v1/admin/users/${encodeURIComponent(row.user_id)}`,
-        { method: "PUT", service: true, body: { ban_duration: "none" } }
-      ).catch(() => null);
-    }
+    );
+    if (!page.ok || !Array.isArray(page.data)) return false;
+    if (!page.data.length) return true;
+    const ids = page.data.map(row => normalizeDeviceId(row.device_id));
+    if (ids.some(id => !id) || !(await write(ids)).ok) return false;
+    offset += ids.length;
+    if (ids.length < 100) return true;
   }
 }
 
 async function banDevicesForUser(userId, { reason, window, bannedBy, now }) {
-  const devicesRes = await supabaseFetch(
-    `/rest/v1/account_devices?select=device_id&user_id=eq.${encodeURIComponent(
-      userId
-    )}&limit=100`,
-    { service: true }
-  ).catch(() => ({ ok: false }));
-  if (!devicesRes.ok || !Array.isArray(devicesRes.data)) return;
-  for (const row of devicesRes.data) {
-    const deviceId = normalizeDeviceId(row.device_id);
-    if (!deviceId) continue;
-    await supabaseFetch("/rest/v1/device_bans?on_conflict=device_id", {
+  return forAccountDevices(userId, ids =>
+    supabaseFetch("/rest/v1/device_bans?on_conflict=device_id", {
       method: "POST",
       service: true,
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-      body: [
-        {
-          device_id: deviceId,
-          reason,
-          banned_at: now.toISOString(),
-          expires_at: window.expiresAt,
-          banned_by: bannedBy,
-          revoked_at: null,
-          revoked_by: null,
-          updated_at: now.toISOString(),
-        },
-      ],
-    }).catch(() => null);
-  }
+      body: ids.map(device_id => ({
+        device_id, reason, banned_at: now.toISOString(), expires_at: window.expiresAt,
+        banned_by: bannedBy, revoked_at: null, revoked_by: null, updated_at: now.toISOString(),
+      })),
+    })
+  );
+}
+
+async function revokeAccountDevices(userId, bannedAt, revokedBy, now) {
+  if (!bannedAt) return true;
+  const stamp = "banned_at=eq." + encodeURIComponent(bannedAt);
+  // A timestamp alone is not an identifier. Leave ambiguous rows for
+  // individual review instead of lifting another account's device block.
+  const others = await supabaseFetch(
+    "/rest/v1/user_bans?select=user_id&" + stamp + "&user_id=neq." + encodeURIComponent(userId) + "&limit=1",
+    { service: true }
+  );
+  if (!others.ok || !Array.isArray(others.data) || others.data.length) return false;
+  return forAccountDevices(userId, ids =>
+    supabaseFetch("/rest/v1/device_bans?" + stamp + "&device_id=in.(" + ids.map(encodeURIComponent).join(",") + ")", {
+      method: "PATCH",
+      service: true,
+      body: { revoked_at: now, revoked_by: revokedBy, updated_at: now },
+    })
+  );
 }
 
 async function revokeAccountBan(userId, revokedBy) {
@@ -199,8 +180,8 @@ async function revokeAccountBan(userId, revokedBy) {
     )}&limit=1`,
     { service: true }
   ).catch(() => ({ ok: false }));
-  const bannedAt =
-    rowRes.ok && Array.isArray(rowRes.data) ? rowRes.data[0]?.banned_at : null;
+  if (!rowRes.ok || !Array.isArray(rowRes.data)) throw new Error("Could not read account ban.");
+  const bannedAt = rowRes.data[0]?.banned_at;
 
   const write = await supabaseFetch(
     `/rest/v1/user_bans?user_id=eq.${encodeURIComponent(userId)}`,
@@ -214,25 +195,13 @@ async function revokeAccountBan(userId, revokedBy) {
     `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
     { method: "PUT", service: true, body: { ban_duration: "none" } }
   );
-  if (bannedAt) {
-    await revokeBansAt(bannedAt, revokedBy, {
-      includeAccounts: false,
-      includeIp: false,
-      includeDevices: true,
-    });
-  }
-  return { tableOk: write.ok, authOk: authRes.ok };
+  const devicesOk = write.ok && await revokeAccountDevices(userId, bannedAt, revokedBy, now).catch(() => false);
+  return { tableOk: write.ok, devicesOk, authOk: authRes.ok };
 }
 
+// An IP ban only creates an IP row. It does not own any device bans.
 async function revokeIpBan(ip, revokedBy) {
   const now = new Date().toISOString();
-  const rowRes = await supabaseFetch(
-    `/rest/v1/ip_bans?select=banned_at&ip=eq.${encodeURIComponent(ip)}&limit=1`,
-    { service: true }
-  ).catch(() => ({ ok: false }));
-  const bannedAt =
-    rowRes.ok && Array.isArray(rowRes.data) ? rowRes.data[0]?.banned_at : null;
-
   const write = await supabaseFetch(
     `/rest/v1/ip_bans?ip=eq.${encodeURIComponent(ip)}`,
     {
@@ -241,14 +210,7 @@ async function revokeIpBan(ip, revokedBy) {
       body: { revoked_at: now, revoked_by: revokedBy, updated_at: now },
     }
   );
-  if (bannedAt) {
-    await revokeBansAt(bannedAt, revokedBy, {
-      includeAccounts: false,
-      includeIp: false,
-      includeDevices: true,
-    });
-  }
-  return { tableOk: write.ok, authOk: true };
+  return { tableOk: write.ok };
 }
 
 module.exports = async function handler(req, res) {
@@ -318,6 +280,10 @@ module.exports = async function handler(req, res) {
         countRows("messages"),
         countRows("guest_sessions"),
       ]);
+
+      if ([chatsRes, guestsRes, bansRes, ipBansRes, deviceBansRes, accountDevicesRes].some((result) => !result.ok || !Array.isArray(result.data))) {
+        return json(res, 503, { error: "The owner overview could not load all of its data. Try again." });
+      }
 
       const chats = Array.isArray(chatsRes.data) ? chatsRes.data : [];
       const guests = Array.isArray(guestsRes.data) ? guestsRes.data : [];
@@ -460,6 +426,7 @@ module.exports = async function handler(req, res) {
         ),
       ]);
 
+      if (!devicesRes.ok || !Array.isArray(devicesRes.data)) throw new Error("Incomplete admin data.");
       const devices = Array.isArray(devicesRes.data) ? devicesRes.data : [];
       const ids = devices
         .map((device) => normalizeDeviceId(device.device_id))
@@ -472,6 +439,7 @@ module.exports = async function handler(req, res) {
             .join(",")})&limit=100`,
           { service: true }
         );
+        if (!banRes.ok || !Array.isArray(banRes.data)) throw new Error("Incomplete admin data.");
         const rows = Array.isArray(banRes.data) ? banRes.data : [];
         for (const row of rows) {
           const active = activeBanFromRow(row);
@@ -509,6 +477,7 @@ module.exports = async function handler(req, res) {
         `/rest/v1/guest_sessions?select=*&id=eq.${encodeURIComponent(guestId)}&limit=1`,
         { service: true }
       );
+      if (!guestRes.ok || !Array.isArray(guestRes.data)) throw new Error("Incomplete admin data.");
       const guest = Array.isArray(guestRes.data) ? guestRes.data[0] : null;
       if (!guest) return json(res, 404, { error: "Guest not found." });
 
@@ -519,6 +488,7 @@ module.exports = async function handler(req, res) {
           `/rest/v1/guest_chats?select=*&device_id=eq.${encodeURIComponent(guest.device_id)}&order=updated_at.desc&limit=500&offset=${offset}`,
           { service: true }
         );
+        if (!chatsRes.ok || !Array.isArray(chatsRes.data)) throw new Error("Incomplete admin data.");
         const batch = Array.isArray(chatsRes.data) ? chatsRes.data : [];
         chats.push(...batch);
         if (batch.length < 500) break;
@@ -662,21 +632,22 @@ module.exports = async function handler(req, res) {
 
       // Lock the browsers this account has used so signing out and
       // continuing as a guest does not lift the ban.
-      await banDevicesForUser(userId, {
+      const devicesOk = await banDevicesForUser(userId, {
         reason,
         window,
         bannedBy: admin.email,
         now,
-      });
+      }).catch(() => false);
 
       const row = Array.isArray(write.data) ? write.data[0] : write.data;
       return json(res, 200, {
         ok: true,
         ban: activeBanFromRow(row),
         authBanned: authRes.ok,
-        warning: authRes.ok
-          ? ""
-          : "The ban is active in the app, but the sign-in block could not be applied.",
+        warning: [
+          authRes.ok ? "" : "The app ban is active, but the sign-in block could not be applied.",
+          devicesOk ? "" : "Some devices could not be blocked. Review the account devices and retry.",
+        ].filter(Boolean).join(" "),
       });
     }
 
@@ -697,9 +668,10 @@ module.exports = async function handler(req, res) {
       return json(res, 200, {
         ok: true,
         authUnbanned: result.authOk,
-        warning: result.authOk
-          ? ""
-          : "The app ban is cleared, but the Supabase sign-in block could not be removed.",
+        warning: [
+          result.authOk ? "" : "The sign-in block could not be removed.",
+          result.devicesOk ? "" : "Some device bans could not be safely cleared. Review this account’s devices.",
+        ].filter(Boolean).join(" "),
       });
     }
 
@@ -832,6 +804,9 @@ module.exports = async function handler(req, res) {
       if (!/^[a-f0-9-]{36}$/i.test(userId)) {
         return json(res, 400, { error: "Missing or invalid userId." });
       }
+      if (userId.toLowerCase() === admin.userId.toLowerCase()) {
+        return json(res, 403, { error: "The owner account cannot be deleted from this console." });
+      }
 
       const userRes = await supabaseFetch(
         `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
@@ -840,6 +815,7 @@ module.exports = async function handler(req, res) {
       if (!userRes.ok) return json(res, 404, { error: "User not found." });
 
       const actualEmail = String(userRes.data?.email || "").toLowerCase();
+      if (actualEmail === admin.email) return json(res, 403, { error: "Cannot delete the owner." });
       if (!confirmEmail || confirmEmail !== actualEmail) {
         return json(res, 400, { error: "Type the account email exactly to confirm deletion." });
       }

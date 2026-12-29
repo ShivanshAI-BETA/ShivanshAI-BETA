@@ -6,13 +6,20 @@ Side-panel Chrome extension (Manifest V3) for chatting with ShivanshAI.
 
 - Opens ShivanshAI chat in the Chrome side panel.
 - Sends messages to the ShivanshAI backend (`/api/chat`) and renders the streamed reply.
-- Stores local chat history and a random device ID in `chrome.storage.local`.
+- Keeps guest and per-account chat history in separate `chrome.storage.local` buckets.
+- Reads active page context in Agent mode; password and marked sensitive fields are omitted.
+- Asks before sending page context, opening URLs or interacting with controls. Sensitive actions stop the task.
+- Checks for newer releases and only offers a version with a higher semantic version.
 
 ## Important
 
 - No API keys are stored in the extension. Requests go to the ShivanshAI backend.
-- The backend currently enforces same-origin requests (`api/chat.js`), so a `chrome-extension://<id>` origin will be blocked until the extension origin is allowlisted server-side.
-- Signed-in account sync is not wired up yet (planned next).
+- History, bookmarks, downloads, and tab-group permissions are not requested.
+- A signed-in user's remote chats are fetched in batches. Local guest chats are never copied into an account automatically.
+
+The shipped manifest has a stable public key. The server accepts `chrome-extension://ecncbclapbopmaielaeiinoodabljfem` by default. If `ALLOWED_EXTENSION_ORIGINS` is set, include that origin in the comma-separated list. The website bridge supports the production site and localhost or 127.0.0.1 on ports 3000 and 8000.
+
+When upgrading an older unpacked build, keep the old installation until you have copied any local-only chats you need. Chrome may treat this version as a separate extension. Reconnect your account to retrieve synced chats. Unattributed local chats are never imported into an account automatically.
 
 ## Dev
 

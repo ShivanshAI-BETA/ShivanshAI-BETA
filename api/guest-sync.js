@@ -23,6 +23,7 @@ const {
   normalizeDeviceId,
 } = require("./_admin.js");
 
+const { randomUUID } = require("node:crypto");
 const MAX_CHATS = 200;
 const MAX_MESSAGES = 200;
 const MAX_MESSAGE_CHARS = 12_000;
@@ -38,13 +39,15 @@ function cleanChat(chat) {
     title: String(chat.title || "New conversation").slice(0, 200),
     model: String(chat.model || "ShivanshAI-1.1").slice(0, 120),
     updated_at:
-      Number.isFinite(updatedAt) && updatedAt > 0
+      Number.isFinite(updatedAt) && updatedAt > 0 && updatedAt <= 8.64e15
         ? new Date(updatedAt).toISOString()
         : new Date().toISOString(),
     messages: Array.isArray(chat.messages)
       ? chat.messages.slice(0, MAX_MESSAGES).map((message) => ({
           role: message?.role === "user" ? "user" : "assistant",
-          content: String(message?.content || "").slice(0, MAX_MESSAGE_CHARS),
+          content: /data:image\//i.test(message?.content || "")
+            ? "[Image available on the original device]"
+            : String(message?.content || "").slice(0, MAX_MESSAGE_CHARS),
         }))
       : [],
   };
@@ -85,7 +88,15 @@ module.exports = async function handler(req, res) {
   // Block by network first, then by browser. A guest who changes
   // networks keeps the device ban; changing both evades these keys,
   // but the account/IP history still records the activity.
-  const ipBan = await ipBanForIp(ip);
+  let ipBan;
+  let deviceBan;
+  try {
+    ipBan = await ipBanForIp(ip);
+    deviceBan = await deviceBanForId(deviceId);
+  } catch (error) {
+    console.error("[guest-sync] ban lookup failed", error);
+    return json(res, 503, { error: "Account safety checks are temporarily unavailable. Try again shortly." });
+  }
   if (ipBan) {
     return json(res, 403, {
       error: "You've been banned from ShivanshAI by its Moderation team.",
@@ -96,7 +107,6 @@ module.exports = async function handler(req, res) {
       expiresAt: ipBan.expiresAt || null,
     });
   }
-  const deviceBan = await deviceBanForId(deviceId);
   if (deviceBan) {
     return json(res, 403, {
       error: "You've been banned from ShivanshAI by its Moderation team.",
@@ -109,9 +119,13 @@ module.exports = async function handler(req, res) {
   }
 
   const userAgent = String(req.headers["user-agent"] || "").slice(0, 300);
-  const chats = Array.isArray(body?.chats)
-    ? body.chats.slice(0, MAX_CHATS).map(cleanChat).filter(Boolean)
-    : [];
+  if (!Array.isArray(body?.chats) || body.chats.length > MAX_CHATS) {
+    return json(res, 400, { error: "Invalid chat snapshot." });
+  }
+  const chats = body.chats.map(cleanChat);
+  if (chats.some(chat => !chat) || new Set(chats.map(chat => chat.chat_id)).size !== chats.length) {
+    return json(res, 400, { error: "Invalid or duplicate chat." });
+  }
 
   const sessionRow = {
     device_id: deviceId,
@@ -133,24 +147,34 @@ module.exports = async function handler(req, res) {
 
   const sessionId = Array.isArray(upsert.data) ? upsert.data[0]?.id : null;
 
-  // Replace this device's stored snapshot with the latest one (bounded).
-  await supabaseFetch(
-    `/rest/v1/guest_chats?device_id=eq.${encodeURIComponent(deviceId)}`,
-    { method: "DELETE", service: true }
-  );
-
-  if (chats.length) {
-    const rows = chats.map((chat) => ({
-      ...chat,
-      ...(sessionId ? { guest_id: sessionId } : {}),
-      device_id: deviceId,
-    }));
-    const insert = await supabaseFetch("/rest/v1/guest_chats", {
-      method: "POST",
-      service: true,
+  if (!sessionId) return json(res, 500, { error: "Could not identify guest session." });
+  // Resolve database IDs only within this device. Never trust a client-supplied row ID.
+  const scope = "/rest/v1/guest_chats?device_id=eq." + encodeURIComponent(deviceId);
+  const previous = await supabaseFetch(scope + "&select=id,chat_id&order=id", { service: true });
+  if (!previous.ok || !Array.isArray(previous.data)) {
+    return json(res, 500, { error: "Could not read guest snapshot." });
+  }
+  const byChat = new Map(previous.data.map(row => [row.chat_id, row.id]));
+  const rows = chats.map(chat => ({
+    ...chat, id: byChat.get(chat.chat_id) || randomUUID(), guest_id: sessionId, device_id: deviceId,
+  }));
+  if (rows.length) {
+    const saved = await supabaseFetch("/rest/v1/guest_chats?on_conflict=id", {
+      method: "POST", service: true,
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: rows,
     });
-    if (!insert.ok) return json(res, 500, { error: "Could not save guest chats." });
+    if (!saved.ok) return json(res, 500, { error: "Could not save guest chats." });
+  }
+
+  // Prune only rows observed before the successful write.
+  const kept = new Set(rows.map(row => row.id));
+  const stale = previous.data.map(row => row.id).filter(id => !kept.has(id));
+  for (let i = 0; i < stale.length; i += 80) {
+    const deleted = await supabaseFetch(scope + "&id=in.(" + stale.slice(i, i + 80).join(",") + ")", {
+      method: "DELETE", service: true,
+    });
+    if (!deleted.ok) return json(res, 500, { error: "Could not remove old guest chats." });
   }
 
   return json(res, 200, { ok: true });

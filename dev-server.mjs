@@ -11,7 +11,7 @@
    ========================================================= */
 
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, lstat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,55 +40,62 @@ const admin = require("./api/admin.js");
 const guestSync = require("./api/guest-sync.js");
 const banStatus = require("./api/ban-status.js");
 
+const routes = new Map([
+  ["/api/chat", chat], ["/api/transcribe", transcribe], ["/api/image", image],
+  ["/api/admin", admin], ["/api/guest-sync", guestSync], ["/api/ban-status", banStatus],
+]);
+
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".md": "text/markdown; charset=utf-8",
-  ".sql": "text/plain; charset=utf-8",
+  ".zip": "application/zip",
 };
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-
-  if (url.pathname === "/api/chat") {
-    return chat(req, res);
-  }
-  if (url.pathname === "/api/transcribe") {
-    return transcribe(req, res);
-  }
-  if (url.pathname === "/api/image") {
-    return image(req, res);
-  }
-  if (url.pathname === "/api/admin") {
-    return admin(req, res);
-  }
-  if (url.pathname === "/api/guest-sync") {
-    return guestSync(req, res);
-  }
-  if (url.pathname === "/api/ban-status") {
-    return banStatus(req, res);
-  }
-
-  let file = decodeURIComponent(url.pathname);
-  if (file === "/") file = "/index.html";
-
-  const full = path.join(root, file);
-  if (full !== root && !full.startsWith(root + path.sep)) {
-    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host || "")) {
+    res.writeHead(403);
     return res.end("Forbidden");
   }
-
+  // There is no trusted reverse proxy in local development.
+  for (const name of Object.keys(req.headers)) {
+    if (name.startsWith("x-forwarded-")) delete req.headers[name];
+  }
+  let url;
   try {
+    url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Bad request");
+  }
+
+  const handler = routes.get(url.pathname);
+  if (handler) {
+    try { return await handler(req, res); }
+    catch {
+      if (!res.headersSent) res.writeHead(500);
+      return res.end("Request failed");
+    }
+  }
+
+  let file;
+  try {
+    file = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Bad request");
+  }
+  if (file === "/") file = "/index.html";
+
+  // Serve only the website's public entry points and distribution files.
+  if (!/^\/(?:[a-z0-9-]+\.(?:html|css|js)|extension-version\.json|ShivanshAI-extension\.zip)$/i.test(file)) {
+    res.writeHead(404);
+    return res.end("Not found");
+  }
+  const full = path.join(root, file);
+  try {
+    if (!(await lstat(full)).isFile()) throw new Error("Not a regular file");
     const data = await readFile(full);
     res.writeHead(200, {
       "Content-Type": types[path.extname(full).toLowerCase()] || "application/octet-stream",
@@ -101,7 +108,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, () => {
+server.listen(port, "127.0.0.1", () => {
   console.log(`ShivanshAI dev server → http://localhost:${port}`);
   if (!process.env.GROQ_API_KEY) {
     console.log("GROQ_API_KEY is not set — the chat will show a setup message.");

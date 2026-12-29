@@ -84,45 +84,18 @@ async function readBody(req) {
   });
 }
 
-function allowedExtensionOrigins() {
-  return String(process.env.ALLOWED_EXTENSION_ORIGINS || "")
-    .split(/[,\s]+/)
-    .map((v) => v.trim())
-    .filter(Boolean);
-}
+// Derived from the public key in the distributed extension manifest.
+// An explicit environment value replaces the default list.
+const EXTENSION_ID = "ecncbclapbopmaielaeiinoodabljfem";
 
 function allowedOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return "";
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  try {
-    if (host && new URL(origin).host === host) return origin;
-  } catch {
-    /* ignore */
-  }
-  // Dev convenience: local web app origins can call local API.
-  try {
-    const u = new URL(origin);
-    const h = u.hostname;
-    if (h === "localhost" || h === "127.0.0.1" || h === "[::1]") return origin;
-  } catch {
-    /* ignore */
-  }
-
-  const allow = allowedExtensionOrigins();
-  // Allow configured chrome-extension IDs/origins. If no allowlist is set,
-  // allow any chrome-extension origin so local unpacked installs work per user.
-  try {
-    const u = new URL(origin);
-    if (u.protocol === "chrome-extension:") {
-      if (!allow.length || allow.includes(origin) || allow.includes(u.host) || allow.includes("chrome-extension:*")) return origin;
-      return "";
-    }
-  } catch {
-    /* ignore */
-  }
-  if (allow.includes(origin)) return origin;
-  return "";
+  if (origin === requestOrigin(req)) return origin;
+  const match = /^chrome-extension:\/\/([a-p]{32})$/.exec(origin);
+  if (!match) return "";
+  const allowed = (process.env.ALLOWED_EXTENSION_ORIGINS ?? EXTENSION_ID).split(/[,\s]+/);
+  return allowed.includes(origin) || allowed.includes(match[1]) ? origin : "";
 }
 
 function sameOrigin(req) {
@@ -178,6 +151,7 @@ async function supabaseFetch(path, { method = "GET", headers = {}, body, service
   const { projectUrl, serviceRoleKey, anonKey } = getConfig();
   const key = service ? serviceRoleKey : anonKey;
   const res = await fetch(`${projectUrl}${path}`, {
+    signal: AbortSignal.timeout(8_000),
     method,
     headers: {
       apikey: key,
@@ -208,9 +182,11 @@ async function countRows(table, filter = "") {
       Prefer: "count=exact",
     },
   });
+  if (!res.ok) throw new Error(`Could not count ${table}.`);
   const range = res.headers.get("content-range") || "";
   const total = Number(range.split("/")[1]);
-  return Number.isFinite(total) ? total : 0;
+  if (!Number.isFinite(total)) throw new Error("Missing record count.");
+  return total;
 }
 
 /* Everything returned to the admin panel about a user is deliberately
@@ -346,7 +322,7 @@ async function ipBanForIp(value) {
     `/rest/v1/ip_bans?select=*&ip=eq.${encodeURIComponent(ip)}&limit=1`,
     { service: true }
   );
-  if (!res.ok) return null;
+  if (!res.ok || !Array.isArray(res.data)) throw new Error("IP ban lookup failed.");
   const row = Array.isArray(res.data) ? res.data[0] : null;
   return activeBanFromRow(row);
 }
@@ -363,7 +339,7 @@ async function deviceBanForId(value) {
     )}&limit=1`,
     { service: true }
   );
-  if (!res.ok) return null;
+  if (!res.ok || !Array.isArray(res.data)) throw new Error("Device ban lookup failed.");
   const row = Array.isArray(res.data) ? res.data[0] : null;
   const ban = activeBanFromRow(row);
   if (!ban) return null;
@@ -424,11 +400,9 @@ async function banForUser(user) {
     `/rest/v1/user_bans?select=*&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
     { service: true }
   );
-  if (res.ok) {
-    const row = Array.isArray(res.data) ? res.data[0] : null;
-    const active = activeBanFromRow(row);
-    if (active) return active;
-  }
+  if (!res.ok || !Array.isArray(res.data)) throw new Error("Account ban lookup failed.");
+  const active = activeBanFromRow(res.data[0]);
+  if (active) return active;
   const until = user.banned_until ? new Date(user.banned_until).getTime() : 0;
   if (until && until > Date.now()) {
     return {

@@ -142,6 +142,7 @@ module.exports = async function handler(req, res) {
     });
   }
 
+  if (audio?.length > MAX_AUDIO) return json(res, 413, { error: "Recording too large." });
   if (!audio || audio.length < 1000) {
     return json(res, 400, { error: "That recording was empty. Try again." });
   }
@@ -175,17 +176,14 @@ module.exports = async function handler(req, res) {
     });
   } catch (error) {
     clearTimeout(timeout);
+    finished = true;
     const aborted = error?.name === "AbortError";
     return json(res, aborted ? 504 : 502, {
       error: aborted
         ? "That recording took too long to transcribe. Try a shorter one."
         : "Couldn't reach voice input. Try again.",
     });
-  } finally {
-    finished = true;
   }
-
-  clearTimeout(timeout);
 
   if (!upstream.ok) {
     let detail = "";
@@ -199,6 +197,12 @@ module.exports = async function handler(req, res) {
       }
     } catch {
       /* ignore read errors */
+    }
+
+    finished = true;
+    clearTimeout(timeout);
+    if (controller.signal.aborted) {
+      return json(res, 504, { error: "That recording took too long to transcribe. Try a shorter one." });
     }
 
     console.error(`[transcribe] upstream ${upstream.status}: ${detail || "no detail"}`);
@@ -222,8 +226,15 @@ module.exports = async function handler(req, res) {
   try {
     data = await upstream.json();
   } catch {
+    finished = true;
+    clearTimeout(timeout);
+    if (controller.signal.aborted) {
+      return json(res, 504, { error: "That recording took too long to transcribe. Try a shorter one." });
+    }
     return json(res, 502, { error: "Voice input returned an unreadable response. Try again." });
   }
+  finished = true;
+  clearTimeout(timeout);
 
   const text = String(data?.text || "").trim();
   if (!text) {

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ShivanshAI",
   "description": "ShivanshAI chat in your browser sidebar.",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -24,11 +24,7 @@
     "storage",
     "activeTab",
     "scripting",
-    "tabs",
-    "downloads",
-    "tabGroups",
-    "history",
-    "bookmarks"
+    "tabs"
   ],
   "host_permissions": [
     "https://*/*",
@@ -38,8 +34,8 @@
     {
       "matches": [
         "https://shivanshai-beta.vercel.app/*",
-        "http://localhost:3000/*",
-        "http://127.0.0.1:3000/*"
+        "http://localhost/*",
+        "http://127.0.0.1/*"
       ],
       "js": [
         "content-bridge.js"
@@ -47,11 +43,5 @@
       "run_at": "document_idle"
     }
   ],
-  "externally_connectable": {
-    "matches": [
-      "https://shivanshai-beta.vercel.app/*",
-      "http://localhost:3000/*",
-      "http://127.0.0.1:3000/*"
-    ]
-  }
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs58pDVQMWBb9DPicqMjJ12Q/lvVe/Tnw4ZBLiN9Zl9UjJKRqxv8kPxbWli4OZh2U+uf11nmp8hVe05LE8vk277+skSeQ6ouxrKSeLFyr97pcXJdX8J02ZUeQE3ABUcFTmS/YwI1nqewFTgqTmUXTd8zji8JxjunLApcUgb1d0z2u5NG7FXkuBmTx+p6wddiAOV7vBJ/xeIE3uq3KUv0uI0DaDuMtZHnWfm+eyLmpRht8cKX3OjpEcTlgBGLMSRcyi5/FodvdCg3NctfX3RE/CwAFoc76LqGDoienrR/o41fsYulsGqJtYp0aUPjwx8bQG9WQ87/c2wQ20ejHms9KkwIDAQAB"
 }

@@ -428,7 +428,7 @@ function renderUserDetail(user, chats, ban, devices = []) {
           )
     );
   }
-  actions.append(button("Delete", "admin-small-btn danger", () => openDelete(user)));
+  if (!isOwner) actions.append(button("Delete", "admin-small-btn danger", () => openDelete(user)));
   head.append(identity, actions);
 
   const provider = user.provider === "google" ? "Google" : user.provider || "Email";
@@ -584,7 +584,7 @@ function renderGuestDetail(guest, chats, ban, deviceBan = null) {
   }
   if (guest.device_id) {
     actions.append(
-      button("Open guest chats", "admin-small-btn primary", () => signInAsGuest(guest))
+      button("Open guest chats", "admin-small-btn primary", () => openGuestReview(guest))
     );
     const devTarget = {
       type: "device",
@@ -746,52 +746,25 @@ async function signInAs(user) {
   }
 }
 
-/* Open a guest's full chat history in a new tab as that guest device.
-   We snapshot the owner's local session, then load the guest chats into
-   localStorage so the normal app renders them. Owner can restore after. */
-async function signInAsGuest(guest) {
-  if (!guest?.id || !guest?.device_id) {
-    toast("This guest record is missing its device id.");
-    return;
-  }
+// Only the selected record ID travels to the new tab. The server verifies
+// the owner session again. Never replace the account, device or chat cache.
+function openGuestReview(guest) {
+  const url = new URL("admin.html", location.href);
+  url.searchParams.set("guestReview", guest.id);
+  window.open(url.href, "_blank", "noopener,noreferrer");
+}
+
+async function reviewGuest(guestId) {
   try {
-    const data = await api("guest_detail", { guestId: guest.id });
-    const chats = Array.isArray(data.chats) ? data.chats : [];
-    const mapped = chats.map((chat) => ({
-      id: chat.chat_id || chat.id,
-      title: chat.title || "New conversation",
-      model: chat.model || "ShivanshAI-1.1",
-      createdAt: chat.updated_at ? new Date(chat.updated_at).getTime() : Date.now(),
-      updatedAt: chat.updated_at ? new Date(chat.updated_at).getTime() : Date.now(),
-      messages: Array.isArray(chat.messages) ? chat.messages.map((m) => ({
-        role: m?.role === "user" ? "user" : "assistant",
-        content: String(m?.content || ""),
-      })) : [],
-    }));
-
-    backupAdminSession();
-    try { await client.auth.stopAutoRefresh?.(); } catch { /* ignore */ }
-
-    // Replace local app state with the guest's identity + chats.
-    const guestSession = {
-      provider: "guest",
-      sub: guest.device_id,
-      name: "Guest",
-      email: "",
-      picture: "",
-      signedInAt: Date.now(),
-      adminGuestView: true,
-    };
-    localStorage.setItem("shivanshai.session.v1", JSON.stringify(guestSession));
-    localStorage.setItem("shivanshai.chats.v1", JSON.stringify(mapped));
-    localStorage.setItem("shivanshai.chats.owner.v1", "guest:" + guest.device_id);
-    localStorage.setItem("shivanshai.device.v1", guest.device_id);
-
-    const opened = window.open("app.html", "_blank", "noopener,noreferrer");
-    $("adminRestoreBanner").hidden = false;
-    toast(opened ? "Opened guest chats in a new tab" : "Popup blocked — allow popups, then try again");
+    const { guest, chats } = await api("guest_detail", { guestId });
+    show("review");
+    const review = el("section", "admin-detail-body");
+    review.append(el("h1", "", "Guest " + shortId(guest.device_id) + " · Read only"));
+    if (!chats.length) review.append(emptyChats("This guest has no saved chats."));
+    for (const chat of chats) review.append(chatBlock(chat));
+    document.querySelector(".admin-main").append(review);
   } catch (err) {
-    toast(err.message || "Could not open guest chats.");
+    setSetup("Could not load guest chats", err.message, "Guest review");
   }
 }
 
@@ -1288,6 +1261,8 @@ function bind() {
     if (event === "SIGNED_OUT" || !session) goToSignIn();
   });
 
+  const guestId = new URLSearchParams(location.search).get("guestReview");
+  if (guestId) return reviewGuest(guestId);
   await loadOverview();
 
   // Keep the overview fresh while the console is open.

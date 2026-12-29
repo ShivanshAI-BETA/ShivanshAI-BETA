@@ -1,47 +1,39 @@
 # ShivanshAI — Website Preview (v1.1)
 
-A polished, responsive ChatGPT/Claude-style interface for **ShivanshAI-1.1**, plus a matching signup/login page.
+A responsive chat workspace for ShivanshAI, with account sync and a companion Chrome extension.
 
 ## Run it
 
-Open `index.html` (landing), `app.html` (chat), or `signup.html` (signup/login) directly in a browser, or serve the folder:
+For the chat and API routes, run the local server:
 
 ```bash
-cd ShivanshAI-BETA
-python3 -m http.server 8000
+cp .env.example .env.local
+node dev-server.mjs
 # then visit http://localhost:8000
 ```
 
-No build step, frameworks, or dependencies required.
+The local server binds to `127.0.0.1` and does not serve hidden files. A plain static server can preview the landing page only.
 
 ## What's included
 
 - A scrollable landing page at the root URL with a sky-and-cloud hero, floating browser-window chat mockup, feature cards, FAQ, and CTA (Newsreader + IBM Plex Sans, monochrome ink)
 - Sidebar with new chat, searchable chat history, and delete chats
-- Model picker: ShivanshAI-1.1 / 1.1 Fast / 1.1 Pro
+- ShivanshAI-1.1 chat and a separate Browser Use agent mode in the extension
 - Welcome screen with prompt suggestion cards
 - Real streaming answers from Groq, with lightweight markdown formatting and LaTeX math via KaTeX (inline `$…$`, display `$$…$$`)
 - Image generation: describe a picture in chat and it is painted inline, with the size inferred from words like “wide” or “portrait”
-- Writing tools: **AI Humanizer** opens as an in-app view in the chat sidebar, embedded from Clever AI
 - Voice input: tap the mic, speak, and the transcript is added to your message (up to 2 minutes)
 - Read-only share links with copy, expiry (24 hours / 7 days / 30 days / never), and revoke
-- Copy, regenerate, and feedback actions on replies
+- Copy and regenerate actions on replies
 - Light/dark theme saved to your account when signed in, or to this device (random device id + `localStorage`) as a guest, with responsive mobile drawer
 - Keyboard shortcuts: `⌘/Ctrl + K` for new chat, `Enter` to send, `Shift + Enter` for newline
-- Chat history saved to Supabase for signed-in users, with a local `localStorage` copy
+- Chat history saved to Supabase for signed-in users, with account-separated local backups
 
-## AI Humanizer (Clever AI)
+## Browser Use extension
 
-The **AI Humanizer** lives inside the chat app: click **AI Humanizer** in the sidebar and it opens as a full-width view in the main panel, the same way a chat does. The widget is embedded from Clever AI in a cross-origin iframe, with Clever's “Powered by Clever” attribution kept visible, and the text is processed by Clever under their terms.
+The Chrome extension can read the active page and perform DOM actions when Agent mode is enabled. With approval per tab and origin during a task, it sends the active page URL without query or fragment, title, visible text and control descriptions to the chat API. Visible text can include personal data. Password and other marked sensitive fields are omitted. Navigation and control actions require confirmation. Sensitive actions pause for user input. History, bookmark, download, and automatic tab-group permissions are not requested.
 
-How it is wired:
-
-- The sidebar button is `#humanizerBtn`; the view is `#humanizerView`, shown by adding `view-humanizer` to `.main`.
-- The embed URL is `https://widgets.cleverhumanizer.ai/embed/9abdabcd3fcb48a0af4acecf5269b2cf` and follows the current light/dark theme via `?theme=`.
-- Opening a chat or starting a new chat switches back to the conversation view.
-- The widget ID is a public embed identifier, not a secret key.
-
-The domain hosting the app must be allowlisted in the Clever dashboard for the widget to render (add `shivanshai-beta.vercel.app` and `localhost`). If Clever opens their API later, the same view can call it through a server-side proxy instead of the widget.
+Extension chats are stored in separate local buckets for guest use and each signed-in account. Remote sync reads messages in batches instead of issuing one request per chat. Install or update the unpacked extension from `ShivanshAI-BrowerUse/dist` after running its build.
 
 ## Signup / login page
 
@@ -71,7 +63,7 @@ The free Supabase backend is connected via `db-config.js` and `db.js`. See [setu
 
 Sharing requires an account because the snapshot is stored in Supabase. Open a conversation, tap the share icon, then create a link. Shared pages live at `share.html?t=<token>`; the token is random, read-only, and returns a frozen copy of that conversation while the link is active. Messages added to the chat later are not included. You can change the expiry, copy the link, or revoke it at any time. Revoked and expired links show the unavailable state.
 
-**Existing projects:** run [`supabase-share.sql`](supabase-share.sql) once in Supabase → **SQL Editor** to add the `chat_shares` table and the `get_shared_chat()` public read function. Fresh projects get the same block from `supabase-schema.sql`. Guest chats stay local and cannot be shared until they are signed in and saved.
+**Existing projects:** run [`supabase-share.sql`](supabase-share.sql) once in Supabase → **SQL Editor** to add the `chat_shares` table and the `get_shared_chat()` public read function. Fresh projects get the same block from `supabase-schema.sql`. The website sends guest snapshots for owner review. Only saved account chats can be shared. Signing in keeps guest history separate.
 
 ## Owner console and moderation
 
@@ -91,23 +83,22 @@ See [SECURITY.md](SECURITY.md) for the secret-rotation runbook, the Supabase das
 
 Answers now stream from **Groq**. The browser calls `/api/chat`; [`api/chat.js`](api/chat.js) adds the key on the server, so it never reaches the client.
 
-| UI model | Groq model | Reasoning effort |
+| Mode | Groq model | Reasoning effort |
 | --- | --- | --- |
-| ShivanshAI-1.1 | `openai/gpt-oss-120b` | medium |
-| ShivanshAI-1.1 Fast | `openai/gpt-oss-20b` | low |
-| ShivanshAI-1.1 Pro | `openai/gpt-oss-120b` | high |
+| Website chat | `openai/gpt-oss-20b` | medium |
+| Extension Agent mode | `openai/gpt-oss-120b` | medium |
 
 **Connect it on Vercel**
 
 1. Open the project → **Settings → Environment Variables**.
-2. Add `GROQ_API_KEY` with your key from <https://console.groq.com/keys>.
+2. Set `SUPABASE_SERVICE_ROLE_KEY` for server-side moderation and add `GROQ_API_KEY` with your key from <https://console.groq.com/keys>.
 3. Redeploy. The key is read only by the serverless function; never put it in `app.js` or commit it.
 
-Optional overrides: `GROQ_MODEL_BASE`, `GROQ_MODEL_FAST`, `GROQ_MODEL_PRO` (useful if your Groq plan exposes different model IDs).
+The optional `GROQ_BASE_URL` setting changes the API endpoint. The model IDs are defined in `api/chat.js`.
 
 **Image generation**
 
-Describe a picture in an ordinary chat message (“make an image of an apple”, “a wide photo of a misty forest”) and it is generated automatically, so the chat model never invents a picture link. Questions about image generation stay as normal text. The size follows the words: “wide”, “landscape”, or “banner” gives Wide, “tall”, “portrait”, or “vertical” gives Tall, and everything else is Square. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account/device, and 60 image loads per minute per IP.
+Describe a picture in an ordinary chat message (“make an image of an apple”, “a wide photo of a misty forest”) and it is generated automatically, so the chat model never invents a picture link. Questions about image generation stay as normal text. The size follows the words: “wide”, “landscape”, or “banner” gives Wide, “tall”, “portrait”, or “vertical” gives Tall, and everything else is Square. The browser calls `POST /api/image`, which runs the same account/device/IP ban checks as chat, then returns a same-origin link. `GET /api/image` streams the picture from a private Supabase Storage bucket through this domain, so the image provider and any credentials stay off the client and a generated picture is cached by the browser. Images are stored in the transcript as lightweight links, so they follow signed-in chats and shared conversations without bloating the database. Limits: 8 generations per minute per account or per guest IP and device, and 60 image loads per minute per IP. These limits, like chat and transcription limits, apply per server instance. If image storage fails, a picture can be embedded in the transcript. Guest snapshots show a placeholder for embedded pictures.
 
 Providers are tried in order:
 
@@ -133,5 +124,3 @@ node dev-server.mjs            # http://localhost:8000
 ```
 
 `dev-server.mjs` serves the static site and mounts the same `/api/chat`, `/api/image`, and `/api/transcribe` handlers. `.env.local` is git-ignored.
-
-> Note: `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` are Enterprise-only on Groq now, so the defaults use the open `openai/gpt-oss` models. If your key exposes different IDs, list them with `curl https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"` and set the overrides above.

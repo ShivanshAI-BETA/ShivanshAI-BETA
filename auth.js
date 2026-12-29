@@ -258,47 +258,19 @@ function googleConfigured() {
   return id.length > 20 && !id.includes("PASTE_");
 }
 
-function decodeCredential(token) {
-  const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-  const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-function handleGoogleCredential(response) {
-  let profile;
-  try { profile = decodeCredential(response.credential); }
-  catch { toast("Google sign-in failed to read your profile"); return; }
-
-  if (profile.exp && profile.exp * 1000 < Date.now()) {
-    toast("Google session expired — please try again");
-    return;
-  }
-
-  saveSession({
-    provider: "google",
-    sub: profile.sub,
-    name: profile.name || "Google user",
-    email: profile.email || "",
-    picture: profile.picture || "",
-    signedInAt: Date.now(),
-  });
-
-  updateSessionUI();
-  toast("Signed in as " + (profile.name || profile.email || "Google user"));
-
+async function handleGoogleCredential(response) {
   const db = window.SHIVANSHAI_DB;
-  if (db?.isReady) {
-    db.ready()
-      .then(() => db.signInWithGoogleToken(response.credential))
-      .then(() => {
-        els.signedInNote.textContent = "Account connected — chats will sync";
-        goNext();
-      })
-      .catch((err) => {
-        console.warn("ShivanshAI DB: Google sign-in failed", err);
-        toast("Google sign-in worked, but cloud saving failed — check Supabase Google settings");
-      });
+  if (!db?.isReady?.()) return toast("Account service is unavailable. Try again later.");
+  try {
+    await db.ready();
+    const user = await db.signInWithGoogleToken(response.credential);
+    if (!user || !db.isSignedIn()) throw new Error("Missing session");
+    // db.js publishes the verified profile with its Supabase account ID.
+    updateSessionUI();
+    els.signedInNote.textContent = "Account connected — chats will sync";
+    goNext();
+  } catch {
+    toast("Google sign-in failed. Please try again.");
   }
 }
 
@@ -378,22 +350,33 @@ els.googleField?.addEventListener("click", (e) => {
 els.signOutBtn.addEventListener("click", async () => {
   const db = window.SHIVANSHAI_DB;
 
-  // Push any final local changes to the account before removing the local copy.
-  if (db?.isSignedIn?.()) {
-    try {
-      const chats = JSON.parse(localStorage.getItem("shivanshai.chats.v1") || "[]");
-      if (Array.isArray(chats) && chats.length) await db.saveAllChats(chats);
-    } catch (err) {
-      console.warn("ShivanshAI DB: final sync before sign-out failed", err);
+  try {
+    if (!db?.isReady?.()) throw new Error("Account service unavailable.");
+    await db.ready();
+    const owner = db.getUserId();
+    const key = "shivanshai.chats.v2:" + owner;
+    const raw = owner ? localStorage.getItem(key) : null;
+    if (owner) {
+      const chats = JSON.parse(raw || "[]");
+      const pending = chats.filter(chat => chat.pending);
+      if (pending.length) await db.saveAllChats(pending, owner);
+      if (localStorage.getItem(key) !== raw || db.getUserId() !== owner) {
+        throw new Error("Another tab changed chats during sign-out.");
+      }
     }
+    await db.signOut();
+    localStorage.removeItem(SESSION_KEY);
+    if (owner) {
+      if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
+      if (localStorage.getItem("shivanshai.chats.owner.v1") === owner) {
+        localStorage.removeItem("shivanshai.chats.v1");
+        localStorage.removeItem("shivanshai.chats.owner.v1");
+      }
+    }
+  } catch {
+    toast("Couldn’t finish saving and signing out. Your local chats were kept. Please retry.");
+    return;
   }
-
-  try { await db?.signOut?.(); }
-  catch (err) { console.warn("ShivanshAI DB: sign out failed", err); }
-
-  localStorage.removeItem(SESSION_KEY);
-  localStorage.removeItem("shivanshai.chats.v1");
-  localStorage.setItem("shivanshai.chats.owner.v1", "guest");
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
   updateSessionUI();
   renderGoogleButton();
@@ -403,8 +386,7 @@ els.signOutBtn.addEventListener("click", async () => {
 /* ------------------------- guest ------------------------- */
 /* Guest mode is a local session: chats live in this browser under a random
    device id. A write-only snapshot is also saved on the server for owner
-   support/safety review. Signing up later keeps those chats and moves them
-   to the new account. */
+   support/safety review. Guest chats stay separate from account chats. */
 function startGuest() {
   saveSession({
     provider: "guest",

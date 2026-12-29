@@ -72,28 +72,30 @@ window.SHIVANSHAI_LEGAL = {
 
   privacy: `
     <h2>Privacy Policy</h2>
-    <p class="legal-updated">Last updated: December 7, 2026</p>
+    <p class="legal-updated">Last updated: December 28, 2026</p>
 
     <p>This Privacy Policy explains what information ShivanshAI ("we", "the Service") handles when you use the site, and the choices you have. ShivanshAI is a beta product operated by Shivansh Rai.</p>
 
     <h3>1. Information we collect</h3>
     <ul>
       <li><strong>Account data:</strong> if you sign in with Google, we receive your name, email address, profile picture, and Google's unique account identifier. We do not receive or store your Google password. If you create an email account, we receive your name, email address, and authentication data handled by Supabase. We never see your plain-text password; the owner can reset it but cannot view it.</li>
-      <li><strong>Moderation records:</strong> if an account is banned, we store the account id, the reason, who issued the ban, when it was issued, when it ends (or that it is permanent), and when it was revoked, so the moderation team can review and reverse it. Guest bans are stored as the request IP address with the same fields and are used only to block guest chat from that network.</li>
-      <li><strong>Chat content:</strong> when you are signed in, the messages you send and the replies you receive are saved to your account in Supabase. Security rules limit access to your own rows.</li>
+      <li><strong>Moderation records:</strong> if an account is banned, we store the account id, the reason, who issued the ban, when it was issued, when it ends (or that it is permanent), and when it was revoked, so the moderation team can review and reverse it. We can block requests by IP address or device ID. Device bans may also apply when you sign out.</li>
+      <li><strong>Chat content:</strong> when you are signed in, the messages you send and the replies you receive are saved to your account in Supabase. Other users cannot browse your history. The service owner can review it as described below.</li>
       <li><strong>Shared links:</strong> if you create a share link, the conversation's title and messages are made readable to anyone who has that link. Share rows are tied to your account and can be revoked or given an expiry. We do not include your name, email, or profile in the shared page.</li>
       <li><strong>Voice input:</strong> when you tap the microphone, your browser records a short clip (up to about two minutes). The clip is sent to a speech-to-text provider and converted into text. We do not store the recording itself. The resulting transcript is placed in the composer and is only saved if you choose to send it.</li>
       <li><strong>Guest mode:</strong> if you continue as a guest, your chats are kept in your browser's <code>localStorage</code> and a snapshot is also saved on our server, linked to a random device id and the request IP address. The owner console can review that snapshot for support, safety, and abuse cases. Your messages are still sent to the AI provider when you ask for a reply.</li>
       <li><strong>Password reset:</strong> if you ask to reset your password, Supabase (through its configured email provider) sends a one-time 8-digit code to your address. We do not store that code in our code or repository.</li>
       <li><strong>Preferences:</strong> your theme choice (light or dark) is saved in your browser's <code>localStorage</code> under a random device id. If you are signed in, it is also saved to your account so the same choice follows you across devices.</li>
-      <li><strong>Technical data:</strong> our hosting provider may automatically log basic request information such as IP address, browser type, and pages visited. Our API endpoints also keep a short-lived, in-memory count of requests per IP address to enforce rate limits. Guest sessions additionally store the request IP address, browser user agent, and random device id so the owner can review them.</li>
+      <li><strong>Images</strong> — Image prompts go to Cloudflare Workers AI, Vercel AI Gateway and its model provider, or Google Gemini. Generated pictures may be stored separately in Supabase Storage. Anyone with the image URL can retrieve the picture. Deleting a chat or revoking a shared chat link does not delete a separately stored picture. If storage fails, an image can be embedded in your chat instead.</li>
+      <li><strong>Browser extension</strong> — The extension saves chats locally by account or as a guest. Connected accounts also sync to Supabase. When you allow Agent mode to read a site, the extension sends the active page’s title, address path, visible text, control descriptions and action results through our server to Groq. Visible content can include personal information. Avoid using Agent mode on sensitive pages. Actions you approve can send information to the site.</li>
+      <li><strong>Technical data:</strong> our hosting provider may automatically log basic request information such as IP address, browser type, and pages visited. Our API endpoints also keep a short-lived, in-memory count of requests per IP address to enforce rate limits. For moderation, we record IP address, browser user agent and a random device ID for guests and signed-in users. These records can be linked to your account and reviewed by the owner.</li>
     </ul>
 
     <h3>2. How we use information</h3>
     <p>We use the information only to:</p>
     <ul>
       <li>sign you in and display your profile in the interface;</li>
-      <li>generate AI replies and transcribe voice input;</li>
+      <li>generate AI replies, create images, process browser actions and transcribe voice input;</li>
       <li>save your chat history to your account so it is available when you sign back in;</li>
       <li>provide support, investigate abuse, and keep guest sessions reviewable by the owner;</li>
       <li>protect the Service from abuse and enforce usage limits;</li>
@@ -107,16 +109,17 @@ window.SHIVANSHAI_LEGAL = {
 
     <h3>4. How information is stored and how long we keep it</h3>
     <p>Sign-in profile information and chat history for signed-in users are stored in Supabase, linked to your account. Database security rules limit access to your own rows. A local copy is also kept in your browser's <code>localStorage</code> so the interface works offline. Clearing site data removes only that local copy — your saved chats remain in the database and reappear when you sign back in.</p>
-    <p>We keep saved chats until you delete them or ask us to delete your account. Guest chats stay in your browser and as a server-side snapshot until the device snapshot is cleared or you ask us to remove it. Residual copies may remain in service-provider backups for a limited period before they are overwritten. AI and speech providers handle requests under their own retention terms.</p>
+    <p>We keep saved chats until you delete them or ask us to delete your account. Website guest chats are stored in your browser and in a server snapshot. Deleting a chat in the app updates the snapshot on successful sync. Clearing browser data alone leaves the server copy in place. Contact us to request removal. The extension keeps local chat data until it is deleted or extension storage is cleared. Residual copies may remain in service-provider backups for a limited period before they are overwritten. AI and speech providers handle requests under their own retention terms.</p>
     <p>Shared snapshots remain readable until you revoke the link, its expiry passes, or the conversation is deleted. Deleting a conversation also removes its share rows.</p>
 
     <h3>5. Sharing</h3>
-    <p>We do not sell your personal information, and we do not share it with other people except for the owner access described below and the service providers that help us run the Service. Those providers may process limited data:</p>
+    <p>We do not sell your personal information, and you can share a conversation by creating a link. The owner access described below and the service providers we use help us run the Service. Those providers may process limited data:</p>
     <ul>
       <li><strong>Google</strong> handles sign-in under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>.</li>
       <li><strong>Supabase</strong> stores accounts and chat data under <a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase's Privacy Policy</a>.</li>
       <li><strong>Vercel</strong> hosts the site and processes request logs under <a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener">Vercel's Privacy Policy</a>.</li>
       <li><strong>Groq</strong> processes chat prompts and voice clips to generate replies and transcripts under <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener">Groq's Privacy Policy</a>.</li>
+      <li>Google Fonts and jsDelivr serve fonts and software to your browser and receive technical information such as your IP address.</li>
       <li>Our email delivery provider transmits sign-in and password-reset emails.</li>
     </ul>
     <p><strong>Owner access.</strong> The owner account can view account records, chat content, guest device and IP records, reset passwords, and sign in to a user's account with a one-time link for support, safety, abuse investigation, or maintenance. This access is limited to the owner. Passwords are stored as one-way hashes and cannot be viewed. The owner does not sell this data or share it for advertising.</p>

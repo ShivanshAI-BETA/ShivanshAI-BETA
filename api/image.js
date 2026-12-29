@@ -78,6 +78,7 @@ const {
   json,
   readBody,
   sameOrigin,
+  applyCors,
   getBearer,
   accountFromToken,
   banForUser,
@@ -143,12 +144,6 @@ function sizeName(size) {
       (key) => SIZES[key].width === size.width && SIZES[key].height === size.height
     ) || DEFAULT_SIZE
   );
-}
-
-function seedFrom(value) {
-  const seed = Number(value);
-  if (Number.isInteger(seed) && seed > 0 && seed <= 2_147_483_647) return seed;
-  return Math.floor(Math.random() * 2_000_000_000) + 1;
 }
 
 function storageImageUrl(path, size) {
@@ -237,7 +232,7 @@ async function requestCloudflare(url, token, text, signal) {
   return { buffer, type: "image/jpeg" };
 }
 
-async function paintWithCloudflare(prompt, size, seed, signal) {
+async function paintWithCloudflare(prompt, size, signal) {
   const { accountId, token } = cloudflareConfig();
   if (!accountId || !token) return null;
 
@@ -258,7 +253,7 @@ async function paintWithCloudflare(prompt, size, seed, signal) {
 
 /* Vercel AI Gateway → OpenAI-compatible Images API. Returns base64 in
    data[0].b64_json (or a URL we then download). No watermark. */
-async function paintWithGateway(prompt, size, seed, signal) {
+async function paintWithGateway(prompt, size, signal) {
   const key = gatewayKey();
   if (!key) return null;
 
@@ -316,7 +311,7 @@ async function paintWithGateway(prompt, size, seed, signal) {
   throw error;
 }
 
-async function paintWithGemini(prompt, size, seed, signal) {
+async function paintWithGemini(prompt, size, signal) {
   const key = geminiKey();
   if (!key) return null;
 
@@ -363,7 +358,7 @@ async function paintWithGemini(prompt, size, seed, signal) {
   };
 }
 
-async function generate(prompt, size, seed, signal) {
+async function generate(prompt, size, signal) {
   const forced = String(process.env.IMAGE_PROVIDER || "").toLowerCase().trim();
   const order = forced ? [forced] : ["cloudflare", "gateway", "gemini"];
   const providers = {
@@ -381,7 +376,7 @@ async function generate(prompt, size, seed, signal) {
     if (name === "gemini" && !geminiKey()) continue;
 
     try {
-      const picture = await provider(prompt, size, seed, signal);
+      const picture = await provider(prompt, size, signal);
       if (picture) return picture;
     } catch (error) {
       if (error?.name === "AbortError") throw error;
@@ -571,7 +566,13 @@ async function handlePost(req, res) {
 
   const deviceId = normalizeDeviceId(body.deviceId);
   const ip = clientIp(req);
-  const gate = await guard(req, deviceId);
+  let gate;
+  try {
+    gate = await guard(req, deviceId);
+  } catch (error) {
+    console.error("[image] ban lookup failed", error);
+    return json(res, 503, { error: "Account safety checks are temporarily unavailable. Try again shortly." });
+  }
   if (gate.invalid) {
     return json(res, 401, {
       error: "Your session is invalid. Sign in again.",
@@ -586,13 +587,10 @@ async function handlePost(req, res) {
     return json(res, 400, { error: "Describe the image you want first." });
   }
 
-  if (
-    !rateLimit(
-      `image:${viewer.userId || viewer.deviceId || ip}`,
-      MAX_IMAGES_PER_MINUTE,
-      WINDOW_MS
-    )
-  ) {
+  const rateKeys = viewer.userId
+    ? [`image:user:${viewer.userId}`]
+    : [`image:guest-ip:${ip}`, ...(viewer.deviceId ? [`image:guest-device:${viewer.deviceId}`] : [])];
+  if (rateKeys.some((key) => !rateLimit(key, MAX_IMAGES_PER_MINUTE, WINDOW_MS))) {
     res.setHeader("Retry-After", "60");
     return json(res, 429, {
       error: "ShivanshAI image usage over. Try again in a minute.",
@@ -603,13 +601,12 @@ async function handlePost(req, res) {
   }
 
   const size = sizeFrom(body.size);
-  const seed = seedFrom(body.seed);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), GENERATION_TIMEOUT);
 
   let picture;
   try {
-    picture = await generate(prompt, size, seed, controller.signal);
+    picture = await generate(prompt, size, controller.signal);
   } catch (error) {
     return upstreamError(res, error);
   } finally {
@@ -624,7 +621,6 @@ async function handlePost(req, res) {
       width: size.width,
       height: size.height,
       size: sizeName(size),
-      seed,
     });
   }
 
@@ -637,7 +633,6 @@ async function handlePost(req, res) {
     width: size.width,
     height: size.height,
     size: sizeName(size),
-    seed,
   });
 }
 
@@ -683,6 +678,7 @@ async function handleGet(req, res) {
 }
 
 module.exports = async function handler(req, res) {
+  applyCors(req, res);
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "OPTIONS") {

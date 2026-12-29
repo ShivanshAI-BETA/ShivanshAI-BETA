@@ -55,7 +55,7 @@ function bannedPayload(scope, ban, signedIn) {
   };
 }
 
-module.exports = async function handler(req, res) {
+async function status(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   applyCors(req, res);
 
@@ -96,9 +96,10 @@ module.exports = async function handler(req, res) {
   // Guests have no account, so a guest ban is keyed by request IP and
   // the browser's device id.
   if (!token) {
-    const ipBan = await ipBanForIp(clientIp(req));
+    const [ipBan, deviceBan] = await Promise.all([
+      ipBanForIp(clientIp(req)), deviceBanForId(deviceId),
+    ]);
     if (ipBan) return json(res, 200, bannedPayload("ip", ipBan, false));
-    const deviceBan = await deviceBanForId(deviceId);
     if (deviceBan) {
       return json(res, 200, bannedPayload("device", deviceBan, false));
     }
@@ -161,4 +162,12 @@ module.exports = async function handler(req, res) {
   }
 
   return json(res, 200, bannedPayload("account", ban, true));
+}
+
+module.exports = async function handler(req, res) {
+  try {
+    await status(req, res);
+  } catch {
+    if (!res.headersSent) json(res, 503, { error: "Account checks are temporarily unavailable." });
+  }
 };

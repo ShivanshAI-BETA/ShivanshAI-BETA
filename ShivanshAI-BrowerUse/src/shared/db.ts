@@ -7,6 +7,7 @@ export interface ChatRecord {
   model: string;
   updatedAt: number;
   messages: ChatMessage[];
+  pending?: boolean;
 }
 
 export interface AccountProfile {
@@ -30,12 +31,14 @@ function sessionToProfile(session: { user: { id: string; email?: string; user_me
 }
 
 export async function getSession() {
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
   return data.session || null;
 }
 
-export async function getAccessToken(): Promise<string> {
+export async function getAccessToken(ownerId: string | null): Promise<string> {
   const session = await getSession();
+  if ((session?.user.id || null) !== ownerId) throw new Error('Account changed. Try again.');
   return session?.access_token || '';
 }
 
@@ -61,11 +64,12 @@ export async function signUpWithPassword(name: string, email: string, password: 
 }
 
 export async function signOut() {
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
 }
 
-function newId() {
-  return globalThis.crypto?.randomUUID?.() || `chat_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+async function requireOwner(owner: string) {
+  if ((await getSession())?.user.id !== owner) throw new Error('The account changed.');
 }
 
 function chatFromRow(row: any): ChatRecord {
@@ -78,37 +82,48 @@ function chatFromRow(row: any): ChatRecord {
   };
 }
 
-export async function loadChats(): Promise<ChatRecord[]> {
-  const session = await getSession();
-  if (!session?.user) return [];
+export async function loadChats(owner: string): Promise<ChatRecord[]> {
+  await requireOwner(owner);
   const { data: chats, error } = await supabase
     .from('chats')
     .select('id,title,model,updated_at')
-    .eq('user_id', session.user.id)
+    .eq('user_id', owner)
     .order('updated_at', { ascending: false })
     .limit(100);
   if (error) throw error;
   const rows = (chats || []) as any[];
-  const result: ChatRecord[] = [];
-  for (const row of rows) {
-    const { data: msgs, error: msgErr } = await supabase
+  if (!rows.length) return [];
+
+  const messageRows: any[] = [];
+  const chatIds = rows.map((row) => row.id);
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error: msgErr } = await supabase
       .from('messages')
-      .select('id,role,content,created_at')
-      .eq('chat_id', row.id)
-      .order('created_at', { ascending: true })
-      .limit(200);
+      .select('id,chat_id,role,content,created_at')
+      .eq('user_id', owner)
+      .in('chat_id', chatIds)
+      .order('created_at', { ascending: true }).order('id')
+      .range(offset, offset + 999);
     if (msgErr) throw msgErr;
-    result.push({
-      ...chatFromRow(row),
-      messages: (msgs || []).map((m: any) => ({
-        id: m.id,
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        text: String(m.content || ''),
-        ts: m.created_at ? new Date(m.created_at).getTime() : Date.now()
-      }))
-    });
+    messageRows.push(...(data || []));
+    if ((data || []).length < 1000) break;
   }
-  return result;
+
+  const byChat = new Map<string, any[]>();
+  for (const message of messageRows) {
+    const list = byChat.get(message.chat_id) || [];
+    list.push(message);
+    byChat.set(message.chat_id, list);
+  }
+  return rows.map((row) => ({
+    ...chatFromRow(row),
+    messages: (byChat.get(row.id) || []).map((message: any) => ({
+      id: message.id,
+      role: message.role === 'assistant' ? 'assistant' : 'user',
+      text: String(message.content || ''),
+      ts: message.created_at ? new Date(message.created_at).getTime() : Date.now()
+    }))
+  }));
 }
 
 async function upsertChat(chat: ChatRecord, userId: string) {
@@ -122,34 +137,29 @@ async function upsertChat(chat: ChatRecord, userId: string) {
   if (error) throw error;
 }
 
-export async function saveChat(chat: ChatRecord): Promise<void> {
-  const session = await getSession();
-  if (!session?.user) return;
-  const userId = session.user.id;
+export async function saveChat(chat: ChatRecord, userId: string): Promise<void> {
+  await requireOwner(userId);
   await upsertChat(chat, userId);
-
-  // Replace messages for this chat with the current snapshot (simple + consistent).
-  const { error: delErr } = await supabase.from('messages').delete().eq('chat_id', chat.id);
-  if (delErr) throw delErr;
-
+  // Messages use stable IDs, including a regenerated reply. A failed write
+  // leaves the previous transcript in place.
   if (!chat.messages.length) return;
   const rows = chat.messages.map((m, index) => ({
-    id: m.id || newId(),
+    id: m.id,
     chat_id: chat.id,
     user_id: userId,
     role: m.role === 'assistant' ? 'assistant' : 'user',
     content: String(m.text || ''),
     created_at: new Date((chat.updatedAt || Date.now()) - (chat.messages.length - index)).toISOString()
   }));
-  const { error: insErr } = await supabase.from('messages').insert(rows);
+  const { error: insErr } = await supabase.from('messages').upsert(rows, { onConflict: 'id' });
   if (insErr) throw insErr;
 }
 
-export async function deleteChat(chatId: string): Promise<void> {
-  const session = await getSession();
-  if (!session?.user) return;
-  await supabase.from('messages').delete().eq('chat_id', chatId);
-  await supabase.from('chats').delete().eq('id', chatId).eq('user_id', session.user.id);
+export async function deleteChat(chatId: string, owner: string): Promise<void> {
+  await requireOwner(owner);
+  // The database cascades this delete to messages and share links.
+  const { error: chatError } = await supabase.from('chats').delete().eq('id', chatId).eq('user_id', owner);
+  if (chatError) throw chatError;
 }
 
 export async function ensureProfile(): Promise<void> {
@@ -157,10 +167,11 @@ export async function ensureProfile(): Promise<void> {
   if (!session?.user) return;
   const profile = sessionToProfile(session);
   if (!profile) return;
-  await supabase.from('profiles').upsert({
+  const { error } = await supabase.from('profiles').upsert({
     id: profile.userId,
     display_name: profile.name,
     avatar_url: profile.picture,
     provider: session.user.app_metadata?.provider || 'email'
   }, { onConflict: 'id' });
+  if (error) throw error;
 }

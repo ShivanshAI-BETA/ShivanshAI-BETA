@@ -1,5 +1,8 @@
 /* Bridge between ShivanshAI website and the extension. */
 (function () {
+  // Chrome match patterns do not restrict localhost ports.
+  if (!['https://shivanshai-beta.vercel.app', 'http://localhost:3000', 'http://127.0.0.1:3000',
+        'http://localhost:8000', 'http://127.0.0.1:8000'].includes(location.origin)) return;
   const SOURCE = 'shivanshai-web';
   const SOURCE_EXT = 'shivanshai-extension';
   const SUPABASE_KEY = 'sb-swzmttwzohfoglnpkfxh-auth-token';

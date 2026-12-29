@@ -6,26 +6,12 @@
    is UI state, persistence, and stream rendering.
    ========================================================= */
 
-const STORAGE_KEY = "shivanshai.chats.v1";
-const CHAT_OWNER_KEY = "shivanshai.chats.owner.v1";
 const USAGE_KEY = "shivanshai.usageUntil.v1";
-const CHAT_RESET_KEY = "shivanshai.chats.reset.v1";
-
-/* One-time clean slate: the owner reset every saved conversation. Each
-   browser clears its cached copy once, so old guest chats and stale local
-   copies cannot reappear or sync back. Bump this id to reset again later. */
-const CHAT_RESET_ID = "2026-12-14-clean-slate-1";
-
-function applyChatReset() {
-  try {
-    if (localStorage.getItem(CHAT_RESET_KEY) === CHAT_RESET_ID) return;
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(CHAT_OWNER_KEY);
-    localStorage.setItem(CHAT_RESET_KEY, CHAT_RESET_ID);
-  } catch { /* storage unavailable */ }
-}
-
-applyChatReset();
+const account = window.SHIVANSHAI_DB;
+let owner = null;
+let revision = 0;
+let saving = Promise.resolve();
+let refreshing = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,19 +24,13 @@ const els = {
   newChatBtn: $("newChatBtn"),
   searchChats: $("searchChats"),
   chatList: $("chatList"),
-  humanizerBtn: $("humanizerBtn"),
   browserUseBtn: $("browserUseBtn"),
   browserUseModal: $("browserUseModal"),
   browserUseClose: $("browserUseClose"),
   browserUseConnectBtn: $("browserUseConnectBtn"),
   browserUseStatus: $("browserUseStatus"),
-  humanizerView: $("humanizerView"),
-  humanizerFrame: $("humanizerFrame"),
-  humanizerMount: $("humanizerMount"),
   adminLink: $("adminLink"),
   userProfile: $("userProfile"),
-  modelPickerBtn: $("modelPickerBtn"),
-  modelMenu: $("modelMenu"),
   welcome: $("welcome"),
   welcomeTitle: $("welcomeTitle"),
   suggestions: $("suggestions"),
@@ -86,65 +66,17 @@ const els = {
 };
 
 function readUsageUntil() {
-  const saved = Number(localStorage.getItem(USAGE_KEY));
-  return Number.isFinite(saved) && saved > Date.now() ? saved : 0;
-}
-
-/* ------------------------- AI humanizer view ------------------------- */
-const HUMANIZER_WIDGET_ID = "9abdabcd3fcb48a0af4acecf5269b2cf";
-const HUMANIZER_SCRIPT = "https://widgets.cleverhumanizer.ai/widget.js";
-
-function humanizerTheme() {
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
-}
-
-/* Clever's loader scans for a widget node, builds the iframe, and then
-   resizes it to the widget's real height. Re-running it is how we refresh
-   the theme and let the frame hug its content instead of a fixed box. */
-function mountHumanizer(theme) {
-  const mount = els.humanizerMount;
-  if (!mount) return;
-
-  mount.replaceChildren();
-  const node = document.createElement("div");
-  node.dataset.cleverWidget = HUMANIZER_WIDGET_ID;
-  node.dataset.theme = theme;
-  mount.appendChild(node);
-
-  document.querySelectorAll("script[data-clever-loader]").forEach((s) => s.remove());
-  const script = document.createElement("script");
-  script.src = HUMANIZER_SCRIPT;
-  script.async = true;
-  script.dataset.cleverLoader = "true";
-  document.body.appendChild(script);
-}
-
-function openHumanizer() {
-  const main = document.querySelector(".main");
-  if (!main) return;
-  main.classList.add("view-humanizer");
-  els.humanizerBtn?.classList.add("active");
-  els.humanizerBtn?.setAttribute("aria-pressed", "true");
-
-  const theme = humanizerTheme();
-  if (els.humanizerMount && els.humanizerMount.dataset.theme !== theme) {
-    els.humanizerMount.dataset.theme = theme;
-    mountHumanizer(theme);
+  try {
+    const saved = Number(localStorage.getItem(USAGE_KEY));
+    return Number.isFinite(saved) && saved > Date.now() ? saved : 0;
+  } catch {
+    return 0;
   }
-  if (isMobile()) setSidebar(false);
-}
-
-function closeHumanizer() {
-  const main = document.querySelector(".main");
-  if (!main) return;
-  main.classList.remove("view-humanizer");
-  els.humanizerBtn?.classList.remove("active");
-  els.humanizerBtn?.setAttribute("aria-pressed", "false");
 }
 
 const DEFAULT_MODEL_NAME = "ShivanshAI-1.1";
 const state = {
-  chats: loadChats(),
+  chats: [],
   currentId: null,
   model: DEFAULT_MODEL_NAME,
   streaming: false,
@@ -173,26 +105,39 @@ function uid() {
   return "chat_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
-function loadChats() {
+// Only read a cache after the auth client has resolved its owner. Legacy
+// data with no reliable owner is left untouched. Never reset cloud history.
+function cacheKey(id) {
+  return "shivanshai.chats.v2:" + id;
+}
+
+function loadChats(id) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    let raw = localStorage.getItem(cacheKey(id));
+    if (!raw && localStorage.getItem("shivanshai.chats.owner.v1") === id) {
+      raw = localStorage.getItem("shivanshai.chats.v1");
+      if (raw) {
+        localStorage.setItem(cacheKey(id), raw);
+        localStorage.removeItem("shivanshai.chats.v1");
+        localStorage.removeItem("shivanshai.chats.owner.v1");
+      }
+    }
+    const chats = JSON.parse(raw || "[]");
+    return Array.isArray(chats) ? chats : [];
   } catch { return []; }
 }
 
-function saveChats() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.chats));
-    // Remember whose chats these are so a different account signing in on
-    // this device never adopts them.
-    const userId = window.SHIVANSHAI_DB?.getUserId?.() || "";
-    localStorage.setItem(CHAT_OWNER_KEY, userId || "guest");
-  } catch { /* storage unavailable */ }
+function ownsSession() {
+  return owner && owner === (account?.getUserId?.() || "guest");
 }
 
-function chatOwner() {
-  try { return localStorage.getItem(CHAT_OWNER_KEY) || "guest"; }
-  catch { return "guest"; }
+function saveChats() {
+  if (!ownsSession()) return;
+  try {
+    localStorage.setItem(cacheKey(owner), JSON.stringify(state.chats));
+  } catch {
+    toast("This browser could not save a local copy of your chats.");
+  }
 }
 
 function setSyncStatus(text) {
@@ -200,26 +145,37 @@ function setSyncStatus(text) {
   if (sub) sub.textContent = text;
 }
 
-/* Supabase mirror: debounce writes so streaming text doesn't spam the database. */
-let dbSyncTimer = null;
-function scheduleDbSync() {
-  const db = window.SHIVANSHAI_DB;
-  if (!db?.isSignedIn?.()) return;
-  clearTimeout(dbSyncTimer);
-  dbSyncTimer = setTimeout(() => {
-    db.saveAllChats(state.chats)
-      .then(() => setSyncStatus("Saved to your account"))
-      .catch((err) => {
-        const detail = err?.message || err?.error_description || String(err);
-        setSyncStatus("Save failed: " + detail);
-        console.warn("ShivanshAI DB: chat sync failed", err);
-      });
-  }, 700);
+function enqueueSave(chats) {
+  const userId = owner;
+  const copies = chats.map(chat => ({
+    ...chat, messages: chat.messages.filter(m => m.content).map(m => ({ ...m })),
+  }));
+  const task = saving.then(async () => {
+    if (userId !== owner || !ownsSession()) throw new Error("Account changed.");
+    await account.saveAllChats(copies, userId);
+    for (const copy of copies) {
+      const live = state.chats.find(chat => chat.id === copy.id);
+      if (live?.pending === copy.pending && live) {
+        delete live.pending;
+      }
+    }
+    if (!ownsSession()) return;
+    saveChats();
+    setSyncStatus("Saved to your account");
+  });
+  saving = task.catch(() => setSyncStatus("Save failed. Changes are pending."));
+  return task;
 }
 
-function persist() {
+function persist(chat = currentChat()) {
+  if (!ownsSession()) return;
+  revision++;
+  if (chat && owner !== "guest") {
+    for (const message of chat.messages) message.id ||= uid();
+    chat.pending = uid();
+    enqueueSave([chat]);
+  }
   saveChats();
-  scheduleDbSync();
   scheduleGuestSync();
 }
 
@@ -229,6 +185,7 @@ function persist() {
 let guestSyncTimer = null;
 
 function guestModeActive() {
+  if (owner !== "guest" || !ownsSession()) return false;
   try {
     const session = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null");
     return session?.provider === "guest" && !session?.adminGuestView;
@@ -253,7 +210,8 @@ function guestPayload() {
     const messages = [];
     for (const message of chat.messages || []) {
       if (messages.length >= 200) break;
-      const content = String(message.content || "").slice(0, 12_000);
+      const raw = String(message.content || "");
+      const content = raw.includes("](data:image/") ? "[Image available on the original device]" : raw.slice(0, 12_000);
       size += content.length;
       messages.push({ role: message.role, content });
       if (size > MAX_CHARS) break;
@@ -270,89 +228,112 @@ function guestPayload() {
   return JSON.stringify({ deviceId, chats });
 }
 
+let guestWrites = Promise.resolve();
+function syncGuest() {
+  clearTimeout(guestSyncTimer);
+  const body = guestModeActive() && guestPayload();
+  if (!body) return Promise.reject(new Error("Guest storage unavailable."));
+  const write = guestWrites.then(async () => {
+    if (!guestModeActive()) return;
+    const response = await fetch("/api/guest-sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: new Blob([body]).size < 60_000,
+    });
+    if (response.status === 403) {
+      banRedirecting = true;
+      window.location.replace("banned.html");
+    }
+    if (!response.ok) throw new Error("Guest snapshot failed");
+  });
+  guestWrites = write.catch(() => setSyncStatus("Guest snapshot could not sync"));
+  return write;
+}
+
 function scheduleGuestSync(delay = 1400) {
   if (!guestModeActive()) return;
   clearTimeout(guestSyncTimer);
   guestSyncTimer = setTimeout(() => {
-    const body = guestPayload();
-    if (!body) return;
-    fetch("/api/guest-sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-    })
-      .then((response) => {
-        if (response.status === 403) {
-          banRedirecting = true;
-          window.location.replace("banned.html");
-        }
-      })
-      .catch(() => { /* offline or not configured */ });
+    guestSyncTimer = null;
+    syncGuest().catch(() => setSyncStatus("Guest snapshot could not sync"));
   }, delay);
 }
 
 function flushGuestSync() {
-  if (!guestModeActive()) return;
-  const body = guestPayload();
-  if (!body || !navigator.sendBeacon) return;
-  navigator.sendBeacon(
-    "/api/guest-sync",
-    new Blob([body], { type: "application/json" })
-  );
+  if (guestSyncTimer) syncGuest().catch(() => setSyncStatus("Guest snapshot could not sync"));
 }
 
-let lastRemoteSignature = "";
-
-function chatSignature(chats) {
-  return (chats || []).map((c) => `${c.id}:${c.updatedAt || 0}:${(c.messages || []).length}:${(c.title || "").length}`).join("|");
-}
-
-async function syncFromDb({ force = false } = {}) {
-  const db = window.SHIVANSHAI_DB;
-  if (!db?.isReady?.()) return;
+async function syncFromDb() {
+  if (!ownsSession() || owner === "guest" || state.streaming || refreshing) return;
+  const before = revision;
+  const userId = owner;
+  refreshing = true;
   try {
-    await db.ready();
-    if (!db.isSignedIn()) return;
-    const userId = db.getUserId?.() || "";
-    const owner = chatOwner();
-    const remote = await db.loadChats();
-    if (remote && remote.length) {
-      const remoteSig = chatSignature(remote);
-      const localSig = chatSignature(state.chats);
-      // Don't clobber active streaming/local edits unless remote actually changed.
-      if (!force && remoteSig === lastRemoteSignature) return;
-      if (!force && state.streaming) return;
-      if (!force && remoteSig === localSig) { lastRemoteSignature = remoteSig; return; }
-
-      const currentId = state.currentId;
-      state.chats = remote;
-      state.currentId = remote.find((c) => c.id === currentId)?.id || remote[0].id;
-      lastRemoteSignature = remoteSig;
-    } else if (owner === "guest" || (userId && owner === userId)) {
-      // First sign-in on this device, or this account's own local copy:
-      // keep those chats and attach them to the account.
-      state.chats = await db.migrateLocalChats(state.chats);
-      state.currentId = state.chats[0]?.id || null;
-      lastRemoteSignature = chatSignature(state.chats);
-    } else {
-      // The local chats belong to a different account. Never copy them.
-      state.chats = [];
-      state.currentId = null;
-      lastRemoteSignature = "";
-    }
+    await saving;
+    const pending = state.chats.filter(chat => chat.pending);
+    if (pending.length) await enqueueSave(pending);
+    const remote = await account.loadChats();
+    if (owner !== userId || !ownsSession() || before !== revision || state.streaming) return;
+    state.chats = remote;
+    state.currentId = remote.find(c => c.id === state.currentId)?.id || remote[0]?.id || null;
     saveChats();
     renderChatList();
     renderMessages();
-    applySessionToChat();
     setSyncStatus("Saved to your account");
-  } catch (err) {
-    const detail = err?.message || err?.error_description || String(err);
-    setSyncStatus("Load failed: " + detail);
-    const sub = document.querySelector(".user-meta small");
-    if (sub) sub.title = detail;
-    console.warn("ShivanshAI DB: could not load chats", err);
+  } catch {
+    setSyncStatus("Sync failed. Retry by returning to this tab.");
+  } finally {
+    refreshing = false;
   }
+}
+
+function invalidateSession() {
+  if (!owner) return;
+  owner = null;
+  revision++;
+  clearTimeout(guestSyncTimer);
+  state.abort?.abort();
+  state.chats = [];
+  state.currentId = null;
+  els.messages.replaceChildren();
+  els.chatList.replaceChildren();
+  location.reload();
+}
+
+async function startHistory() {
+  await account?.ready?.();
+  owner = account?.getUserId?.() || "guest";
+  state.chats = loadChats(owner);
+  state.currentId = state.chats.find(chat => chat.messages.length)?.id || null;
+  renderChatList();
+  renderMessages();
+  applySessionToChat();
+  updateSendBtn();
+  window.addEventListener("shivanshai:session", () => {
+    if (!ownsSession()) return invalidateSession();
+    applySessionToChat();
+    window.SHIVANSHAI_PREFS?.syncFromAccount();
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === null) return invalidateSession();
+    if (event.key !== "shivanshai.session.v1") return;
+    try {
+      const session = JSON.parse(event.newValue || "null");
+      const next = session?.provider === "guest" ? "guest" : session?.sub;
+      if (next !== owner) invalidateSession();
+    } catch { invalidateSession(); }
+  });
+  if (owner === "guest") {
+    // An empty or unreadable local cache must not erase the saved snapshot.
+    if (state.chats.length) scheduleGuestSync(700);
+    return;
+  }
+  await syncFromDb();
+  window.addEventListener("focus", syncFromDb);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) syncFromDb();
+  });
 }
 
 function currentChat() {
@@ -392,8 +373,10 @@ function applyUsageLock(until = state.usageUntil) {
   state.usageUntil = until > Date.now() ? until : 0;
   const locked = state.usageUntil > 0;
 
-  if (locked) localStorage.setItem(USAGE_KEY, String(state.usageUntil));
-  else localStorage.removeItem(USAGE_KEY);
+  try {
+    if (locked) localStorage.setItem(USAGE_KEY, String(state.usageUntil));
+    else localStorage.removeItem(USAGE_KEY);
+  } catch { /* keep the countdown in memory */ }
 
   if (els.usageBanner) els.usageBanner.hidden = !locked;
   if (els.promptInput) {
@@ -417,7 +400,6 @@ function applyUsageLock(until = state.usageUntil) {
     const left = state.usageUntil - Date.now();
     if (left <= 0) {
       state.usageUntil = 0;
-      localStorage.removeItem(USAGE_KEY);
       applyUsageLock(0);
       toast("You can send messages again.");
       return;
@@ -646,8 +628,6 @@ async function streamAssistant(messages, model, onDelta, signal) {
         ? "The model took too long to answer. Try again."
         : "Couldn't reach the model. Check your connection and try again."
     );
-  } finally {
-    signal?.removeEventListener("abort", forwardAbort);
   }
 
   if (!response.ok) {
@@ -673,19 +653,23 @@ async function streamAssistant(messages, model, onDelta, signal) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let completed = false;
 
   const consume = (block) => {
     for (const line of block.split(/\r?\n/)) {
       if (!line.startsWith("data:")) continue;
       const raw = line.slice(5).trim();
-      if (!raw || raw === "[DONE]") continue;
-      try {
-        const event = JSON.parse(raw);
-        const delta = event?.choices?.[0]?.delta?.content;
-        if (delta) onDelta(delta);
-      } catch {
-        /* ignore partial or non-JSON events */
+      if (!raw) continue;
+      if (raw === "[DONE]") {
+        completed = true;
+        continue;
       }
+      let event;
+      try { event = JSON.parse(raw); }
+      catch { throw new Error("Invalid response stream."); }
+      if (event?.error) throw new Error(event.error);
+      const delta = event?.choices?.[0]?.delta?.content;
+      if (delta) onDelta(delta);
     }
   };
 
@@ -705,7 +689,9 @@ async function streamAssistant(messages, model, onDelta, signal) {
     }
     buffer += decoder.decode();
     if (buffer.trim()) consume(buffer);
+    if (!completed) throw new Error("The response ended before the answer was complete. Try again.");
   } finally {
+    signal?.removeEventListener("abort", forwardAbort);
     clearTimeout(timer);
   }
 }
@@ -806,8 +792,6 @@ function buildMessage(msg, streaming = false) {
     <div class="msg-actions">
       <button data-action="copy" title="Copy" aria-label="Copy response"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>
       <button data-action="regenerate" title="Regenerate" aria-label="Regenerate response"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
-      <button data-action="good" title="Good response" aria-label="Good response"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 22V10l4-7a2 2 0 0 1 2.8 2.3L13 9h5.4a2 2 0 0 1 2 2.5l-2 8A2 2 0 0 1 16.5 22H7ZM7 10H4v12h3"/></svg></button>
-      <button data-action="bad" title="Bad response" aria-label="Bad response"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M17 2v12l-4 7a2 2 0 0 1-2.8-2.3L11 15H5.6a2 2 0 0 1-2-2.5l2-8A2 2 0 0 1 7.5 2H17Zm0 12h3V2h-3"/></svg></button>
     </div>` : ""}`;
 
   wrap.append(avatar, body);
@@ -857,7 +841,6 @@ function setSendMode(streaming) {
 }
 
 function openChat(id) {
-  closeHumanizer();
   state.currentId = id;
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
@@ -866,7 +849,7 @@ function openChat(id) {
 }
 
 function newChat() {
-  closeHumanizer();
+  if (!ownsSession()) return;
   state.currentId = null;
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
@@ -1025,6 +1008,7 @@ function imageSizeFor(text) {
 }
 
 function sendPrompt(text, options = {}) {
+  if (!ownsSession()) return;
   const prompt = text.trim();
   if (!prompt || state.streaming) return;
   if (voice.recorder) stopRecording({ discard: true });
@@ -1034,12 +1018,12 @@ function sendPrompt(text, options = {}) {
     return;
   }
   if (options.image === true || looksLikeImageRequest(prompt)) {
-    sendImagePrompt(prompt, options.size || imageSizeFor(prompt));
+    sendImagePrompt(prompt, options.size || imageSizeFor(prompt), options);
     return;
   }
 
   const chat = ensureChat();
-  chat.messages.push({ role: "user", content: prompt });
+  chat.messages.push({ id: options.userId || uid(), role: "user", content: prompt });
   if (chat.messages.length === 1) {
     chat.title = prompt.length > 42 ? prompt.slice(0, 40).trim() + "…" : prompt;
   }
@@ -1059,7 +1043,7 @@ function sendPrompt(text, options = {}) {
   updateSendBtn();
 
   const model = DEFAULT_MODEL_NAME; chat.model = DEFAULT_MODEL_NAME; state.model = DEFAULT_MODEL_NAME;
-  const assistantMsg = { role: "assistant", content: "", model };
+  const assistantMsg = { id: options.replyId || uid(), role: "assistant", content: "", model };
   chat.messages.push(assistantMsg);
 
   // Everything said so far, minus the empty placeholder above.
@@ -1067,7 +1051,7 @@ function sendPrompt(text, options = {}) {
     .filter((msg) => (msg.role === "user" || msg.role === "assistant") && msg.content)
     .map((msg) => ({
       role: msg.role,
-      content: msg.role === "assistant" ? sanitizeIdentity(msg.content) : msg.content,
+      content: msg.content,
     }));
 
   els.messages.hidden = false;
@@ -1133,7 +1117,7 @@ function sendPrompt(text, options = {}) {
 
     scrollToBottom();
     chat.updatedAt = Date.now();
-    persist();
+    persist(chat);
     state.streaming = false;
     state.abort = null;
     state.stopped = false;
@@ -1146,7 +1130,7 @@ function sendPrompt(text, options = {}) {
   (async () => {
     try {
       await streamAssistant(history, model, (delta) => {
-        assistantMsg.content = sanitizeIdentity(assistantMsg.content + delta);
+        assistantMsg.content += delta;
         mount();
         schedulePaint();
       }, state.abort.signal);
@@ -1187,7 +1171,7 @@ function sendPrompt(text, options = {}) {
       const message = error?.message || "Something went wrong.";
       if (assistantMsg.content.trim()) {
         toast(message);
-        settle();
+        settle(assistantMsg.content + "\n\n**Reply interrupted. Regenerate to retry.**");
       } else {
         settle(`**I couldn't answer that one.**\n\n${message}`);
         toast(message);
@@ -1198,9 +1182,9 @@ function sendPrompt(text, options = {}) {
 
 /* Image requests: one prompt in, one generated picture back. It shares the
    streaming/stop state so the same send button cancels the request. */
-async function sendImagePrompt(prompt, size = "square") {
+async function sendImagePrompt(prompt, size = "square", options = {}) {
   const chat = ensureChat();
-  chat.messages.push({ role: "user", content: prompt });
+  chat.messages.push({ id: options.userId || uid(), role: "user", content: prompt });
   if (chat.messages.length === 1) {
     chat.title = prompt.length > 42 ? prompt.slice(0, 40).trim() + "…" : prompt;
   }
@@ -1219,7 +1203,7 @@ async function sendImagePrompt(prompt, size = "square") {
   setStatus("Creating image…", "busy");
   updateSendBtn();
 
-  const assistantMsg = { role: "assistant", content: "", model: "ShivanshAI Image" };
+  const assistantMsg = { id: options.replyId || uid(), role: "assistant", content: "", model: "ShivanshAI Image" };
   chat.messages.push(assistantMsg);
 
   els.messages.hidden = false;
@@ -1239,7 +1223,7 @@ async function sendImagePrompt(prompt, size = "square") {
     thinking.replaceWith(bubble);
     scrollToBottom();
     chat.updatedAt = Date.now();
-    persist();
+    persist(chat);
     state.streaming = false;
     state.abort = null;
     state.stopped = false;
@@ -1293,9 +1277,9 @@ function autoResize() {
 }
 
 function updateSendBtn() {
-  els.sendBtn.disabled = state.streaming
+  els.sendBtn.disabled = !ownsSession() || (state.streaming
     ? false
-    : state.usageUntil > Date.now() || !els.promptInput.value.trim();
+    : state.usageUntil > Date.now() || !els.promptInput.value.trim());
 }
 
 function stopStreaming() {
@@ -1453,7 +1437,9 @@ async function saveChatShare() {
   try {
     // Make sure the chat and its messages exist in the database before the
     // share row snapshots them (the local mirror may still be debouncing).
-    if (!share.share) await db.saveAllChats([chat]);
+    if (!ownsSession() || state.streaming) throw new Error("Wait for your chat to finish syncing.");
+    await saving;
+    if (chat.pending) await enqueueSave([chat]);
     const expiresAt = expiryFromValue(els.shareExpiry.value);
     share.share = share.share
       ? await db.updateChatShare(share.share.id, expiresAt)
@@ -1530,15 +1516,6 @@ els.suggestions.addEventListener("click", (e) => {
 });
 
 els.newChatBtn.addEventListener("click", newChat);
-
-els.humanizerBtn?.addEventListener("click", () => {
-  if (document.querySelector(".main")?.classList.contains("view-humanizer")) {
-    closeHumanizer();
-    els.promptInput.focus();
-  } else {
-    openHumanizer();
-  }
-});
 
 function openBrowserUseModal() {
   if (isMobile()) setSidebar(false);
@@ -1635,25 +1612,52 @@ els.browserUseModal?.addEventListener("click", (e) => {
 });
 els.browserUseConnectBtn?.addEventListener("click", connectExtensionFromWebsite);
 
-els.chatList.addEventListener("click", (e) => {
+els.chatList.addEventListener("click", async (e) => {
   const del = e.target.closest(".chat-delete");
   if (del) {
     e.stopPropagation();
     const id = del.closest(".chat-item").dataset.chatId;
     const index = state.chats.findIndex((c) => c.id === id);
     if (index < 0) return;
-    const [removed] = state.chats.splice(index, 1);
+    if (!ownsSession() || state.streaming || del.disabled) return;
+    const removed = state.chats[index];
+    const userId = owner;
+    del.disabled = true;
+    revision++;
+    try {
+      await saving;
+      if (!ownsSession() || owner !== userId) return;
+      if (userId !== "guest") await account.deleteChat(id, userId);
+    } catch {
+      del.disabled = false;
+      toast("Couldn’t delete the saved chat. Please retry.");
+      return;
+    }
+    if (!ownsSession() || owner !== userId) return;
+    revision++;
+    state.chats = state.chats.filter(chat => chat.id !== id);
     if (state.currentId === id) state.currentId = null;
     saveChats();
-    window.SHIVANSHAI_DB?.deleteChat?.(id).catch((err) =>
-      console.warn("ShivanshAI DB: delete failed", err)
-    );
+    if (guestModeActive()) {
+      try { await syncGuest(); }
+      catch {
+        if (!ownsSession() || owner !== userId) return;
+        state.chats.splice(index, 0, removed);
+        saveChats();
+        renderChatList();
+        renderMessages();
+        toast("Guest deletion could not sync. Chat restored. Please retry.");
+        return;
+      }
+    }
+    if (!ownsSession() || owner !== userId) return;
     renderChatList();
     renderMessages();
     toast("Chat deleted", "Undo", () => {
+      if (!ownsSession() || owner !== userId || state.chats.some(chat => chat.id === id)) return;
       state.chats.splice(Math.min(index, state.chats.length), 0, removed);
       if (!state.currentId) state.currentId = removed.id;
-      persist();
+      persist(removed);
       renderChatList();
       renderMessages();
       toast("Chat restored");
@@ -1671,14 +1675,6 @@ els.openSidebar.addEventListener("click", () => setSidebar(true));
 els.backdrop.addEventListener("click", () => setSidebar(false));
 els.expandSidebar.addEventListener("click", () => setSidebar(true));
 
-// Single model only (ShivanshAI-1.1). Keep picker UI static if present.
-if (els.modelPickerBtn && els.modelMenu) {
-  els.modelPickerBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    // no alternate models right now
-  });
-}
-
 // Message actions
 els.messages.addEventListener("click", (e) => {
   const btn = e.target.closest(".msg-actions button");
@@ -1689,7 +1685,7 @@ els.messages.addEventListener("click", (e) => {
   const text = raw != null ? raw : message.querySelector(".msg-text").innerText;
 
   if (action === "copy") {
-    navigator.clipboard?.writeText(sanitizeIdentity(text)).then(() => toast("Copied to clipboard")).catch(() => toast("Copy unavailable"));
+    navigator.clipboard?.writeText(text).then(() => toast("Copied to clipboard")).catch(() => toast("Copy unavailable"));
   } else if (action === "regenerate") {
     const chat = currentChat();
     if (!chat || state.streaming) return;
@@ -1704,18 +1700,17 @@ els.messages.addEventListener("click", (e) => {
       : /[?&]ar=wide\b/.test(lastReply?.content || "")
         ? "wide"
         : "square";
+    if (!ownsSession() || state.usageUntil > Date.now()) return;
     chat.messages.splice(lastUserIndex);
     chat.updatedAt = Date.now();
-    persist();
     renderMessages();
     els.promptInput.value = lastUser.content;
     autoResize();
     updateSendBtn();
-    sendPrompt(lastUser.content, { image: wasImage, size: previousSize });
-  } else if (action === "good") {
-    toast("Thanks for the feedback!");
-  } else if (action === "bad") {
-    toast("Thanks — we'll use this to improve.");
+    sendPrompt(lastUser.content, {
+      image: wasImage, size: previousSize, userId: lastUser.id,
+      replyId: lastReply?.role === "assistant" ? lastReply.id : undefined,
+    });
   }
 });
 
@@ -1726,15 +1721,7 @@ els.themeBtn.addEventListener("click", () => {
   if (prefs) prefs.setTheme(next);
   else {
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("shivanshai.theme", next);
-  }
-  // Remount the humanizer so the embedded widget matches the new theme.
-  if (document.querySelector(".main")?.classList.contains("view-humanizer")) {
-    const mount = els.humanizerMount;
-    if (mount) {
-      mount.dataset.theme = next;
-      mountHumanizer(next);
-    }
+    try { localStorage.setItem("shivanshai.theme", next); } catch { /* tab only */ }
   }
 });
 
@@ -1781,7 +1768,6 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     if (voice.recorder) stopRecording({ discard: true });
-    if (els.modelMenu) els.modelMenu.hidden = true;
     if (isMobile()) setSidebar(false);
   }
 });
@@ -1914,26 +1900,8 @@ async function checkAccountBan() {
   setStatus(navigator.onLine === false ? "Offline" : "Ready", navigator.onLine === false ? "offline" : "ready");
   if (window.matchMedia("(pointer: fine)").matches && !state.usageUntil) els.promptInput.focus();
 
-  const first = state.chats.find((c) => c.messages.length);
-  if (first) state.currentId = first.id;
-  renderChatList();
-  renderMessages();
-  applySessionToChat();
-  scheduleGuestSync(700);
-  window.addEventListener("shivanshai:session", () => {
-    applySessionToChat();
-    prefs?.syncFromAccount();
-  });
   prefs?.syncFromAccount();
-  syncFromDb({ force: true });
-  setInterval(() => {
-    if (document.visibilityState !== "visible") return;
-    syncFromDb();
-  }, 5000);
-  window.addEventListener("focus", () => syncFromDb());
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") syncFromDb();
-  });
+  startHistory();
 
   // Extension connect flow: website session -> extension side panel.
   const connectRequested = new URLSearchParams(window.location.search).get("connectExtension") === "1";

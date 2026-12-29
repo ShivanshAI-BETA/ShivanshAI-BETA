@@ -43,7 +43,8 @@
   }
 
   function publishSession(session) {
-    localStorage.setItem("shivanshai.session.v1", JSON.stringify(session));
+    try { localStorage.setItem("shivanshai.session.v1", JSON.stringify(session)); }
+    catch { /* Keep the verified in-memory session available. */ }
     window.dispatchEvent(new CustomEvent("shivanshai:session", { detail: session }));
   }
 
@@ -106,7 +107,17 @@
           console.warn("ShivanshAI DB: session sync failed", err)
         );
       } else {
+        const previous = currentUser;
         currentUser = null;
+        if (previous || _event === "SIGNED_OUT") {
+          try {
+            const saved = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null");
+            if (saved?.provider !== "guest" && (!previous || saved?.sub === previous.id)) {
+              localStorage.removeItem("shivanshai.session.v1");
+            }
+          } catch { /* storage unavailable */ }
+          window.dispatchEvent(new CustomEvent("shivanshai:session", { detail: null }));
+        }
       }
     });
   }
@@ -159,6 +170,16 @@
     };
   }
 
+  async function pages(query) {
+    const rows = [];
+    for (;;) {
+      const { data, error } = await query().range(rows.length, rows.length + 499);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 500) return rows;
+    }
+  }
+
   const api = {
     ready: () => ready,
     isReady: () => Boolean(client),
@@ -190,10 +211,9 @@
         token,
       });
       if (error) throw error;
-      if (data?.user) {
-        await adoptSession(sessionFromUser(data.user), data.user);
-      }
-      return data?.user || null;
+      if (!data?.session?.access_token || !data.session.user) throw new Error("Sign-in did not create a session.");
+      await adoptSession(sessionFromUser(data.session.user), data.session.user);
+      return data.session.user;
     },
 
     /* Full-page Google OAuth. Unlike the Google Identity Services iframe,
@@ -244,17 +264,16 @@
       });
       if (error) throw error;
 
-      if (data?.user) {
-        await adoptSession(sessionFromUser(data.user), data.user);
-      }
-      return data?.user || null;
+      if (!data?.session?.access_token || !data.session.user) throw new Error("Sign-in did not create a session.");
+      await adoptSession(sessionFromUser(data.session.user), data.session.user);
+      return data.session.user;
     },
 
     async signOut() {
       if (!client) return;
       const { error } = await client.auth.signOut();
-      currentUser = null;
       if (error) throw error;
+      currentUser = null;
     },
 
     /* Password reset via an 8-digit code from the Recovery email template. */
@@ -286,81 +305,55 @@
     },
 
     async loadChats() {
-      if (!client || !currentUser) return null;
-
-      const { data: chats, error: chatError } = await client
-        .from("chats")
-        .select("*")
-        .eq("user_id", currentUser.id)
-        .order("updated_at", { ascending: false });
-
-      if (chatError) throw chatError;
-      if (!chats?.length) return [];
-
-      const { data: messages, error: msgError } = await client
-        .from("messages")
-        .select("*")
-        .in("chat_id", chats.map((c) => c.id))
-        .order("created_at", { ascending: true });
-
-      if (msgError) throw msgError;
-
-      return chats.map((chat) => ({
-        id: chat.id,
-        title: chat.title,
-        model: chat.model || "ShivanshAI-1.1",
-        createdAt: new Date(chat.created_at).getTime(),
-        updatedAt: new Date(chat.updated_at).getTime(),
-        messages: (messages || [])
-          .filter((m) => m.chat_id === chat.id)
-          .map((m) => ({ role: m.role, content: m.content })),
-      }));
+      if (!client || !currentUser) throw new Error("Sign in to load chats.");
+      const owner = currentUser.id;
+      const chats = await pages(() => client.from("chats").select("*")
+        .eq("user_id", owner).order("updated_at", { ascending: false }).order("id"));
+      const byId = new Map(chats.map(chat => [chat.id, {
+        id: chat.id, title: chat.title, model: chat.model || "ShivanshAI-1.1",
+        createdAt: Date.parse(chat.created_at), updatedAt: Date.parse(chat.updated_at), messages: [],
+      }]));
+      for (let i = 0; i < chats.length; i += 80) {
+        const ids = chats.slice(i, i + 80).map(chat => chat.id);
+        const messages = await pages(() => client.from("messages").select("id,chat_id,role,content,created_at")
+          .eq("user_id", owner).in("chat_id", ids).order("created_at").order("id"));
+        for (const { id, chat_id, role, content } of messages) {
+          byId.get(chat_id)?.messages.push({ id, role, content });
+        }
+      }
+      return [...byId.values()];
     },
 
-    async saveAllChats(chats) {
-      if (!client || !currentUser || !Array.isArray(chats)) return;
-
-      const rows = chats.map((chat) => ({
-        id: chat.id,
-        user_id: currentUser.id,
-        title: chat.title || "New conversation",
+    async saveAllChats(chats, owner = currentUser?.id) {
+      if (!client || !owner || owner !== currentUser?.id) throw new Error("Account changed.");
+      if (!chats.length) return;
+      const rows = chats.map(chat => ({
+        id: chat.id, user_id: owner, title: chat.title || "New conversation",
         model: chat.model || "ShivanshAI-1.1",
         created_at: new Date(chat.createdAt || Date.now()).toISOString(),
         updated_at: new Date(chat.updatedAt || Date.now()).toISOString(),
       }));
-
-      const { error: chatError } = await client.from("chats").upsert(rows, { onConflict: "id" });
-      if (chatError) throw chatError;
+      const { error } = await client.from("chats").upsert(rows, { onConflict: "id" });
+      if (error) throw error;
 
       for (const chat of chats) {
-        const { error: deleteError } = await client
-          .from("messages")
-          .delete()
-          .eq("chat_id", chat.id)
-          .eq("user_id", currentUser.id);
-        if (deleteError) throw deleteError;
-
-        if (chat.messages?.length) {
-          const { error: insertError } = await client.from("messages").insert(
-            chat.messages.map((m) => ({
-              chat_id: chat.id,
-              user_id: currentUser.id,
-              role: m.role,
-              content: m.content,
-            }))
-          );
-          if (insertError) throw insertError;
+        if (owner !== currentUser?.id) throw new Error("Account changed.");
+        // Reuse the original IDs on retry and regeneration.
+        const messages = chat.messages.map((m, i) => ({
+          id: m.id ||= newId(), chat_id: chat.id, user_id: owner, role: m.role, content: m.content,
+          created_at: new Date(chat.updatedAt - chat.messages.length + i).toISOString(),
+        }));
+        if (messages.length) {
+          const { error } = await client.from("messages").upsert(messages, { onConflict: "id" });
+          if (error) throw error;
         }
       }
     },
 
-    async deleteChat(id) {
-      if (!client || !currentUser) return;
-      const { error } = await client
-        .from("chats")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", currentUser.id);
+    async deleteChat(id, owner) {
+      if (!client || !owner || currentUser?.id !== owner) throw new Error("Account changed.");
+      // The foreign keys remove related messages and shares in this same operation.
+      const { error } = await client.from("chats").delete().eq("id", id).eq("user_id", owner);
       if (error) throw error;
     },
 
@@ -386,13 +379,25 @@
 
     async createChatShare(chatId, expiresAt) {
       if (!client || !currentUser) throw new Error("Sign in to create a share link");
-      const { data, error } = await client.rpc("create_chat_share", {
-        p_chat_id: chatId,
-        p_token: newShareToken(),
-        p_expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
-      });
-      if (error) throw error;
-      return shareFromRpc(data);
+      const owner = currentUser.id;
+      const create = async () => {
+        if (currentUser?.id !== owner) throw new Error("Account changed.");
+        // Another tab may have created a link while this one waited.
+        const active = await api.getChatShare(chatId);
+        if (currentUser?.id !== owner) throw new Error("Account changed.");
+        if (active) return active;
+        const { data, error } = await client.rpc("create_chat_share", {
+          p_chat_id: chatId,
+          p_token: newShareToken(),
+          p_expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
+        });
+        if (error) throw error;
+        return shareFromRpc(data);
+      };
+      // A database constraint is still needed across different browsers.
+      return navigator.locks
+        ? navigator.locks.request("shivanshai.share:" + chatId, create)
+        : create();
     },
 
     async updateChatShare(id, expiresAt) {
@@ -427,16 +432,6 @@
       return data || null;
     },
 
-    async migrateLocalChats(chats) {
-      if (!client || !currentUser || !Array.isArray(chats)) return [];
-      const converted = chats.map((chat) => ({
-        ...chat,
-        id: newId(),
-        messages: (chat.messages || []).map((m) => ({ ...m })),
-      }));
-      await api.saveAllChats(converted);
-      return converted;
-    },
   };
 
   window.SHIVANSHAI_DB = api;
