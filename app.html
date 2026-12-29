@@ -289,7 +289,7 @@
       <div class="share-head">
         <div>
           <h2 id="browserUseTitle">Browser Use</h2>
-          <p class="share-sub" id="browserUseSub">Download the ShivanshAI extension, load it in Chrome, then connect it to your account.</p>
+          <p class="share-sub" id="browserUseSub">Connect the extension to let ShivanshAI use your browser.</p>
         </div>
         <button type="button" class="icon-btn" id="browserUseClose" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -307,22 +307,17 @@
         <button type="button" class="share-primary" id="browserUseMobileDismiss">Got it</button>
       </div>
 
-      <div class="share-workspace" id="browserUseDesktopContent">
-        <div class="share-controls">
+      <div class="share-workspace browseruse-workspace" id="browserUseDesktopContent">
+        <div class="share-controls browseruse-actions">
           <a class="share-primary" id="browserUseDownload" href="ShivanshAI-extension.zip" download>Download extension</a>
           <button type="button" class="share-copy" id="browserUseConnectBtn">Connect extension</button>
         </div>
-        <p class="share-hint">Already installed? Reload this website page once, then click Connect extension.</p>
-
-        <label class="share-label">How to load it (unpacked)</label>
+        <p class="share-status browseruse-status" id="browserUseStatus" role="status" aria-live="polite"></p>
         <ol class="browseruse-steps">
-          <li>Download and unzip <strong>ShivanshAI-extension.zip</strong>.</li>
-          <li>Open <code>chrome://extensions</code> in Chrome.</li>
-          <li>Turn on <strong>Developer mode</strong> (top right).</li>
-          <li>Click <strong>Load unpacked</strong> and select the unzipped <code>dist</code> folder.</li>
-          <li>Reload this website page, then click <strong>Connect extension</strong>. (If you aren't signed in, you'll be asked to sign in first.)</li>
+          <li><span>Unzip the download and open <code>chrome://extensions</code>.</span></li>
+          <li><span>Enable <strong>Developer mode</strong> → <strong>Load unpacked</strong> → select <code>dist</code>.</span></li>
+          <li><span>Reload this page and click <strong>Connect extension</strong>.</span></li>
         </ol>
-        <p class="share-status" id="browserUseStatus" role="status" aria-live="polite"></p>
       </div>
     </div>
   </dialog>

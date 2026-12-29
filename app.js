@@ -1756,7 +1756,7 @@ window.addEventListener("popstate", () => {
   else if (!isAdminRoute() && adminOpen) closeAdminView({ push: false });
 });
 
-const BROWSER_USE_SUB = "Download the ShivanshAI extension, load it in Chrome, then connect it to your account.";
+const BROWSER_USE_SUB = "Connect the extension to let ShivanshAI use your browser.";
 
 function needsDesktopForBrowserUse() {
   return window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 640;
@@ -1792,7 +1792,7 @@ function openBrowserUseModal() {
     if (extensionPresent) {
       els.browserUseStatus.textContent = "Extension detected. Click Connect extension.";
     } else if (els.browserUseStatus.textContent === "Checking for extension...") {
-      els.browserUseStatus.textContent = "Extension not detected yet. Install/reload the extension, reload this page, then try again.";
+      els.browserUseStatus.textContent = "Extension not detected. Follow the steps below, then reload this page.";
     }
   }, 1200);
 }

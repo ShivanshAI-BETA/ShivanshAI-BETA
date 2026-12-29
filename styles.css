@@ -623,22 +623,58 @@ svg { width: 20px; height: 20px; flex: none; }
 .share-danger:hover { background: rgba(224, 106, 106, .1); }
 
 /* Browser Use modal */
+.browseruse-workspace { margin-top: 0; }
+.browseruse-actions { margin-top: 20px; }
+.browseruse-status { min-height: 0; margin-top: 10px; }
+.browseruse-status:empty { display: none; }
 .browseruse-steps {
-  margin: 0;
-  padding-left: 20px;
-  color: var(--text-soft);
-  font-size: 13px;
-  line-height: 1.7;
-}
-.browseruse-steps li + li { margin-top: 8px; }
-.browseruse-steps code {
-  font-size: 12px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(255,255,255,.06);
+  list-style: none;
+  counter-reset: browseruse-step;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin: 16px 0 0;
+  padding: 14px 16px;
   border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--glass);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
-.browseruse-steps strong { color: var(--text); }
+.browseruse-steps li {
+  counter-increment: browseruse-step;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.browseruse-steps li > span { min-width: 0; }
+.browseruse-steps li::before {
+  content: counter(browseruse-step);
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hover);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.browseruse-steps code {
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--hover);
+  border: 1px solid var(--border);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.browseruse-steps strong { color: var(--text); font-weight: 600; }
 .share-hint { font-size: 11.5px; color: var(--text-muted); }
 [data-theme="light"] .share-danger { color: #b23b3b; border-color: rgba(178, 59, 59, .3); }
 
@@ -991,10 +1027,9 @@ button, .chat-open, .chat-delete, .sidebar-link, .new-chat-btn, .suggestion-card
   .share-copy, .share-primary, .share-danger { height: 46px; font-size: 14px; }
   .share-field select { height: 46px; font-size: 16px; }
   .share-hint { font-size: 12px; line-height: 1.5; }
-  .browseruse-steps { font-size: 13.5px; line-height: 1.65; }
-  .tool-back { min-height: 44px; margin: -6px 0 12px -6px; padding: 8px 6px; font-size: 14px; }
+  .browseruse-steps { font-size: 13px; line-height: 1.55; }
   .browseruse-steps code { font-size: 12px; }
-
+  .tool-back { min-height: 44px; margin: -6px 0 12px -6px; padding: 8px 6px; font-size: 14px; }
 }
 
 @media (max-width: 380px) {
