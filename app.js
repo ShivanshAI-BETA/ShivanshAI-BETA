@@ -1639,6 +1639,7 @@ function openAdminView({ push = true } = {}) {
   adminOpen = true;
   document.querySelector(".main")?.classList.add("view-admin");
   els.adminView.hidden = false;
+  els.adminView.scrollTop = 0;
   els.adminLink?.classList.add("active");
   els.adminLink?.setAttribute("aria-current", "page");
   document.title = "Admin console — ShivanshAI";

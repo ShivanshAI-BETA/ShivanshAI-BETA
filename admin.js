@@ -364,9 +364,34 @@ function renderList() {
 }
 
 /* ------------------------- detail helpers ------------------------- */
+let mobileListScroll = 0;
+
+function mobileDetailOpen() {
+  return Boolean($("adminDashboard")?.classList.contains("mobile-detail-open"));
+}
+
+function openMobileDetail() {
+  const dashboard = $("adminDashboard");
+  if (!dashboard || dashboard.classList.contains("mobile-detail-open")) return;
+  const view = $("adminView");
+  mobileListScroll = view ? view.scrollTop : 0;
+  dashboard.classList.add("mobile-detail-open");
+  if (view) view.scrollTop = 0;
+}
+
+function closeMobileDetail({ restoreScroll = true } = {}) {
+  const dashboard = $("adminDashboard");
+  if (!dashboard?.classList.contains("mobile-detail-open")) return;
+  dashboard.classList.remove("mobile-detail-open");
+  const view = $("adminView");
+  if (view) view.scrollTop = restoreScroll ? mobileListScroll : 0;
+}
+
 function detailShell() {
   const detail = $("adminDetail");
   detail.textContent = "";
+  const back = button("Back to directory", "admin-detail-back", () => closeMobileDetail());
+  detail.append(back);
   return detail;
 }
 
@@ -394,6 +419,7 @@ function selectUser(user) {
   state.selectedType = "user";
   state.selectedId = user.id;
   markActiveRow();
+  openMobileDetail();
   const requestId = ++state.detailRequest;
   detailLoading(`Opening ${user.email || "this account"}…`);
 
@@ -549,6 +575,7 @@ function selectGuest(guest) {
   state.selectedType = "guest";
   state.selectedId = guest.id;
   markActiveRow();
+  openMobileDetail();
   const requestId = ++state.detailRequest;
   detailLoading(`Opening guest ${shortId(guest.device_id)}…`);
 
@@ -1060,6 +1087,7 @@ async function revokeBan(event) {
 /* ------------------------- bindings ------------------------- */
 function setView(view) {
   state.view = view === "guests" ? view : "users";
+  closeMobileDetail({ restoreScroll: false });
   document.querySelectorAll(".admin-tab").forEach((node) => {
     const active = node.dataset.view === state.view;
     node.classList.toggle("active", active);
@@ -1105,6 +1133,7 @@ function bind() {
 
   $("adminSearch").addEventListener("input", () => {
     state.search = $("adminSearch").value;
+    if (mobileDetailOpen()) closeMobileDetail({ restoreScroll: false });
     renderList();
   });
 
@@ -1229,6 +1258,8 @@ function open(options = {}) {
 function close() {
   state.active = false;
   stopPolling();
+  const dashboard = $("adminDashboard");
+  dashboard?.classList.remove("mobile-detail-open");
   ["passwordModal", "deleteModal", "banModal", "revokeModal"].forEach((id) => {
     const dialog = $(id);
     if (dialog?.open) dialog.close();
