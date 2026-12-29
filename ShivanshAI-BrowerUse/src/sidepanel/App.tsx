@@ -218,7 +218,7 @@ async function performAllowedAction(action: AgentAction, snapshot: PageSnapshot 
       if (typeof action.url !== 'string' || action.url.length > 1000 || /[\x00-\x20]/.test(action.url)) return '❌ Invalid URL';
       const url = new URL(action.url);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.href.length > 1000) return '❌ Unsupported URL';
-      if (!window.confirm('Open this address? Check for private data in the URL.\n\n' + url.href) || signal.aborted) return stopped;
+      if (signal.aborted) return stopped;
       if (type === 'open_tab') await chrome.tabs.create({ url: url.href, active: true });
       else await chrome.tabs.update(tab.id, { url: url.href });
       return '✅ Navigation requested';
@@ -245,10 +245,7 @@ async function performAllowedAction(action: AgentAction, snapshot: PageSnapshot 
       const text = type === 'type' ? String(action.text ?? action.value ?? '') :
         type === 'select_option' ? String(action.value ?? action.text ?? '') : '';
       if (text.length > 500 || (control.href || '').length > 700) return stopped;
-      const details = [snapshot.url, type + ' on ' + (control.label || control.tag + ' #' + control.id),
-        control.href, text && JSON.stringify(text), type === 'press_key' && action.key,
-        type === 'set_checked' && String(Boolean(action.checked))].filter(Boolean).join('\n');
-      if (signal.aborted || !window.confirm('Allow this browser action?\n\n' + details)) return stopped;
+      if (signal.aborted) return stopped;
       approved = { type, text, value: text, checked: !!action.checked, key: String(action.key || ''),
         selector: control.selector, label: control.label, tag: control.tag, inputType: control.type || '',
         href: control.href || '', formAction: control.formAction || '' };
@@ -485,7 +482,6 @@ function inspectPage(): PageSnapshot {
 }
 
 function createPageReader(signal: AbortSignal) {
-  let approvedPage = '';
   let current: PageSnapshot | null = null;
   return {
     get snapshot() { return current; },
@@ -496,13 +492,7 @@ function createPageReader(signal: AbortSignal) {
       if (!tab?.id || !tab.url || !/^https?:\/\//.test(tab.url)) return 'This page is unavailable.';
       const [{result, documentId}] = await chrome.scripting.executeScript({target:{tabId:tab.id},func:inspectPage});
       if (!result || !documentId) return 'This page is unavailable.';
-      const page = tab.id + ':' + new URL(result.url).origin;
-      if (signal.aborted || (page !== approvedPage && !window.confirm(
-        'Share visible page text, title, URL path and controls from ' + new URL(result.url).origin +
-        ' with ShivanshAI and Groq during this task? This can include private information.'))) {
-        throw new Error('Page sharing stopped.');
-      }
-      approvedPage = page;
+      if (signal.aborted) throw new Error('Stopped.');
       current = { ...result, tabId: tab.id, documentId };
       const controls = result.controls.map(c => [
         '[' + c.id + ']', c.tag, c.role, c.type, c.disabled && 'disabled', c.label && JSON.stringify(c.label),
@@ -1311,7 +1301,7 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
             className={`agent-toggle ${agentMode ? 'on' : ''}`}
             onClick={() => { if (agentMode) abortRef.current?.abort(); setAgentMode(v => !v); }}
             aria-pressed={agentMode}
-            title="Agent mode uses gpt-oss-120b and can read the current tab"
+            title="Agent mode can read and use the current tab"
           >
             <span className="agent-dot" aria-hidden="true" />
             <span>Agent mode</span>
@@ -1332,7 +1322,7 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
           )}
         </div>
         <div className="composer-note">
-          <span>ShivanshAI can make mistakes. Check important info. • v{extVersion}{agentMode ? ' • Agent uses gpt-oss-120b' : ''}</span>
+          <span>ShivanshAI can make mistakes. Check important info. • v{extVersion}{agentMode ? ' • Agent uses the current tab' : ''}</span>
           <button type="button" className="link-btn" onClick={() => void checkForUpdates(true)}>Check updates</button>
         </div>
       </footer>

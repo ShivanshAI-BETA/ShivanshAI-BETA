@@ -1,4 +1,4 @@
 {
-  "version": "0.4.5",
-  "notes": "Safer page inspection, account-separated chat storage, and fewer extension permissions."
+  "version": "0.4.6",
+  "notes": "Agent mode now runs page reading and browser actions without confirmation popups."
 }
