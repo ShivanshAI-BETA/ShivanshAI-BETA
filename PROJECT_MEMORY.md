@@ -5,7 +5,7 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 ## Product / repo context
 - **ShivanshAI** is the website/app in this repo (deployed to Vercel from `main`, prod: `https://shivanshai-beta.vercel.app`).
 - **Chrome extension** lives in `ShivanshAI-BrowerUse/` (MV3 side panel). This is the browser-use/chat extension that should connect to the same ShivanshAI account/chats as the website.
-- **Autonomous browser-use mode is deferred**. When built later: use model `gpt-oss-120b` and show an **agent action trace drawer** (thought/action/result from the agent loop), not true model CoT.
+- Browser-use Agent mode runs in the extension side panel; use the model configured for `ShivanshAI-Agent` and show a concise action/result trace, not true model CoT.
 
 ## Security / constraints (do not forget)
 - Keep website/app secrets out of client code. The Groq key stays server-side (`GROQ_API_KEY` on Vercel) and is injected by `api/chat.js`.
@@ -73,6 +73,12 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 - Extension Agent mode (v0.3.0): toggle in side panel; sends `mode:"agent"` + active-tab `pageContext` to `/api/chat`; backend maps to `ShivanshAI-Agent` -> `openai/gpt-oss-120b` with larger context limits (120 msgs, 30k chars/msg, ~480k chars total, 120k pageContext, 8192 max completion tokens).
 - Agent v1 actions (best-effort, selector-based): open_url/open_tab/click/type/scroll/extract/wait. Results appended to chat.
 - Extension permissions added for agent mode: `activeTab`, `scripting`, `tabs`. Update by replacing same unpacked folder and reloading extension.
+
+## 2026-12-29 - Agent mode reliability (extension v0.4.9)
+- Consolidated send/regenerate into one bounded 16-step agent loop with page-load-aware context refresh, abortable waits, clearer recovery after failed controls, and stopping after repeated failures.
+- Ordinary navigation, typing, clicking, and form submissions run autonomously. Password/payment-bearing forms and sensitive/destructive actions remain blocked or paused for user completion.
+- Added a concise action/result trace in the conversation, accessible-name-based control labels, and retries for transient agent API errors. The sidebar Browser Use link enables Agent mode.
+- Rebuilt and repackaged the extension as v0.4.9; root and extension READMEs now describe the current autonomous-action behavior.
 
 ## 2026-12-28 - Removed automatic moderation (autoban)
 - Removed `api/_moderation.js`, `api/appeal.js`, `supabase-appeals.sql`, the moderation calls in `api/chat.js` and `api/image.js`, the ban appeal UI on `banned.html`, and the Tickets/appeals UI and admin actions.

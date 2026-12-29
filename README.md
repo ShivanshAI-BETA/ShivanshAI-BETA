@@ -36,7 +36,7 @@ The sidebar opens Clever AI in a sandboxed, cross-origin iframe. The first-party
 
 ## Browser Use extension
 
-The Chrome extension can read the active page and perform DOM actions when Agent mode is enabled. With approval per tab and origin during a task, it sends the active page URL without query or fragment, title, visible text and control descriptions to the chat API. Visible text can include personal data. Password and other marked sensitive fields are omitted. Navigation and control actions require confirmation. Sensitive actions pause for user input. History, bookmark, download, and automatic tab-group permissions are not requested.
+The Chrome extension can read the active page and perform DOM actions when Agent mode is enabled. It sends the active page URL without query or fragment, title, visible text and control descriptions to the chat API; visible text can include personal data. Password and marked sensitive fields are omitted. Ordinary navigation, typing, clicking, and form submissions run autonomously; payment, destructive, and sensitive actions remain blocked and require the user to complete them. The side panel shows an action/result trace. History, bookmark, download, and automatic tab-group permissions are not requested.
 
 Extension chats are stored in separate local buckets for guest use and each signed-in account. Remote sync reads messages in batches instead of issuing one request per chat. Install or update the unpacked extension from `ShivanshAI-BrowerUse/dist` after running its build.
 

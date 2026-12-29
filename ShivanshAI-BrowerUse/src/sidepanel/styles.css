@@ -428,6 +428,39 @@ svg { width: 20px; height: 20px; flex: none; }
 .agent-pill { font-size:10px; font-weight:700; letter-spacing:.04em; padding:2px 6px; border-radius:999px; background: rgba(255,255,255,.06); color: var(--text-muted); }
 .agent-toggle.on .agent-pill { background: rgba(195,231,255,.16); color: #dff3ff; }
 .agent-meta { font-size:11px; color: var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.agent-trace {
+  margin-top: 14px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255,255,255,.025);
+}
+.agent-trace-heading {
+  margin-bottom: 9px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.agent-trace-step { display:flex; gap:9px; padding: 7px 0; }
+.agent-trace-step + .agent-trace-step { border-top: 1px solid rgba(255,255,255,.045); }
+.agent-trace-marker {
+  width: 7px; height: 7px; flex: none; margin: 5px 0 0;
+  border-radius: 50%; background: #8fd3ff;
+  box-shadow: 0 0 0 3px rgba(143,211,255,.09);
+}
+.agent-trace-step.failed .agent-trace-marker { background:#ff9a9a; box-shadow:0 0 0 3px rgba(255,154,154,.09); }
+.agent-trace-step.paused .agent-trace-marker { background:#ffd58a; box-shadow:0 0 0 3px rgba(255,213,138,.09); }
+.agent-trace-step.stopped .agent-trace-marker { background:var(--text-muted); box-shadow:none; }
+.agent-trace-content { min-width:0; flex:1; }
+.agent-trace-topline { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.agent-trace-topline strong { min-width:0; font-size:12px; line-height:1.45; font-weight:600; color:var(--text); overflow-wrap:anywhere; }
+.agent-trace-topline span { flex:none; color:var(--text-muted); font-size:10px; }
+.agent-trace-thought, .agent-trace-result {
+  margin: 4px 0 0; color:var(--text-muted); font-size:11px; line-height:1.45; overflow-wrap:anywhere;
+}
+.agent-trace-result { color:var(--text-soft); }
 
 .composer-note { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .link-btn { border:0; background:transparent; color: var(--text-muted); font:inherit; font-size:11px; cursor:pointer; padding:0; text-decoration: underline; text-underline-offset:2px; }

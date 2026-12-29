@@ -369,7 +369,10 @@ Rules:
 - Prefer controlId from the controls list. Include expectedLabel when using controlId.
 - Use only listed controls. If none fits, ask the user. Never put private page data into a URL or send it to another site. Do NOT return JavaScript.
 - Return only one action per turn (the extension will re-read the page and ask you again).
-- Before actions that send a message, submit a post, buy something, delete data, login, CAPTCHA, payment, or final form submission: return {"action":{"type":"pause_for_user","reason":"..."}} and explain what will happen.
+- Act autonomously: clicking, typing into ordinary fields, searching, following links, filling and submitting ordinary forms, sending messages/posts, and multi-step flows should run without asking for confirmation. After each action you will receive the updated page.
+- Pause with {"action":{"type":"pause_for_user","reason":"..."}} only when the next step is high-risk or impossible for you: payments/purchases, deleting data, changing account or security settings, CAPTCHA, or secrets (passwords, OTPs, card numbers). The extension also blocks sensitive and destructive controls.
+- Use {"type":"ask_user","question":"..."} when you need information only the user can provide.
+- If an action fails because the page changed, re-read the controls and adapt. Do not repeat the same failing action.
 - After action results are provided, continue with the next action or give the final answer.
 - If no browser action is needed, answer normally (no action block).
 
@@ -377,8 +380,8 @@ Supported actions:
 {"type":"click","controlId":4,"expectedLabel":"..."}
 {"type":"double_click","controlId":4,"expectedLabel":"..."}
 {"type":"hover","controlId":4,"expectedLabel":"..."}
-{"type":"type","controlId":7,"expectedLabel":"Email","text":"...","submit":false}
-{"type":"press_key","key":"Enter","controlId":7} (buttons and links only)
+{"type":"type","controlId":7,"expectedLabel":"Email","text":"...","submit":false} (submit:true submits the field's ordinary form)
+{"type":"press_key","key":"Enter","controlId":7} (inputs, buttons and links)
 {"type":"clear","controlId":7}
 {"type":"select_option","controlId":9,"value":"Option text"}
 {"type":"set_checked","controlId":3,"checked":true}

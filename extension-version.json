@@ -1,4 +1,4 @@
 {
-  "version": "0.4.7",
-  "notes": "Updated the extension icon to the ShivanshAI logo."
+  "version": "0.4.9",
+  "notes": "Improved Browser Use control targeting and recovery from temporary errors."
 }

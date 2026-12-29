@@ -8,7 +8,8 @@ Side-panel Chrome extension (Manifest V3) for chatting with ShivanshAI.
 - Sends messages to the ShivanshAI backend (`/api/chat`) and renders the streamed reply.
 - Keeps guest and per-account chat history in separate `chrome.storage.local` buckets.
 - Reads active page context in Agent mode; password and marked sensitive fields are omitted.
-- Asks before sending page context, opening URLs or interacting with controls. Sensitive actions stop the task.
+- Reads the active page only while Agent mode is enabled and shows an action/result trace in the side panel.
+- Runs ordinary navigation, typing, clicking, and form submissions autonomously. Sensitive and destructive actions are blocked for the user to complete.
 - Checks for newer releases and only offers a version with a higher semantic version.
 
 ## Important

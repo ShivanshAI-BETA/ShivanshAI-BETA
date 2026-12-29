@@ -61,6 +61,25 @@ function titleFor(messages: ChatMessage[]): string {
 
 type AgentAction = { type: string; [k: string]: any };
 
+type AgentTraceStep = {
+  id: string;
+  index: number;
+  thought: string;
+  action: AgentAction;
+  result: string;
+  status: 'running' | 'done' | 'failed' | 'paused' | 'stopped';
+};
+
+const MAX_AGENT_STEPS = 16;
+const DANGEROUS_ACTION = /\b(delete|erase|wipe|destroy|deactivate|close account|remove account|cancel account|pay|payment|checkout|purchase|buy now|place order|transfer|send money|donate|subscribe|unsubscribe|cancel (?:order|booking|subscription|plan)|confirm|reset password|change (?:password|email|security)|account settings|security settings|two-factor|2fa)\b/i;
+const TRACE_STATUS_LABEL: Record<AgentTraceStep['status'], string> = {
+  running: 'Running',
+  done: 'Done',
+  failed: 'Failed',
+  paused: 'Needs you',
+  stopped: 'Stopped',
+};
+
 function parseAgentActions(text: string): AgentAction[] {
   const src = String(text || '');
   const candidates: string[] = [];
@@ -80,6 +99,94 @@ function parseAgentActions(text: string): AgentAction[] {
     } catch { /* try next */ }
   }
   return [];
+}
+
+function stripAgentActions(text: string): string {
+  let out = String(text || '');
+  out = out.replace(/```(?:agent-actions|json)?\s*([\s\S]*?)```/gi, (block, body) => {
+    try {
+      const parsed = JSON.parse(String(body).trim());
+      const actions = Array.isArray(parsed) ? parsed : parsed?.actions || (parsed?.action ? [parsed.action] : null);
+      if (Array.isArray(actions) && actions.some((a: any) => a && typeof a.type === 'string')) return '';
+    } catch { /* not an action block */ }
+    return block;
+  });
+  out = out.replace(/\{[\s\S]*"(?:action|actions)"\s*:\s*[\[{][\s\S]*$/i, (block) => {
+    try {
+      const parsed = JSON.parse(block);
+      const actions = Array.isArray(parsed) ? parsed : parsed?.actions || (parsed?.action ? [parsed.action] : null);
+      if (Array.isArray(actions) && actions.some((a: any) => a && typeof a.type === 'string')) return '';
+    } catch { /* keep normal prose */ }
+    return block;
+  });
+  return out.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function actionSummary(action: AgentAction): string {
+  const clip = (value: any, max = 42) => {
+    const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+    return text.length > max ? `${text.slice(0, max)}…` : text;
+  };
+  const label = clip(action.expectedLabel || action.label || '', 40);
+  const target = label || (action.controlId != null ? `control ${action.controlId}` : 'control');
+  switch (action.type) {
+    case 'click': return `Click ${target}`;
+    case 'double_click': return `Double-click ${target}`;
+    case 'hover': return `Hover ${target}`;
+    case 'type': {
+      const text = clip(action.text ?? action.value ?? '', 36);
+      return `Type ${text ? `"${text}"` : 'text'}${label ? ` into ${label}` : ''}${action.submit ? ' and submit' : ''}`;
+    }
+    case 'press_key': return `Press ${clip(action.key || 'Enter', 16)}${label ? ` on ${label}` : ''}`;
+    case 'clear': return `Clear ${target}`;
+    case 'select_option': return `Select "${clip(action.value ?? action.text ?? '', 30)}"${label ? ` in ${label}` : ''}`;
+    case 'set_checked':
+    case 'check':
+    case 'uncheck': {
+      const want = action.type === 'check' ? true : action.type === 'uncheck' ? false : Boolean(action.checked);
+      return `${want ? 'Check' : 'Uncheck'} ${target}`;
+    }
+    case 'scroll': return `Scroll ${clip(action.direction || 'down', 10)}`;
+    case 'wait': return `Wait ${Math.max(0, Math.min(5000, Number(action.ms) || 800))}ms`;
+    case 'open_url': return `Open ${clip(action.url, 52)}`;
+    case 'open_tab': return `Open in new tab ${clip(action.url, 46)}`;
+    case 'read_page': return 'Re-read page';
+    case 'ask_user': return `Ask user: ${clip(action.question, 46)}`;
+    case 'pause_for_user': return `Pause: ${clip(action.reason, 46)}`;
+    case 'done': return `Done: ${clip(action.message, 46)}`;
+    default: return clip(action.type, 30) || 'Action';
+  }
+}
+
+function isUsableTabUrl(url?: string): boolean {
+  return !!url && !/^(chrome|edge|about|chrome-extension|devtools):/.test(url);
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) { resolve(); return; }
+    const timer = setTimeout(done, ms);
+    function done() { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); }
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
+
+async function waitForTabComplete(tabId: number, signal: AbortSignal, timeoutMs = 8000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && !signal.aborted) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.status === 'complete') { await sleep(250, signal); return; }
+    } catch { return; }
+    await sleep(150, signal);
+  }
+}
+
+async function showCursorForActiveTab(): Promise<void> {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id && isUsableTabUrl(tab.url)) await showAgentCursor(tab.id);
+  } catch { /* ignore */ }
 }
 
 async function agentPageAction(action: any): Promise<any> {
@@ -108,6 +215,17 @@ async function agentPageAction(action: any): Promise<any> {
   const clickPulse = async () => { const dot = document.getElementById('__shivanshai_agent_cursor_dot__') as HTMLDivElement | null; if (!dot) return; dot.style.opacity='1'; dot.style.transform='scale(2.4)'; await sleep(140); dot.style.transform='scale(0)'; dot.style.opacity='0'; await sleep(100); };
   const visible = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(); const style = window.getComputedStyle(el as HTMLElement); return r.width>0 && r.height>0 && style.visibility!=='hidden' && style.display!=='none'; };
   const pick = (s: string, n: number) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const accessibleName = (el: HTMLElement) => {
+    const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+      .map(id => document.getElementById(id)?.textContent || '').join(' ');
+    const labels = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
+      ? Array.from(el.labels || []).map(label => label.innerText || label.textContent || '').join(' ')
+      : '';
+    const wrappingLabel = el.closest('label')?.innerText || '';
+    return pick(el.getAttribute('aria-label') || labelledBy || labels || wrappingLabel ||
+      el.getAttribute('title') || el.innerText || (el as HTMLInputElement).placeholder ||
+      (el as HTMLInputElement).name || '', 100);
+  };
   const resolveTarget = (): HTMLElement | null => {
     const matches = document.querySelectorAll(action.selector);
     const el = matches[0] as HTMLElement;
@@ -115,7 +233,7 @@ async function agentPageAction(action: any): Promise<any> {
         el.closest('[hidden], [aria-hidden="true"], [inert]')) return null;
     const input = el as HTMLInputElement;
     const field = el.closest('input, textarea, select, [contenteditable], [role="textbox"]') || el.querySelector('textarea, select, [contenteditable], [role="textbox"]');
-    const label = pick((!field && el.innerText) || el.getAttribute('aria-label') || el.getAttribute('title') || input.placeholder || input.name || '', 100);
+    const label = accessibleName(field as HTMLElement || el);
     const sensitive = input.type === 'password' || input.type === 'file' ||
       /password|passcode|one-time-code|secret|token|credit.card|cc-|cvv|cvc|social.security|\b(pin|otp|ssn)\b/i.test(
         [input.autocomplete, input.name, input.id, label, input.placeholder].join(' ')
@@ -154,10 +272,28 @@ async function agentPageAction(action: any): Promise<any> {
       el.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:p.x,clientY:p.y}));
       return {ok:true,text:action.label};
     }
-    if (action.type === 'click' || action.type === 'double_click' || action.type === 'press_key') {
-      if (action.type === 'press_key' && (!(el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement) || action.key !== 'Enter')) {
-        return {ok:false,error:'Only Enter on a button or link is supported. Complete other keyboard actions yourself.'};
+    if (action.type === 'press_key') {
+      if (String(action.key || 'Enter') !== 'Enter') {
+        return {ok:false,error:'Only the Enter key is supported.'};
       }
+      if (el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement) {
+        el.click();
+        return {ok:true,text:'Activated control'};
+      }
+      const editable = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.isContentEditable;
+      if (!editable) return {ok:false,error:'Enter is only supported on inputs, buttons and links.'};
+      el.focus();
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));
+      const form = el.closest('form') as HTMLFormElement | null;
+      el.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));
+      if (!form) return {ok:true,text:'Pressed Enter'};
+      if (form.querySelector('input[type="password"], input[type="file"], input[autocomplete*="cc-"], input[autocomplete="one-time-code"]')) {
+        return {ok:false,error:'This form contains sensitive fields. Submit it yourself.'};
+      }
+      setTimeout(() => form.requestSubmit(), 40);
+      return {ok:true,text:'Pressed Enter and submitted form'};
+    }
+    if (action.type === 'click' || action.type === 'double_click') {
       el.click();
       if (action.type === 'double_click' && resolveTarget() === el) {
         el.click();
@@ -166,15 +302,32 @@ async function agentPageAction(action: any): Promise<any> {
       return {ok:true,text:'Activated control'};
     }
     if (action.type === 'type' || action.type === 'clear') {
-      if (!(el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && ['text','search','tel','email','url','number'].includes(el.type))) || el.readOnly) {
+      const editable = el.isContentEditable || (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && ['text','search','tel','email','url','number','date','month','week','time','datetime-local','color','range'].includes(el.type)));
+      if (!editable || (el as HTMLInputElement).readOnly) {
         return {ok:false,error:'Choose an editable text field.'};
       }
-      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto,'value')?.set;
-      if (!setter) return {ok:false,error:'This field cannot be edited.'};
-      setter.call(el, action.type === 'clear' ? '' : action.text);
-      el.dispatchEvent(new Event('input',{bubbles:true}));
-      el.dispatchEvent(new Event('change',{bubbles:true}));
+      const value = action.type === 'clear' ? '' : String(action.text ?? action.value ?? '');
+      if (el.isContentEditable) {
+        el.focus();
+        el.textContent = value;
+        el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+      } else {
+        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto,'value')?.set;
+        if (!setter) return {ok:false,error:'This field cannot be edited.'};
+        setter.call(el, value);
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        el.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      if (action.type === 'type' && action.submit) {
+        const form = el.closest('form') as HTMLFormElement | null;
+        if (!form) return {ok:true,text:'Edited field'};
+        if (form.querySelector('input[type="password"], input[type="file"], input[autocomplete*="cc-"], input[autocomplete="one-time-code"]')) {
+          return {ok:false,error:'Edited field. This form contains sensitive fields, so submit it yourself.'};
+        }
+        setTimeout(() => form.requestSubmit(), 40);
+        return {ok:true,text:'Edited field and submitted form'};
+      }
       return {ok:true,text:'Edited field'};
     }
     if (action.type === 'select_option') {
@@ -207,8 +360,8 @@ async function performAllowedAction(action: AgentAction, snapshot: PageSnapshot 
   const changed = '❌ The active page or control changed. Try again.';
   if (signal.aborted) return stopped;
   if (type === 'wait') {
-    await new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(5000, Number(action.ms) || 800))));
-    return '✅ Waited';
+    await sleep(Math.max(0, Math.min(5000, Number(action.ms) || 800)), signal);
+    return signal.aborted ? stopped : '✅ Waited';
   }
   if (type === 'read_page') return '✅ Refreshing page context';
   try {
@@ -239,14 +392,17 @@ async function performAllowedAction(action: AgentAction, snapshot: PageSnapshot 
       const control = matches[0];
       if (matches.length !== 1 || control.disabled || (action.expectedLabel &&
           !control.label.toLowerCase().includes(String(action.expectedLabel).trim().toLowerCase()))) return changed;
-      if (control.sensitive || action.submit || control.type === 'submit' && control.formAction ||
-          /\b(pay|payment|checkout|purchase|buy|order|submit|send|post|delete|remove account|password|login|sign in|captcha|confirm)\b/i.test(control.label)) return stopped;
+      if (control.sensitive || DANGEROUS_ACTION.test(control.label)) return stopped;
+      if (control.formSensitive && (type === 'click' || type === 'double_click' || type === 'press_key' || (type === 'type' && action.submit))) {
+        return '⏸️ This form needs your password or payment details. Complete it yourself.';
+      }
       if (control.href && !/^https?:\/\//i.test(control.href)) return stopped;
       const text = type === 'type' ? String(action.text ?? action.value ?? '') :
         type === 'select_option' ? String(action.value ?? action.text ?? '') : '';
       if (text.length > 500 || (control.href || '').length > 700) return stopped;
       if (signal.aborted) return stopped;
       approved = { type, text, value: text, checked: !!action.checked, key: String(action.key || ''),
+        submit: type === 'type' && !!action.submit,
         selector: control.selector, label: control.label, tag: control.tag, inputType: control.type || '',
         href: control.href || '', formAction: control.formAction || '' };
     }
@@ -387,7 +543,8 @@ async function hideAgentCursor(tabId: number) {
   });
 }
 
-type PageControl = { id: number; tag: string; role: string; label: string; type?: string; disabled?: boolean; sensitive?: boolean; formAction?: string; href?: string; placeholder?: string; selector: string; options?: string[] };
+type PageControl = { id: number; tag: string; role: string; label: string; type?: string; disabled?: boolean; sensitive?: boolean; formAction?: string; formSensitive?: boolean; href?: string; placeholder?: string; selector: string; options?: string[] };
+type AgentRunResult = { text: string; error?: unknown; aborted?: boolean };
 type PageSnapshot = { title: string; url: string; text: string; controls: PageControl[]; tabId?: number; documentId?: string };
 
 function inspectPage(): PageSnapshot {
@@ -425,6 +582,18 @@ function inspectPage(): PageSnapshot {
     return parts.join(' > ');
   };
 
+  const accessibleName = (el: HTMLElement): string => {
+    const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+      .map(id => document.getElementById(id)?.textContent || '').join(' ');
+    const labels = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
+      ? Array.from(el.labels || []).map(label => label.innerText || label.textContent || '').join(' ')
+      : '';
+    const wrappingLabel = el.closest('label')?.innerText || '';
+    return pick(el.getAttribute('aria-label') || labelledBy || labels || wrappingLabel ||
+      el.getAttribute('title') || el.innerText || (el as HTMLInputElement).placeholder ||
+      (el as HTMLInputElement).name || '', 100);
+  };
+
   const nodes = Array.from(document.querySelectorAll(
     'a, button, input, textarea, select, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="tab"], [role="textbox"], [contenteditable="true"]'
   )) as HTMLElement[];
@@ -439,14 +608,17 @@ function inspectPage(): PageSnapshot {
     const role = el.getAttribute('role') || (tag === 'a' ? 'link' : tag === 'button' ? 'button' : tag);
     const input = el as HTMLInputElement;
     const field = el.closest('input, textarea, select, [contenteditable], [role="textbox"]') || el.querySelector('textarea, select, [contenteditable], [role="textbox"]');
-    const label = pick((!field && el.innerText) || el.getAttribute('aria-label') || el.getAttribute('title') || input.placeholder || input.name || '', 100);
+    const label = accessibleName((field as HTMLElement | null) || el);
     const sensitive = input.type === 'password' || input.type === 'file' ||
       /password|passcode|one-time-code|secret|token|credit.card|cc-|cvv|cvc|social.security|\b(pin|otp|ssn)\b/i.test(
         [input.autocomplete, input.name, input.id, label, input.placeholder].join(' ')
       );
+    const form = input.form || el.closest('form');
+    const formSensitive = !!form?.querySelector('input[type="password"], input[type="file"], input[autocomplete*="cc-"], input[autocomplete="one-time-code"]');
     const control: PageControl = { id: controls.length, tag, role, label, sensitive,
       disabled: input.matches(':disabled, [aria-disabled="true"]'), selector: selectorFor(el),
-      type: input.type, formAction: input.form?.action, href: (el.closest('a[href]') as HTMLAnchorElement | null)?.href };
+      type: input.type, formAction: input.form?.action, formSensitive,
+      href: (el.closest('a[href]') as HTMLAnchorElement | null)?.href };
     if (sensitive) continue;
     if (tag === 'select') {
       const sel = el as HTMLSelectElement;
@@ -490,12 +662,27 @@ function createPageReader(signal: AbortSignal) {
       const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
       if (signal.aborted) throw new Error('Stopped.');
       if (!tab?.id || !tab.url || !/^https?:\/\//.test(tab.url)) return 'This page is unavailable.';
-      const [{result, documentId}] = await chrome.scripting.executeScript({target:{tabId:tab.id},func:inspectPage});
+      await waitForTabComplete(tab.id, signal, 8000);
+      if (signal.aborted) throw new Error('Stopped.');
+      let result: PageSnapshot | null = null;
+      let documentId: string | undefined;
+      for (let attempt = 0; attempt < 3 && !signal.aborted; attempt++) {
+        try {
+          const frames = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: inspectPage});
+          const frame = frames[0] as { result?: PageSnapshot | null; documentId?: string } | undefined;
+          if (frame?.result && frame.documentId) {
+            result = frame.result;
+            documentId = frame.documentId;
+            break;
+          }
+        } catch { /* page may still be navigating or restricted */ }
+        await sleep(300, signal);
+      }
       if (!result || !documentId) return 'This page is unavailable.';
       if (signal.aborted) throw new Error('Stopped.');
       current = { ...result, tabId: tab.id, documentId };
       const controls = result.controls.map(c => [
-        '[' + c.id + ']', c.tag, c.role, c.type, c.disabled && 'disabled', c.label && JSON.stringify(c.label),
+        '[' + c.id + ']', c.tag, c.role, c.type, c.disabled && 'disabled', c.formSensitive && 'sensitive-form', c.label && JSON.stringify(c.label),
         c.options?.length && 'options=' + JSON.stringify(c.options),
       ].filter(Boolean).join(' ')).join('\n');
       return [
@@ -504,6 +691,119 @@ function createPageReader(signal: AbortSignal) {
       ].join('\n').slice(0,26000);
     },
   };
+}
+
+async function runAgentLoop(opts: {
+  initialText: string;
+  initialActions: AgentAction[];
+  convo: ChatMessage[];
+  model: string;
+  ownerId: string | null;
+  reader: ReturnType<typeof createPageReader>;
+  signal: AbortSignal;
+  setBusyLabel: (label: string) => void;
+  onTrace: (updater: (prev: AgentTraceStep[]) => AgentTraceStep[]) => void;
+  onStream: (text: string) => void;
+}): Promise<AgentRunResult> {
+  const { initialText, initialActions, model, ownerId, reader, signal, setBusyLabel, onTrace, onStream } = opts;
+  let actions = initialActions;
+  let convo = [...opts.convo];
+  let thought = stripAgentActions(initialText);
+  let finalText = '';
+  let failures = 0;
+  let traceIndex = 0;
+  let exhausted = false;
+  onStream(thought);
+
+  try {
+    for (let step = 0; step < MAX_AGENT_STEPS; step++) {
+      if (signal.aborted) {
+        finalText = thought ? `${thought}\n\nStopped.` : 'Stopped.';
+        break;
+      }
+      const action = actions[0];
+      if (!action) break;
+      const index = ++traceIndex;
+
+      if (action.type === 'done') {
+        const message = String(action.message || thought || 'Completed.');
+        onTrace(prev => [...prev, { id: uid(), index, thought, action, result: message, status: 'done' }]);
+        finalText = message;
+        break;
+      }
+      if (action.type === 'pause_for_user' || action.type === 'ask_user') {
+        const message = String(action.reason || action.question || 'User action required.');
+        onTrace(prev => [...prev, { id: uid(), index, thought, action, result: message, status: 'paused' }]);
+        finalText = `⏸️ ${message}`;
+        break;
+      }
+
+      const stepId = uid();
+      onTrace(prev => [...prev, { id: stepId, index, thought, action, result: '', status: 'running' }]);
+      if (thought) onStream(thought);
+      setBusyLabel(`Running action ${index}…`);
+      await showCursorForActiveTab();
+      const result = await performAllowedAction(action, reader.snapshot, signal);
+      const paused = result.startsWith('⏸️');
+      const ok = result.startsWith('✅');
+      onTrace(prev => prev.map(s => s.id === stepId
+        ? { ...s, result, status: paused ? 'paused' : ok ? 'done' : 'failed' }
+        : s));
+      if (paused) {
+        finalText = result;
+        break;
+      }
+      if (signal.aborted) {
+        finalText = thought ? `${thought}\n\nStopped.` : 'Stopped.';
+        break;
+      }
+      failures = ok ? 0 : failures + 1;
+      if (failures >= 3) {
+        finalText = `I stopped after repeated action failures.\n\n${result}`;
+        break;
+      }
+
+      await sleep(action.type === 'wait' ? 120 : 450, signal);
+      if (signal.aborted) {
+        finalText = thought ? `${thought}\n\nStopped.` : 'Stopped.';
+        break;
+      }
+      setBusyLabel('Reading page…');
+      const freshContext = await reader.read();
+      if (signal.aborted) {
+        finalText = thought ? `${thought}\n\nStopped.` : 'Stopped.';
+        break;
+      }
+      const followup: ChatMessage[] = [
+        ...convo,
+        { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${result}`, ts: Date.now() },
+        { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done. If the action failed, re-read the controls and adapt instead of repeating the same action.`, ts: Date.now() },
+      ];
+      setBusyLabel('Agent thinking…');
+      let nextStream = '';
+      await callAgentChatWithRetry(followup, model, (delta) => { nextStream += delta; }, ownerId, signal, freshContext);
+      const nextActions = parseAgentActions(nextStream);
+      thought = stripAgentActions(nextStream);
+      if (thought) onStream(thought);
+      if (!nextActions.length) {
+        finalText = thought || 'Completed.';
+        break;
+      }
+      actions = nextActions;
+      convo = followup;
+      if (step === MAX_AGENT_STEPS - 1) exhausted = true;
+    }
+    if (exhausted) finalText = `Stopped after reaching the ${MAX_AGENT_STEPS}-step limit.`;
+    return { text: finalText || 'Completed.' };
+  } catch (err: any) {
+    const aborted = signal.aborted || err?.name === 'AbortError';
+    if (aborted) return { text: thought ? `${thought}\n\nStopped.` : 'Stopped.', aborted: true };
+    return { text: finalText || thought, error: err, aborted: false };
+  } finally {
+    onTrace(prev => prev.some(s => s.status === 'running')
+      ? prev.map(s => s.status === 'running' ? { ...s, status: 'stopped' as const, result: s.result || 'Stopped.' } : s)
+      : prev);
+  }
 }
 
 async function callChat(
@@ -545,7 +845,7 @@ async function callChat(
     } catch {
       // Keep the HTTP status when the server has no JSON error.
     }
-    throw new Error(err);
+    throw Object.assign(new Error(err), { status: res.status });
   }
 
   const reader = res.body?.getReader();
@@ -591,6 +891,28 @@ async function callChat(
   if (buffer) consume(buffer);
   if (!completed) throw new Error('The response ended before the answer was complete. Try again.');
   return text.trim();
+}
+
+async function callAgentChatWithRetry(
+  messages: ChatMessage[],
+  model: string,
+  onDelta: (delta: string) => void,
+  ownerId: string | null,
+  signal: AbortSignal,
+  pageContext: string
+): Promise<string> {
+  let attempt = 0;
+  while (true) {
+    if (signal.aborted) throw new DOMException('Stopped.', 'AbortError');
+    try {
+      return await callChat(messages, model, onDelta, ownerId, signal, 'agent', pageContext);
+    } catch (err: any) {
+      const retryable = err?.status === 429 || (Number(err?.status) >= 500 && Number(err?.status) <= 599);
+      if (!retryable || attempt >= 2 || signal.aborted) throw err;
+      attempt += 1;
+      await sleep(attempt * 700, signal);
+    }
+  }
 }
 
 function Avatar({ role, name, picture }: { role: 'user' | 'assistant'; name?: string; picture?: string }) {
@@ -650,6 +972,8 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
   const [agentMode, setAgentMode] = useState(false);
+  const [agentTrace, setAgentTrace] = useState<AgentTraceStep[]>([]);
+  const [agentTraceChatId, setAgentTraceChatId] = useState<string | null>(null);
   const [stateReady, setStateReady] = useState(false);
   const extVersion = String((manifest as any).version || '0.0.0');
 
@@ -872,6 +1196,8 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
     if (!text || busy || !current || deleting.current || !stateReady) return;
     setError(null);
     setNotice(null);
+    setAgentTrace([]);
+    setAgentTraceChatId(agentMode ? current.id : null);
     setInput('');
 
     const userMsg: ChatMessage = { id: uid(), role: 'user', text, ts: Date.now() };
@@ -926,48 +1252,29 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
           }
         } catch {}
       }
-      await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model, (delta) => {
+      const onDelta = (delta: string) => {
         streamed += delta;
         setStreamingText(streamed);
-      }, ownerId, controller.signal, agentMode ? 'agent' : 'chat', pageContext);
+      };
+      if (agentMode) {
+        await callAgentChatWithRetry(nextMessages, current.model || DEFAULT_SETTINGS.model, onDelta, ownerId, controller.signal, pageContext || '');
+      } else {
+        await callChat(nextMessages, current.model || DEFAULT_SETTINGS.model, onDelta, ownerId, controller.signal);
+      }
 
       const actions = agentMode ? parseAgentActions(streamed) : [];
       if (actions.length) {
-        // DOM loop: action -> run -> re-read page -> ask model again (one action per turn).
-        let convo = [...nextMessages];
-        let combined = streamed.trim();
-        let lastActions = actions;
-        let step = 0;
-        for (; step < 12; step++) {
-          if (controller.signal.aborted) { combined += '\n\nStopped.'; break; }
-          try {
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            if (tab?.id && tab.windowId != null && tab.url && !/^chrome|^edge|^about/.test(tab.url)) {
-              await showAgentCursor(tab.id);
-            }
-          } catch {}
-          const action = lastActions[0];
-          if (action.type === 'done') { combined += `\n\n✅ Done: ${String((action as any).message || 'Completed.')}`; break; }
-          if (action.type === 'pause_for_user' || action.type === 'ask_user') { combined += `\n\n⏸️ ${String((action as any).reason || (action as any).question || 'User action required.')}`; break; }
-          setBusyLabel(`Running action ${step + 1}…`);
-          const results = await performAllowedAction(action, reader.snapshot, controller.signal);
-          combined += `\n\n---\n**Action ${step + 1}**\n\`\`\`json\n${JSON.stringify(action)}\n\`\`\`\n**Result**\n\`\`\`text\n${results}\n\`\`\``;
-          if (!results.startsWith('✅') || controller.signal.aborted) break;
-          await new Promise((r) => setTimeout(r, 700));
-          setBusyLabel('Reading page…');
-          const freshContext = await reader.read();
-          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done. If the action failed because the page changed, re-read controls and pick the correct controlId.`, ts: Date.now() }];
-          let nextStream = '';
-          await callChat(followup, current.model || DEFAULT_SETTINGS.model, (delta) => { nextStream += delta; setStreamingText(combined + '\n\n' + nextStream); }, ownerId, controller.signal, 'agent', freshContext);
-          const nextActions = parseAgentActions(nextStream);
-          const nextText = nextStream.trim();
-          if (nextText) combined += `\n\n${nextText}`;
-          if (!nextActions.length) break;
-          lastActions = nextActions;
-          convo = followup;
-        }
-        if (step >= 12) combined += '\n\n*Stopped after reaching the 12-step limit.*';
-        finalizeAssistant(current.id, nextMessages, combined);
+        const run = await runAgentLoop({
+          initialText: streamed, initialActions: actions, convo: nextMessages,
+          model: current.model || DEFAULT_SETTINGS.model, ownerId, reader, signal: controller.signal,
+          setBusyLabel, onTrace: setAgentTrace,
+          onStream: (text) => setStreamingText(text),
+        });
+        if (run.error) {
+          const message = run.error instanceof Error ? run.error.message : String(run.error);
+          setError(message);
+          finalizeAssistant(current.id, nextMessages, [run.text, `Agent stopped: ${message}`].filter(Boolean).join('\n\n'));
+        } else finalizeAssistant(current.id, nextMessages, run.text);
       } else {
         finalizeAssistant(current.id, nextMessages, streamed);
       }
@@ -1005,6 +1312,8 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
     const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
     if (!lastUser) return;
     setError(null); setNotice(null);
+    setAgentTrace([]);
+    setAgentTraceChatId(agentMode ? current.id : null);
     // Keep the previous answer until the regenerated reply is available.
     const controller = new AbortController();
     abortRef.current = controller;
@@ -1048,41 +1357,28 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
           if (tab?.id && tab.url && !/^(chrome|edge|about|chrome-extension):/.test(tab.url)) await showAgentCursor(tab.id);
         } catch {}
       }
-      await callChat(msgs, current.model || DEFAULT_SETTINGS.model, (delta) => {
+      const onDelta = (delta: string) => {
         streamed += delta;
         setStreamingText(streamed);
-      }, ownerId, controller.signal, agentMode ? 'agent' : 'chat', pageContext);
+      };
+      if (agentMode) {
+        await callAgentChatWithRetry(msgs, current.model || DEFAULT_SETTINGS.model, onDelta, ownerId, controller.signal, pageContext || '');
+      } else {
+        await callChat(msgs, current.model || DEFAULT_SETTINGS.model, onDelta, ownerId, controller.signal);
+      }
       const actions = agentMode ? parseAgentActions(streamed) : [];
       if (actions.length) {
-        let convo = [...msgs];
-        let combined = streamed.trim();
-        let lastActions = actions;
-        let step = 0;
-        for (; step < 12; step++) {
-          if (controller.signal.aborted) { combined += '\n\nStopped.'; break; }
-          try { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (tab?.id && tab.url && !/^(chrome|edge|about|chrome-extension):/.test(tab.url)) await showAgentCursor(tab.id); } catch {}
-          const action = lastActions[0];
-          if ((action as any).type === 'done') { combined += `\n\n✅ Done: ${String((action as any).message || 'Completed.')}`; break; }
-          if ((action as any).type === 'pause_for_user' || (action as any).type === 'ask_user') { combined += `\n\n⏸️ ${String((action as any).reason || (action as any).question || 'User action required.')}`; break; }
-          setBusyLabel(`Running action ${step + 1}…`);
-          const results = await performAllowedAction(action, reader.snapshot, controller.signal);
-          combined += `\n\n---\n**Action ${step + 1}**\n\`\`\`json\n${JSON.stringify(action)}\n\`\`\`\n**Result**\n\`\`\`text\n${results}\n\`\`\``;
-          if (!results.startsWith('✅') || controller.signal.aborted) break;
-          await new Promise((r) => setTimeout(r, 700));
-          setBusyLabel('Reading page…');
-          const freshContext = await reader.read();
-          const followup: ChatMessage[] = [...convo, { id: uid(), role: 'assistant', text: `[Action executed] ${JSON.stringify(action)}\nResult: ${results}`, ts: Date.now() }, { id: uid(), role: 'user', text: `Action result received. Here is the updated page. Decide the next single action, or answer with done. If the action failed because the page changed, re-read controls and pick the correct controlId.`, ts: Date.now() }];
-          let nextStream = '';
-          await callChat(followup, current.model || DEFAULT_SETTINGS.model, (delta) => { nextStream += delta; setStreamingText(combined + '\n\n' + nextStream); }, ownerId, controller.signal, 'agent', freshContext);
-          const nextActions = parseAgentActions(nextStream);
-          const nextText = nextStream.trim();
-          if (nextText) combined += `\n\n${nextText}`;
-          if (!nextActions.length) break;
-          lastActions = nextActions;
-          convo = followup;
-        }
-        if (step >= 12) combined += '\n\n*Stopped after reaching the 12-step limit.*';
-        finalizeAssistant(current.id, msgs, combined);
+        const run = await runAgentLoop({
+          initialText: streamed, initialActions: actions, convo: msgs,
+          model: current.model || DEFAULT_SETTINGS.model, ownerId, reader, signal: controller.signal,
+          setBusyLabel, onTrace: setAgentTrace,
+          onStream: (text) => setStreamingText(text),
+        });
+        if (run.error) {
+          const message = run.error instanceof Error ? run.error.message : String(run.error);
+          setError(message);
+          finalizeAssistant(current.id, msgs, [run.text, `Agent stopped: ${message}`].filter(Boolean).join('\n\n'));
+        } else finalizeAssistant(current.id, msgs, run.text);
       } else {
         finalizeAssistant(current.id, msgs, streamed);
       }
@@ -1174,7 +1470,7 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
         </nav>
 
         <div className="sidebar-bottom">
-          <button className="sidebar-link" onClick={() => { setNotice('Browser Use is coming soon.'); setSidebarOpen(false); }}>
+          <button className="sidebar-link" onClick={() => { setAgentTrace([]); setAgentMode(true); setSidebarOpen(false); setNotice('Agent mode is on. Ask ShivanshAI to work with the current tab.'); }}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/></svg>
             <span>Browser Use</span>
             <span className="sidebar-badge">New</span>
@@ -1265,6 +1561,24 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
                 <div className="msg-body">
                   <div className="msg-name">{m.role === 'user' ? (profile?.name?.split(' ')[0] || 'You') : 'ShivanshAI'}</div>
                   <div className="msg-text" dangerouslySetInnerHTML={{ __html: m.role === 'user' ? formatInlineText(m.text) : formatText(m.text) }} />
+                  {m.role === 'assistant' && isLastAssistant && agentTraceChatId === current?.id && agentTrace.length > 0 && (
+                    <section className="agent-trace" aria-label="Browser action trace">
+                      <div className="agent-trace-heading">Browser activity</div>
+                      {agentTrace.map((step) => (
+                        <article className={`agent-trace-step ${step.status}`} key={step.id}>
+                          <span className="agent-trace-marker" aria-hidden="true" />
+                          <div className="agent-trace-content">
+                            <div className="agent-trace-topline">
+                              <strong>{step.index}. {actionSummary(step.action)}</strong>
+                              <span>{TRACE_STATUS_LABEL[step.status]}</span>
+                            </div>
+                            {step.thought && <p className="agent-trace-thought">{step.thought}</p>}
+                            {step.result && <p className="agent-trace-result">{step.result}</p>}
+                          </div>
+                        </article>
+                      ))}
+                    </section>
+                  )}
                   {m.role === 'assistant' && !busy && (
                     <div className="msg-actions">
                       <button type="button" className="msg-action" data-action="copy" data-msg-id={m.id}>Copy</button>
