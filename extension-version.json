@@ -1,4 +1,4 @@
 {
-  "version": "0.4.9",
-  "notes": "Improved Browser Use control targeting and recovery from temporary errors."
+  "version": "0.5.0",
+  "notes": "Added optional local ChatGPT plan connection for Agent mode."
 }

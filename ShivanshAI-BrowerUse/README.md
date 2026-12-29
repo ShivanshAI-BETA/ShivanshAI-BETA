@@ -10,11 +10,13 @@ Side-panel Chrome extension (Manifest V3) for chatting with ShivanshAI.
 - Reads active page context in Agent mode; password and marked sensitive fields are omitted.
 - Reads the active page only while Agent mode is enabled and shows an action/result trace in the side panel.
 - Runs ordinary navigation, typing, clicking, and form submissions autonomously. Sensitive and destructive actions are blocked for the user to complete.
+- Can optionally run Agent mode with the user's ChatGPT plan using the bundled local Node.js helper and OpenAI's Sign in with ChatGPT flow.
 - Checks for newer releases and only offers a version with a higher semantic version.
 
 ## Important
 
 - No API keys are stored in the extension. Requests go to the ShivanshAI backend.
+- ChatGPT plan credentials are stored by the local helper under the user's local profile, not in Chrome storage or on ShivanshAI servers. ChatGPT-plan requests go directly to OpenAI.
 - History, bookmarks, downloads, and tab-group permissions are not requested.
 - A signed-in user's remote chats are fetched in batches. Local guest chats are never copied into an account automatically.
 
@@ -30,3 +32,9 @@ npm run build
 ```
 
 Load `dist/` as an unpacked extension in `chrome://extensions` (Developer mode).
+
+For ChatGPT plan mode, keep Node.js 20+ running from the extracted extension folder:
+
+```bash
+node chatgpt-helper/server.mjs
+```
