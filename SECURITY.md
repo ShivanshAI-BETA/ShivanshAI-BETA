@@ -77,12 +77,12 @@ These settings cannot be changed from this repo:
 
 ## Owner console
 
-The console lives at `admin.html` but is inert without a server-verified owner session.
+The console is embedded in the app shell at `app.html?view=admin` (`admin.html` redirects there) but is inert without a server-verified owner session.
 
 1. Add `SUPABASE_SERVICE_ROLE_KEY` to Vercel → Settings → Environment Variables (and local `.env.local`). Without it, `/api/admin`, `/api/guest-sync`, and `/api/ban-status` return `503` instead of leaking data or guessing at account state.
 2. Run `supabase-admin.sql`, `supabase-bans.sql`, `supabase-ip-bans.sql`, and `supabase-device-bans.sql` in Supabase.
-3. Sign in at `signup.html?mode=login&next=admin.html` with `shivanshprint11@gmail.com`.
-4. Open `admin.html`.
+3. Sign in at `signup.html?mode=login&next=app.html%3Fview%3Dadmin` with `shivanshprint11@gmail.com`.
+4. Open `admin.html` (redirects to `app.html?view=admin`).
 
 Passwords are stored by Supabase as one-way hashes. The console can set a new password but can never display an existing one. “Sign in as user” creates a one-time magic link, opens it in a new tab, and offers a restore button for the owner session. Bans are issued manually from the account detail pane; `banned.html` shows the reason and end date and re-checks so a revoked or expired ban restores access automatically. The console displays account and guest-session metadata only; it has no chat viewer and `/api/admin` never returns chat or message content.
 

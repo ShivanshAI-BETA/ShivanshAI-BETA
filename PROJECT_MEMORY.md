@@ -89,3 +89,8 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 - `supabase-admin.sql` / `supabase-grants.sql` / `supabase-hardening.sql` updated to drop guest snapshots and keep service_role out of `chats`/`messages`; added `supabase-privacy.sql` for existing projects to drop legacy `guest_chats`, `chat_count`, and the old snapshot function.
 - Updated `legal.js` Terms/Privacy, landing privacy copy in `index.html`, `auth.js` comment, and README/SECURITY/setup docs to state that the owner console does not display chat content. Kept one-time owner sign-in for user support, documented as such.
 - Also fixed landing signed-in header duplicate button by hiding login links instead of relabeling them as “Open chat” (`e56566b`).
+
+## 2026-12-28 - Embedded and redesigned owner console
+- Moved the owner console into `app.html?view=admin` so the app sidebar and topbar remain available; `admin.html` now redirects there. Sidebar Admin console link opens the view in-place with history/popstate support, and returning to chat/humanizer closes it cleanly.
+- Refactored `admin.js` into an IIFE exposing `window.SHIVANSHAI_ADMIN.open/close`, reusing `db.js` auth (added `refreshAccessToken`, `getUserEmail`, `stopAutoRefresh`) instead of creating a second Supabase client.
+- Redesigned `admin.css` and admin markup: cleaner header/stats, pill tabs/search toolbar, refined directory rows, detail metadata grid, calmer status callouts, responsive split panel, and restyled modals. Added `view=admin` route preservation to `auth.js`/`reset.js` `next` handling and updated signup admin link and docs.

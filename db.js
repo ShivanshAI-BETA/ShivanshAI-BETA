@@ -191,8 +191,29 @@
       return data?.session?.access_token || "";
     },
 
+    async refreshAccessToken() {
+      if (!client) return "";
+      try {
+        const { data, error } = await client.auth.refreshSession();
+        if (error) return "";
+        return data?.session?.access_token || "";
+      } catch {
+        return "";
+      }
+    },
+
     getUserId() {
       return currentUser?.id || "";
+    },
+
+    getUserEmail() {
+      return currentUser?.email || "";
+    },
+
+    stopAutoRefresh() {
+      try {
+        client?.auth?.stopAutoRefresh?.();
+      } catch { /* ignore */ }
     },
 
     loadTheme,

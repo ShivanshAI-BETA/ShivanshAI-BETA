@@ -262,9 +262,16 @@ els.passwordToggle.addEventListener("click", () => {
 
   // Carry a safe relative page through reset so sign-in still lands there.
   const next = params.get("next") || "";
-  if (/^[a-zA-Z0-9-]+\.html$/.test(next)) {
+  const safeNext = /^[a-zA-Z0-9-]+\.html$/.test(next)
+    ? next
+    : /^([a-zA-Z0-9-]+\.html)\?([a-zA-Z0-9=&%_.-]+)$/.test(next) &&
+        /(?:^|&)view=admin(?:&|$)/.test(next.split("?")[1] || "") &&
+        next.startsWith("app.html?")
+      ? "app.html?view=admin"
+      : "";
+  if (safeNext) {
     document.querySelectorAll('a[href="signup.html?mode=login"]').forEach((link) => {
-      link.href = `signup.html?mode=login&next=${encodeURIComponent(next)}`;
+      link.href = `signup.html?mode=login&next=${encodeURIComponent(safeNext)}`;
     });
   }
 

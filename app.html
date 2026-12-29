@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" integrity="sha384-5TcZemv2l/9On385z///+d7MSYlvIEw9FuZTIdZ14vJLqWphw7e7ZPuOiCHJcFCP" crossorigin="anonymous" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="admin.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -51,7 +52,7 @@
           <span>Browser Use</span>
           <span class="sidebar-badge">New</span>
         </button>
-        <a class="sidebar-link admin-link" href="admin.html" id="adminLink" hidden>
+        <a class="sidebar-link admin-link" href="app.html?view=admin" id="adminLink" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.2-2.9 7.1-7 8-4.1-.9-7-3.8-7-8V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg>
           <span>Admin console</span>
         </a>
@@ -74,6 +75,7 @@
           <button class="icon-btn" id="expandSidebar" title="Open sidebar" aria-label="Open sidebar" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
           </button>
+          <span class="topbar-admin-label">Owner console</span>
           <div class="model-picker-wrap">
             <div class="model-picker" id="modelPickerBtn" aria-label="Model">
               <span class="model-name">ShivanshAI <strong>1.1</strong></span>
@@ -110,6 +112,110 @@
           <div id="humanizerMount"></div>
           <p class="tool-view-note" id="humanizerStatus" role="status"></p>
           <p class="tool-view-note">Clever AI processes the text you enter here. Keep sensitive information out of this tool and review the result before using it.</p>
+        </div>
+      </section>
+
+      <!-- ============ OWNER CONSOLE ============ -->
+      <section class="tool-view admin-view" id="adminView" hidden aria-labelledby="adminTitle">
+        <div class="admin-container">
+          <div class="admin-topbar">
+            <button class="admin-back" id="adminBack" type="button">
+              <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10H4m6-6-6 6 6 6"/></svg>
+              Back to chat
+            </button>
+            <button class="admin-ghost" id="adminSignOut" type="button" hidden>Sign out</button>
+          </div>
+
+          <section class="admin-state" id="adminLoading">
+            <div class="admin-spinner" aria-hidden="true"></div>
+            <p>Checking your session…</p>
+          </section>
+
+          <section class="admin-state" id="adminDenied" hidden>
+            <div class="admin-gate">
+              <span class="admin-gate-mark" aria-hidden="true"></span>
+              <p class="admin-eyebrow">Not authorized</p>
+              <h1>This account isn't the owner</h1>
+              <p id="adminDeniedText">Sign out and use the authorized account.</p>
+              <button class="admin-primary" id="adminSwitchBtn" type="button">Switch account</button>
+            </div>
+          </section>
+
+          <section class="admin-state" id="adminSetup" hidden>
+            <div class="admin-gate">
+              <p class="admin-eyebrow" id="adminSetupEyebrow">Setup needed</p>
+              <h1 id="adminSetupTitle">Admin backend isn't connected</h1>
+              <p id="adminSetupText">Add the Supabase service role key to the server environment, then reload this page.</p>
+            </div>
+          </section>
+
+          <section id="adminDashboard" hidden>
+            <header class="admin-hero">
+              <div class="admin-hero-copy">
+                <p class="admin-eyebrow">Owner console</p>
+                <h1 id="adminTitle">People &amp; access</h1>
+                <p id="adminSub">Signed in as the owner. Use this console only for support, safety, and maintenance.</p>
+              </div>
+              <div class="admin-stats" aria-label="Service totals">
+                <div class="admin-stat">
+                  <span class="admin-stat-label">Accounts</span>
+                  <strong id="statAccounts">—</strong>
+                </div>
+                <div class="admin-stat">
+                  <span class="admin-stat-label">Guests</span>
+                  <strong id="statGuests">—</strong>
+                </div>
+                <div class="admin-stat">
+                  <span class="admin-stat-label">Banned</span>
+                  <strong id="statBanned">—</strong>
+                </div>
+              </div>
+            </header>
+
+            <div class="admin-banner" id="adminRestoreBanner" hidden>
+              <div>
+                <strong>Opened a user session in a new tab.</strong>
+                <span>Close that tab, then restore your owner session here.</span>
+              </div>
+              <div class="admin-banner-actions">
+                <button class="admin-small-btn" id="adminCopyLinkBtn" type="button">Copy link</button>
+                <button class="admin-small-btn primary" id="adminRestoreBtn" type="button">Restore owner session</button>
+              </div>
+            </div>
+
+            <div class="admin-toolbar">
+              <div class="admin-tabs" role="tablist" aria-label="Data type">
+                <button class="admin-tab active" id="tabUsers" role="tab" aria-selected="true" data-view="users" type="button">Accounts</button>
+                <button class="admin-tab" id="tabGuests" role="tab" aria-selected="false" data-view="guests" type="button">Guests</button>
+              </div>
+              <label class="admin-search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+                <input type="search" id="adminSearch" placeholder="Search email, name or ID" aria-label="Search accounts and guests" />
+              </label>
+              <button class="admin-refresh" id="adminRefresh" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+                <span id="adminRefreshLabel">Refresh</span>
+              </button>
+            </div>
+
+            <div class="admin-split">
+              <section class="admin-list-wrap" aria-label="Directory">
+                <div class="admin-list-head">
+                  <span id="adminListLabel">Accounts</span>
+                  <span class="admin-count" id="adminListCount">0</span>
+                </div>
+                <div class="admin-list" id="adminList"></div>
+                <p class="admin-empty" id="adminListEmpty" hidden>Nothing matches that search.</p>
+              </section>
+              <section class="admin-detail" id="adminDetail" aria-live="polite">
+                <div class="admin-detail-empty">
+                  <span class="admin-detail-mark" aria-hidden="true"></span>
+                  <h2>Select a person</h2>
+                  <p>Choose an account or guest device to see details and available actions. Chat content is not shown in this console.</p>
+                </div>
+              </section>
+            </div>
+          </section>
         </div>
       </section>
 
@@ -262,6 +368,132 @@
     </div>
   </dialog>
 
+  <!-- ============ New password ============ -->
+  <dialog class="admin-modal" id="passwordModal" aria-labelledby="passwordTitle">
+    <form method="dialog" class="admin-modal-card" id="passwordForm">
+      <div class="admin-modal-head">
+        <div>
+          <p class="admin-eyebrow">Account access</p>
+          <h2 id="passwordTitle">Set a new password</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="passwordModal" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="admin-modal-note" id="passwordFor"></p>
+      <p class="admin-modal-help">Supabase stores passwords as one-way hashes, so the current password cannot be displayed. Setting a new one replaces it immediately.</p>
+      <label class="admin-field">
+        <span>New password</span>
+        <input type="password" id="adminPassword" autocomplete="new-password" spellcheck="false" placeholder="At least 8 characters" />
+      </label>
+      <label class="admin-field">
+        <span>Repeat password</span>
+        <input type="password" id="adminPasswordConfirm" autocomplete="new-password" spellcheck="false" placeholder="Type it again" />
+      </label>
+      <div class="admin-modal-row">
+        <button type="button" class="admin-small-btn" id="adminGeneratePassword">Generate strong password</button>
+        <button type="button" class="admin-small-btn" id="adminCopyPassword" hidden>Copy password</button>
+      </div>
+      <p class="admin-form-error" id="adminPasswordError" role="alert"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="admin-ghost" data-close="passwordModal">Cancel</button>
+        <button class="admin-primary" type="submit" id="adminSavePassword">Update password</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Delete account ============ -->
+  <dialog class="admin-modal" id="deleteModal" aria-labelledby="deleteTitle">
+    <form method="dialog" class="admin-modal-card" id="deleteForm">
+      <div class="admin-modal-head">
+        <div>
+          <p class="admin-eyebrow">Destructive</p>
+          <h2 id="deleteTitle">Delete this account</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="deleteModal" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="admin-modal-note" id="deleteFor"></p>
+      <p class="admin-modal-help">This removes the account, profile, chats, messages, and share links. It cannot be undone.</p>
+      <label class="admin-field">
+        <span>Type the account email to confirm</span>
+        <input type="text" id="adminDeleteConfirm" autocomplete="off" spellcheck="false" />
+      </label>
+      <p class="admin-form-error" id="adminDeleteError" role="alert"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="admin-ghost" data-close="deleteModal">Cancel</button>
+        <button class="admin-danger" type="submit" id="adminDeleteBtn" disabled>Delete account</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Ban account ============ -->
+  <dialog class="admin-modal" id="banModal" aria-labelledby="banTitle">
+    <form method="dialog" class="admin-modal-card" id="banForm">
+      <div class="admin-modal-head">
+        <div>
+          <p class="admin-eyebrow">Moderation</p>
+          <h2 id="banTitle">Ban this account</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="banModal" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="admin-modal-note" id="banFor"></p>
+      <p class="admin-modal-help" id="banHelp">The ban takes effect immediately. The account is blocked from the app and from signing in, and is shown the moderation notice. You can revoke it at any time.</p>
+      <div class="admin-field">
+        <span>Ban length</span>
+        <div class="admin-duration">
+          <input type="number" id="adminBanAmount" min="1" max="2628000" step="1" value="24" inputmode="numeric" aria-label="Ban length amount" />
+          <select id="adminBanUnit" aria-label="Ban length unit">
+            <option value="minutes">Minutes</option>
+            <option value="hours" selected>Hours</option>
+            <option value="days">Days</option>
+            <option value="weeks">Weeks</option>
+          </select>
+        </div>
+      </div>
+      <label class="admin-perm">
+        <input type="checkbox" id="adminBanPermanent" />
+        <span>Permanent — never expires</span>
+      </label>
+      <label class="admin-field">
+        <span>Reason (optional)</span>
+        <input type="text" id="adminBanReason" maxlength="300" autocomplete="off" placeholder="Shown to the person on the ban screen" />
+      </label>
+      <p class="admin-form-error" id="adminBanError" role="alert"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="admin-ghost" data-close="banModal">Cancel</button>
+        <button class="admin-danger" type="submit" id="adminBanBtn">Ban account</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Revoke ban ============ -->
+  <dialog class="admin-modal" id="revokeModal" aria-labelledby="revokeTitle">
+    <form method="dialog" class="admin-modal-card" id="revokeForm">
+      <div class="admin-modal-head">
+        <div>
+          <p class="admin-eyebrow">Moderation</p>
+          <h2 id="revokeTitle">Revoke this ban</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="revokeModal" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="admin-modal-note" id="revokeFor"></p>
+      <p class="admin-modal-help">Access is restored immediately. The person can use ShivanshAI and sign in again as soon as this is done.</p>
+      <p class="admin-form-error" id="adminRevokeError" role="alert"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="admin-ghost" data-close="revokeModal">Cancel</button>
+        <button class="admin-primary" type="submit" id="adminRevokeBtn">Revoke ban</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="adminToast" role="status" aria-live="polite"></div>
+
   <!-- Toast -->
   <div class="toast" id="toast">
     <span id="toastText" role="status" aria-live="polite"></span>
@@ -274,6 +506,7 @@
   <script src="db.js"></script>
   <script src="prefs.js"></script>
   <script src="render.js"></script>
+  <script src="admin.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

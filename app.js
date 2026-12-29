@@ -35,6 +35,7 @@ const els = {
   browserUseConnectBtn: $("browserUseConnectBtn"),
   browserUseStatus: $("browserUseStatus"),
   adminLink: $("adminLink"),
+  adminView: $("adminView"),
   userProfile: $("userProfile"),
   welcome: $("welcome"),
   welcomeTitle: $("welcomeTitle"),
@@ -285,11 +286,13 @@ async function startHistory() {
   applySessionToChat();
   updateSendBtn();
   window.addEventListener("shivanshai:session", () => {
+    if (adminOpen) return;
     if (!ownsSession()) return invalidateSession();
     applySessionToChat();
     window.SHIVANSHAI_PREFS?.syncFromAccount();
   });
   window.addEventListener("storage", event => {
+    if (adminOpen) return;
     if (event.key === null) return invalidateSession();
     if (event.key !== "shivanshai.session.v1") return;
     try {
@@ -816,6 +819,7 @@ function setSendMode(streaming) {
 
 function openChat(id) {
   closeHumanizer();
+  closeAdminView();
   state.currentId = id;
   if (els.shareModal.open) els.shareModal.close();
   renderMessages();
@@ -825,6 +829,7 @@ function openChat(id) {
 
 function newChat() {
   closeHumanizer();
+  closeAdminView();
   if (!ownsSession()) return;
   state.currentId = null;
   if (els.shareModal.open) els.shareModal.close();
@@ -1579,6 +1584,7 @@ function mountHumanizer(theme) {
 function openHumanizer() {
   const main = document.querySelector(".main");
   if (!main) return;
+  if (adminOpen) closeAdminView();
   main.classList.add("view-humanizer");
   els.humanizerView.hidden = false;
   els.humanizerBtn?.classList.add("active");
@@ -1610,6 +1616,62 @@ els.humanizerBtn?.addEventListener("click", () => {
   if (voice.recorder) stopRecording({ discard: true });
   openHumanizer();
   els.humanizerBack.focus();
+});
+
+/* ------------------------- owner console view ------------------------- */
+let adminOpen = false;
+
+function isAdminRoute() {
+  return new URLSearchParams(window.location.search).get("view") === "admin";
+}
+
+function adminViewUrl(open) {
+  const url = new URL(window.location.href);
+  if (open) url.searchParams.set("view", "admin");
+  else url.searchParams.delete("view");
+  return url.pathname + url.search + url.hash;
+}
+
+function openAdminView({ push = true } = {}) {
+  if (adminOpen || !els.adminView) return;
+  closeHumanizer();
+  if (voice.recorder) stopRecording({ discard: true });
+  adminOpen = true;
+  document.querySelector(".main")?.classList.add("view-admin");
+  els.adminView.hidden = false;
+  els.adminLink?.classList.add("active");
+  els.adminLink?.setAttribute("aria-current", "page");
+  document.title = "Admin console — ShivanshAI";
+  if (push) history.pushState({ view: "admin" }, "", adminViewUrl(true));
+  window.SHIVANSHAI_ADMIN?.open?.({ onExit: () => closeAdminView() });
+  if (isMobile()) setSidebar(false);
+}
+
+function closeAdminView({ push = true } = {}) {
+  if (!adminOpen) return;
+  adminOpen = false;
+  document.querySelector(".main")?.classList.remove("view-admin");
+  if (els.adminView) els.adminView.hidden = true;
+  els.adminLink?.classList.remove("active");
+  els.adminLink?.removeAttribute("aria-current");
+  document.title = "ShivanshAI — Chat";
+  window.SHIVANSHAI_ADMIN?.close?.();
+  if (push) {
+    if (history.state?.view === "admin") history.back();
+    else history.replaceState({}, "", adminViewUrl(false));
+  }
+  if (isMobile()) setSidebar(false);
+}
+
+els.adminLink?.addEventListener("click", (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  openAdminView({ push: !adminOpen });
+});
+
+window.addEventListener("popstate", () => {
+  if (isAdminRoute() && !adminOpen) openAdminView({ push: false });
+  else if (!isAdminRoute() && adminOpen) closeAdminView({ push: false });
 });
 
 function openBrowserUseModal() {
@@ -1990,6 +2052,7 @@ async function checkAccountBan() {
 
   prefs?.syncFromAccount();
   startHistory();
+  if (isAdminRoute()) openAdminView({ push: false });
 
   // Extension connect flow: website session -> extension side panel.
   const connectRequested = new URLSearchParams(window.location.search).get("connectExtension") === "1";

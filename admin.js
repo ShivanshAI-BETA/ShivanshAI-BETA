@@ -1,193 +1,220 @@
 /* =========================================================
-   ShivanshAI — owner console UI
+   ShivanshAI — owner console UI (embedded in app.html)
 
    This file only draws the panel. Every read and write goes
    through /api/admin, which verifies the signed-in owner on the
    server. Hiding or editing this file grants nothing.
    ========================================================= */
 
-const $ = (id) => document.getElementById(id);
+(function () {
+  "use strict";
 
-const cfg = window.SHIVANSHAI_DB_CONFIG || {};
-const configured = Boolean(
-  cfg.projectUrl &&
-    cfg.anonKey &&
-    !String(cfg.anonKey).includes("PASTE_") &&
-    window.supabase?.createClient
-);
+  const $ = (id) => document.getElementById(id);
+  const ADMIN_ROUTE = "app.html?view=admin";
 
-const client = configured
-  ? window.supabase.createClient(cfg.projectUrl, cfg.anonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    })
-  : null;
+  const cfg = window.SHIVANSHAI_DB_CONFIG || {};
+  const account = window.SHIVANSHAI_DB;
+  const configured = Boolean(
+    cfg.projectUrl &&
+      cfg.anonKey &&
+      !String(cfg.anonKey).includes("PASTE_") &&
+      window.supabase?.createClient &&
+      account?.isReady?.()
+  );
 
-const state = {
-  users: [],
-  guests: [],
-  view: "users",
-  search: "",
-  selectedId: null,
-  selectedType: null,
-  detailRequest: 0,
-  passwordUser: null,
-  passwordValue: "",
-  banTarget: null,
-  revokeTarget: null,
-  deleteUser: null,
-  impersonationLink: "",
-};
+  const state = {
+    users: [],
+    guests: [],
+    view: "users",
+    search: "",
+    selectedId: null,
+    selectedType: null,
+    detailRequest: 0,
+    passwordUser: null,
+    passwordValue: "",
+    banTarget: null,
+    revokeTarget: null,
+    deleteUser: null,
+    impersonationLink: "",
+    active: false,
+    bound: false,
+    loaded: false,
+    initPromise: null,
+    pollTimer: null,
+    callbacks: {},
+  };
 
-/* ------------------------- tiny DOM helpers ------------------------- */
-function el(tag, className = "", text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-}
+  /* ------------------------- tiny DOM helpers ------------------------- */
+  function el(tag, className = "", text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
 
-function button(label, className, onClick) {
-  const node = el("button", className, label);
-  node.type = "button";
-  node.addEventListener("click", onClick);
-  return node;
-}
+  function button(label, className, onClick) {
+    const node = el("button", className, label);
+    node.type = "button";
+    node.addEventListener("click", onClick);
+    return node;
+  }
 
-function initials(value) {
-  const text = String(value || "?").trim();
-  return text ? text.charAt(0).toUpperCase() : "?";
-}
+  function initials(value) {
+    const text = String(value || "?").trim();
+    return text ? text.charAt(0).toUpperCase() : "?";
+  }
 
-function fmtDate(value) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString([], {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function shortId(id) {
-  return String(id || "").slice(0, 8);
-}
-
-function toast(message) {
-  const node = $("adminToast");
-  if (!node) return;
-  node.textContent = message;
-  node.classList.add("show");
-  clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => node.classList.remove("show"), 3200);
-}
-
-function show(name) {
-  const names = ["loading", "denied", "setup", "dashboard"];
-  names.forEach((key) => {
-    const node = $(`admin${key.charAt(0).toUpperCase()}${key.slice(1)}`);
-    if (node) node.hidden = key !== name;
-  });
-  $("adminSignOut").hidden = name !== "dashboard";
-}
-
-/* The console uses the owner's existing session. There is no separate
-   sign-in screen: if the session is missing or expired, drop the stale
-   local session and go straight to the site sign-in, then come back. */
-let signInRedirecting = false;
-function goToSignIn() {
-  if (signInRedirecting) return;
-  signInRedirecting = true;
-  try {
-    localStorage.removeItem("shivanshai.session.v1");
-    Object.keys(localStorage).forEach((key) => {
-      if (key.startsWith("sb-")) localStorage.removeItem(key);
+  function fmtDate(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString([], {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
-  } catch { /* ignore storage errors */ }
-  window.location.replace("signup.html?mode=login&next=admin.html");
-}
+  }
 
-function setSetup(title, text, eyebrow = "Setup needed") {
-  $("adminSetupEyebrow").textContent = eyebrow;
-  $("adminSetupTitle").textContent = title;
-  $("adminSetupText").textContent = text;
-  show("setup");
-}
+  function shortId(id) {
+    return String(id || "").slice(0, 8);
+  }
 
-/* ------------------------- API ------------------------- */
-async function token(forceRefresh = false) {
-  if (!client) return "";
-  if (forceRefresh) {
+  function toast(message) {
+    const node = $("adminToast");
+    if (!node) return;
+    node.textContent = message;
+    node.classList.add("show");
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => node.classList.remove("show"), 3200);
+  }
+
+  function exitAdmin() {
+    if (typeof state.callbacks.onExit === "function") {
+      state.callbacks.onExit();
+    } else {
+      window.location.href = "app.html";
+    }
+  }
+
+  function show(name) {
+    const names = ["loading", "denied", "setup", "dashboard"];
+    names.forEach((key) => {
+      const node = $(`admin${key.charAt(0).toUpperCase()}${key.slice(1)}`);
+      if (node) node.hidden = key !== name;
+    });
+    const signOut = $("adminSignOut");
+    if (signOut) signOut.hidden = name !== "dashboard";
+  }
+
+  /* The console uses the owner's existing session. There is no separate
+     sign-in screen: if the session is missing or expired, drop the stale
+     local session and go straight to the site sign-in, then come back. */
+  let signInRedirecting = false;
+  function goToSignIn() {
+    if (signInRedirecting) return;
+    signInRedirecting = true;
+    stopPolling();
     try {
-      await client.auth.refreshSession();
-    } catch { /* fall through to the stored session */ }
+      localStorage.removeItem("shivanshai.session.v1");
+      Object.keys(localStorage).forEach((key) => {
+        if (key.startsWith("sb-")) localStorage.removeItem(key);
+      });
+    } catch { /* ignore storage errors */ }
+    window.location.replace(
+      "signup.html?mode=login&next=" + encodeURIComponent(ADMIN_ROUTE)
+    );
   }
-  const { data } = await client.auth.getSession();
-  return data?.session?.access_token || "";
-}
 
-async function postAdmin(action, payload = {}, forceRefresh = false) {
-  const accessToken = await token(forceRefresh);
-  if (!accessToken) {
-    throw Object.assign(new Error("Sign in as the owner account to continue."), { status: 401 });
+  function setSetup(title, text, eyebrow = "Setup needed") {
+    $("adminSetupEyebrow").textContent = eyebrow;
+    $("adminSetupTitle").textContent = title;
+    $("adminSetupText").textContent = text;
+    show("setup");
   }
-  const res = await fetch("/api/admin", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({ action, ...payload }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw Object.assign(new Error(data.error || `Request failed (${res.status}).`), {
-      status: res.status,
+
+  /* ------------------------- API ------------------------- */
+  async function token(forceRefresh = false) {
+    if (!configured) return "";
+    try {
+      if (forceRefresh) {
+        return (await account.refreshAccessToken?.()) || "";
+      }
+      return (await account.getAccessToken?.()) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  async function postAdmin(action, payload = {}, forceRefresh = false) {
+    const accessToken = await token(forceRefresh);
+    if (!accessToken) {
+      throw Object.assign(new Error("Sign in as the owner account to continue."), { status: 401 });
+    }
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ action, ...payload }),
     });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw Object.assign(new Error(data.error || `Request failed (${res.status}).`), {
+        status: res.status,
+      });
+    }
+    return data;
   }
-  return data;
-}
 
-async function api(action, payload = {}) {
-  try {
-    return await postAdmin(action, payload);
-  } catch (err) {
-    if (err.status !== 401) throw err;
-    return postAdmin(action, payload, true);
+  async function api(action, payload = {}) {
+    try {
+      return await postAdmin(action, payload);
+    } catch (err) {
+      if (err.status !== 401) throw err;
+      return postAdmin(action, payload, true);
+    }
   }
-}
 
-async function handleError(err, quiet = false) {
-  const message = err?.message || "The console could not load. Try again.";
-  if (err?.status === 401) {
-    goToSignIn();
-    return;
+  function sessionEmail() {
+    const fromAccount = account?.getUserEmail?.();
+    if (fromAccount) return fromAccount;
+    try {
+      const saved = JSON.parse(localStorage.getItem("shivanshai.session.v1") || "null");
+      return saved?.email || "";
+    } catch {
+      return "";
+    }
   }
-  if (err?.status === 403) {
-    const { data } = await client.auth.getSession().catch(() => ({ data: {} }));
-    const email = data?.session?.user?.email || "";
-    $("adminDeniedText").textContent = email
-      ? `${email} is not the owner account. Sign out and use the authorized account.`
-      : "Sign out and use the authorized account.";
-    show("denied");
-    return;
+
+  async function handleError(err, quiet = false) {
+    const message = err?.message || "The console could not load. Try again.";
+    if (err?.status === 401) {
+      goToSignIn();
+      return;
+    }
+    if (err?.status === 403) {
+      const email = sessionEmail();
+      $("adminDeniedText").textContent = email
+        ? `${email} is not the owner account. Sign out and use the authorized account.`
+        : "Sign out and use the authorized account.";
+      show("denied");
+      stopPolling();
+      return;
+    }
+    if (err?.status === 503) {
+      setSetup("Admin backend isn't connected", message, "Setup needed");
+      stopPolling();
+      return;
+    }
+    if (quiet) {
+      toast(message);
+      return;
+    }
+    setSetup("The console couldn't load", message, "Connection problem");
   }
-  if (err?.status === 503) {
-    setSetup("Admin backend isn't connected", message, "Setup needed");
-    return;
-  }
-  if (quiet) {
-    toast(message);
-    return;
-  }
-  setSetup("The console couldn't load", message, "Connection problem");
-}
 
 /* ------------------------- overview ------------------------- */
 function renderStats(stats) {
@@ -200,31 +227,52 @@ function renderStats(stats) {
   set("statBanned", stats?.banned);
 }
 
+function stopPolling() {
+  if (state.pollTimer) {
+    clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+}
+
+function startPolling() {
+  stopPolling();
+  state.pollTimer = setInterval(() => {
+    if (!state.active || document.hidden) return;
+    if ($("adminDashboard")?.hidden) return;
+    if (document.querySelector("dialog[open]")) return;
+    loadOverview({ quiet: true });
+  }, 60_000);
+}
+
 async function loadOverview({ quiet = false } = {}) {
   if (!quiet) show("loading");
   const refresh = $("adminRefresh");
-  if (quiet) {
+  const refreshLabel = $("adminRefreshLabel");
+  if (quiet && refresh) {
     refresh.disabled = true;
-    $("adminRefreshLabel").textContent = "Refreshing…";
+    if (refreshLabel) refreshLabel.textContent = "Refreshing…";
   }
   try {
     const data = await api("overview");
     state.users = Array.isArray(data.users) ? data.users : [];
     state.guests = Array.isArray(data.guests) ? data.guests : [];
+    state.loaded = true;
     renderStats(data.stats);
     if (data.admin) {
       $("adminSub").textContent = `Signed in as ${data.admin}. Use this console only for support, safety, and maintenance.`;
     }
     const backup = sessionStorage.getItem("shivanshai.admin.backup");
-    $("adminRestoreBanner").hidden = !backup;
+    const banner = $("adminRestoreBanner");
+    if (banner) banner.hidden = !backup;
     show("dashboard");
     renderList();
+    startPolling();
   } catch (err) {
     await handleError(err, quiet);
   } finally {
-    if (quiet) {
+    if (quiet && refresh) {
       refresh.disabled = false;
-      $("adminRefreshLabel").textContent = "Refresh";
+      if (refreshLabel) refreshLabel.textContent = "Refresh";
     }
   }
 }
@@ -334,9 +382,9 @@ function detailLoading(label) {
 function metaLine(pairs) {
   const meta = el("div", "admin-detail-meta");
   pairs.forEach(([label, value]) => {
-    const item = el("span");
-    item.append(el("strong", "", `${label}: `));
-    item.append(document.createTextNode(value || "—"));
+    const item = el("div", "admin-meta-item");
+    item.append(el("span", "admin-meta-label", label));
+    item.append(el("strong", "admin-meta-value", value || "—"));
     meta.append(item);
   });
   return meta;
@@ -425,8 +473,9 @@ function renderUserDetail(user, ban, devices = []) {
     if (ban.bannedBy) status.append(el("span", "", `By ${ban.bannedBy}`));
     parts.push(status);
   }
-  parts.push(meta, note);
+  parts.push(meta);
   if (devices.length) parts.push(devicesSection(devices));
+  parts.push(note);
 
   detail.append(...parts);
 }
@@ -543,10 +592,10 @@ function renderGuestDetail(guest, ban, deviceBan = null) {
   head.append(identity, actions);
 
   const meta = metaLine([
-    ["IP", guest.ip || "—"],
+    ["IP address", guest.ip || "—"],
     ["First seen", fmtDate(guest.first_seen)],
     ["Last seen", fmtDate(guest.last_seen)],
-    ["Device", guest.device_id || "—"],
+    ["Device ID", guest.device_id || "—"],
   ]);
 
   const note = el(
@@ -556,9 +605,7 @@ function renderGuestDetail(guest, ban, deviceBan = null) {
   );
 
   const parts = [head];
-  if (guest.user_agent) {
-    parts.push(el("p", "admin-detail-note", `Browser: ${guest.user_agent}`));
-  }
+
   if (deviceBan?.active) {
     const status = el("div", "admin-ban-note");
     status.append(el("strong", "", "Device banned"));
@@ -580,11 +627,9 @@ function renderGuestDetail(guest, ban, deviceBan = null) {
     parts.push(status);
   }
 
-  parts.push(meta, note);
+  parts.push(meta);
   if (guest.device_id) {
-    parts.splice(
-      1,
-      0,
+    parts.push(
       devicesSection([
         {
           device_id: guest.device_id,
@@ -596,6 +641,7 @@ function renderGuestDetail(guest, ban, deviceBan = null) {
       ])
     );
   }
+  parts.push(note);
   detail.append(...parts);
 }
 
@@ -661,7 +707,7 @@ async function signInAs(user) {
     state.impersonationLink = data.link || "";
     backupAdminSession();
     try {
-      await client.auth.stopAutoRefresh?.();
+      account?.stopAutoRefresh?.();
     } catch { /* ignore */ }
 
     const copied = await copyText(state.impersonationLink, "User sign-in link copied");
@@ -1032,31 +1078,21 @@ function setView(view) {
 }
 
 function bind() {
-  $("adminThemeBtn").addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    const prefs = window.SHIVANSHAI_PREFS;
-    if (prefs) prefs.setTheme(next);
-    else {
-      document.documentElement.dataset.theme = next;
-      try {
-        localStorage.setItem("shivanshai.theme", next);
-      } catch { /* ignore */ }
-    }
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", next === "light" ? "#f2f2f3" : "#050506");
-  });
+  $("adminBack")?.addEventListener("click", exitAdmin);
 
   const signOut = async () => {
+    signInRedirecting = true;
     try {
-      await client?.auth?.signOut?.();
+      await account?.signOut?.();
     } catch { /* ignore */ }
     try {
       localStorage.removeItem("shivanshai.session.v1");
     } catch { /* ignore */ }
-    window.location.href = "signup.html?mode=login&next=admin.html";
+    window.location.href =
+      "signup.html?mode=login&next=" + encodeURIComponent(ADMIN_ROUTE);
   };
-  $("adminSignOut").addEventListener("click", signOut);
-  $("adminSwitchBtn").addEventListener("click", signOut);
+  $("adminSignOut")?.addEventListener("click", signOut);
+  $("adminSwitchBtn")?.addEventListener("click", signOut);
 
   $("adminRestoreBtn").addEventListener("click", restoreAdminSession);
   $("adminCopyLinkBtn")?.addEventListener("click", () =>
@@ -1146,12 +1182,10 @@ function bind() {
 }
 
 /* ------------------------- boot ------------------------- */
-(async function init() {
+async function initAdmin() {
   const prefs = window.SHIVANSHAI_PREFS;
   const saved = prefs?.getTheme();
   if (saved) prefs.applyTheme(saved);
-
-  bind();
 
   if (!configured) {
     setSetup(
@@ -1162,23 +1196,45 @@ function bind() {
     return;
   }
 
-  const { data } = await client.auth.getSession();
-  if (!data?.session) {
+  const accessToken = await token();
+  if (!accessToken) {
     goToSignIn();
     return;
   }
 
-  client.auth.onAuthStateChange((event, session) => {
+  account?.onAuthStateChange?.((event, session) => {
+    if (!state.active || signInRedirecting) return;
+    if (sessionStorage.getItem("shivanshai.admin.backup")) return;
     if (event === "SIGNED_OUT" || !session) goToSignIn();
   });
 
-  await loadOverview();
+  if (state.active) await loadOverview();
+}
 
-  // Keep the overview fresh while the console is open.
-  setInterval(() => {
-    if (document.hidden) return;
-    if ($("adminDashboard")?.hidden) return;
-    if (document.querySelector("dialog[open]")) return;
+function open(options = {}) {
+  state.callbacks = options || {};
+  state.active = true;
+  if (!state.bound) {
+    state.bound = true;
+    bind();
+  }
+  if (!state.initPromise) {
+    state.initPromise = initAdmin();
+  } else if (state.loaded) {
     loadOverview({ quiet: true });
-  }, 60_000);
+    startPolling();
+  }
+}
+
+function close() {
+  state.active = false;
+  stopPolling();
+  ["passwordModal", "deleteModal", "banModal", "revokeModal"].forEach((id) => {
+    const dialog = $(id);
+    if (dialog?.open) dialog.close();
+  });
+  $("adminToast")?.classList.remove("show");
+}
+
+window.SHIVANSHAI_ADMIN = { open, close };
 })();
