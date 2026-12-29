@@ -1,4 +1,4 @@
 {
-  "version": "0.4.6",
-  "notes": "Agent mode now runs page reading and browser actions without confirmation popups."
+  "version": "0.4.7",
+  "notes": "Updated the extension icon to the ShivanshAI logo."
 }
