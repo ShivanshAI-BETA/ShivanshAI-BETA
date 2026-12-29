@@ -537,7 +537,7 @@ async function chatGPTHelper<T = any>(path: string, init: RequestInit = {}): Pro
       headers: { 'Content-Type': 'application/json', ...(init.headers || {}) },
     });
   } catch {
-    throw new Error('Start the ShivanshAI ChatGPT helper on this computer, then try again.');
+    throw new Error('ChatGPT helper is not running. Open the launcher in your extracted extension folder, then retry below.');
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -1927,6 +1927,22 @@ function ChatPanel({ profile }: { profile: AccountProfile | null }) {
               )}
             </div>
             {chatGPTHelperError && <div className="chatgpt-plan-error">{chatGPTHelperError}</div>}
+            <details className="chatgpt-plan-note">
+              <summary>Set up ChatGPT on this computer</summary>
+              <ol>
+                <li>Open your extracted ShivanshAI extension folder, then open <strong>chatgpt-helper</strong>.</li>
+                <li>Double-click <strong>Start ChatGPT Helper.command</strong> on Mac or <strong>Start ChatGPT Helper.bat</strong> on Windows.</li>
+                <li>If prompted, install Node.js LTS and open the launcher again.</li>
+                <li>Keep its window open, then select <strong>Continue with ChatGPT</strong> above.</li>
+              </ol>
+              <p>The browser cannot start a local program automatically. You only need to install Node.js once.</p>
+              <a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">Install Node.js LTS</a>
+            </details>
+            {chatGPTHelperError && (
+              <button type="button" className="chatgpt-reconnect-btn" disabled={chatGPTPending || busy} onClick={() => void refreshChatGPT(true)}>
+                Check helper again
+              </button>
+            )}
             {!chatGPTAccounts.some(account => account.connected) && !chatGPTPending && !chatGPTHelperError && (
               <div className="chatgpt-plan-note">Uses your own ChatGPT plan for agent requests. Requires the local helper.</div>
             )}

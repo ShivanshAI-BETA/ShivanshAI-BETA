@@ -10,6 +10,17 @@ This local Node.js helper lets the ShivanshAI Chrome extension use an eligible u
 
 ## Start
 
+### Double-click setup (Mac and Windows)
+
+1. Extract the extension ZIP and open its `chatgpt-helper` folder.
+2. On Mac, double-click **Start ChatGPT Helper.command**. On Windows, double-click **Start ChatGPT Helper.bat**.
+3. If Node.js is missing or outdated, the launcher opens its official download page. Install Node.js LTS, then open the launcher again.
+4. Keep the helper window open. In the extension, enable **Agent mode** and select **Continue with ChatGPT**.
+
+Start the launcher again whenever you restart your computer. Close its window to stop the helper.
+
+### Terminal setup
+
 Keep this terminal window open while using the ChatGPT plan:
 
 ```bash
