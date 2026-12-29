@@ -80,12 +80,6 @@ Persistent notes for this repo. Update this file when important behavior, decisi
 - Added a concise action/result trace in the conversation, accessible-name-based control labels, and retries for transient agent API errors. The sidebar Browser Use link enables Agent mode.
 - Rebuilt and repackaged the extension as v0.4.9; root and extension READMEs now describe the current autonomous-action behavior.
 
-## 2026-12-29 - ChatGPT plan connector (extension v0.5.0)
-- Added optional Sign in with ChatGPT plan use for extension Agent mode. It uses the documented OAuth/PKCE loopback flow, validates state and signed ID-token claims, supports multiple locally saved account registrations, model selection, token refresh and revocation.
-- Bundled a dependency-free Node.js local helper. It binds to 127.0.0.1, allows only the signed extension origin, stores credentials outside Chrome storage under the local user profile, and sends Responses API requests directly to OpenAI with `store:false` and `stream:true`; shared Vercel backend never receives these tokens or plan requests.
-- ChatGPT plan use is opt-in; ordinary chat and standard Agent mode remain unchanged. OpenAI plan-use preview does not support native Computer Use, so requests use ShivanshAI's own DOM action loop.
-- Updated the legal/privacy disclosures, helper install docs and extension package to v0.5.0.
-
 ## 2026-12-28 - Removed automatic moderation (autoban)
 - Removed `api/_moderation.js`, `api/appeal.js`, `supabase-appeals.sql`, the moderation calls in `api/chat.js` and `api/image.js`, the ban appeal UI on `banned.html`, and the Tickets/appeals UI and admin actions.
 - Bans are manual only from the owner console (`banned.html` + `/api/ban-status` remain for manual account/IP/device bans). No message or image prompt is screened automatically.

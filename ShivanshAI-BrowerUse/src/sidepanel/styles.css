@@ -428,39 +428,6 @@ svg { width: 20px; height: 20px; flex: none; }
 .agent-pill { font-size:10px; font-weight:700; letter-spacing:.04em; padding:2px 6px; border-radius:999px; background: rgba(255,255,255,.06); color: var(--text-muted); }
 .agent-toggle.on .agent-pill { background: rgba(195,231,255,.16); color: #dff3ff; }
 .agent-meta { font-size:11px; color: var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.chatgpt-plan-control {
-  margin: 0 2px 9px;
-  padding: 9px 10px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: rgba(255,255,255,.025);
-}
-.chatgpt-plan-main { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.chatgpt-plan-toggle {
-  display:inline-flex; align-items:center; gap:8px;
-  padding:6px 9px; border:1px solid var(--border); border-radius:999px;
-  background:rgba(255,255,255,.03); color:var(--text-soft); font:inherit; font-size:11px;
-}
-.chatgpt-plan-toggle.on { color:var(--text); border-color:rgba(255,255,255,.23); background:rgba(255,255,255,.09); }
-.chatgpt-plan-toggle:disabled { opacity:.55; cursor:default; }
-.chatgpt-plan-indicator { width:7px; height:7px; border-radius:50%; background:#777; }
-.chatgpt-plan-toggle.on .chatgpt-plan-indicator { background:#8fd3ff; box-shadow:0 0 0 3px rgba(143,211,255,.12); }
-.chatgpt-connect-btn {
-  min-height:30px; padding:0 10px; border:1px solid rgba(255,255,255,.16);
-  border-radius:8px; background:#f4f4f5; color:#09090b; font:inherit; font-size:11px; font-weight:650;
-}
-.chatgpt-connect-btn:disabled { opacity:.55; }
-.chatgpt-reconnect-btn { border:0; padding:4px 2px; background:transparent; color:var(--text-soft); font:inherit; font-size:10px; text-decoration:underline; text-underline-offset:2px; }
-.chatgpt-reconnect-btn:disabled { opacity:.55; }
-.chatgpt-account-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.chatgpt-account-controls select {
-  max-width:170px; min-height:28px; border:1px solid var(--border); border-radius:7px;
-  background:#111114; color:var(--text-soft); padding:3px 6px; font:inherit; font-size:10px;
-}
-.chatgpt-account-controls .link-btn { font-size:10px; white-space:nowrap; }
-.chatgpt-plan-status { color:var(--text-muted); font-size:10px; }
-.chatgpt-plan-note, .chatgpt-plan-error { margin-top:6px; color:var(--text-muted); font-size:10px; line-height:1.4; }
-.chatgpt-plan-error { color:#fca5a5; overflow-wrap:anywhere; }
 .agent-trace {
   margin-top: 14px;
   padding: 11px 12px;

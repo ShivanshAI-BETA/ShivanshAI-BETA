@@ -38,8 +38,6 @@ The sidebar opens Clever AI in a sandboxed, cross-origin iframe. The first-party
 
 The Chrome extension can read the active page and perform DOM actions when Agent mode is enabled. It sends the active page URL without query or fragment, title, visible text and control descriptions to the chat API; visible text can include personal data. Password and marked sensitive fields are omitted. Ordinary navigation, typing, clicking, and form submissions run autonomously; payment, destructive, and sensitive actions remain blocked and require the user to complete them. The side panel shows an action/result trace. History, bookmark, download, and automatic tab-group permissions are not requested.
 
-Agent mode can optionally use a user's ChatGPT plan through OpenAI's supported **Sign in with ChatGPT** flow. This requires running the bundled local Node.js helper (`node chatgpt-helper/server.mjs`) from the extracted extension folder. The helper handles loopback OAuth and keeps credentials under the local user profile; ChatGPT-plan requests go directly from the local helper to OpenAI, not through the ShivanshAI server. The feature is opt-in and subject to account eligibility, OpenAI plan limits and terms. OpenAI's current plan-usage flow does not support its native Computer Use tool; ShivanshAI continues to run its own DOM action loop. See `ShivanshAI-BrowerUse/chatgpt-helper/README.md`.
-
 Extension chats are stored in separate local buckets for guest use and each signed-in account. Remote sync reads messages in batches instead of issuing one request per chat. Install or update the unpacked extension from `ShivanshAI-BrowerUse/dist` after running its build.
 
 ## Signup / login page

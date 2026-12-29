@@ -26,13 +26,6 @@ Only the publishable Supabase key belongs in `db-config.js`. Everything else liv
 
 `.env`, `.env.*`, `.vercel/` and logs are git-ignored. If a secret is ever committed, rotate it first and clean history second — deleting the commit alone does not revoke it.
 
-## ChatGPT plan connector (extension)
-
-- The optional Sign in with ChatGPT helper runs on `127.0.0.1:1455`; it is not deployed to Vercel.
-- ChatGPT OAuth access, refresh, and ID tokens are stored by the local helper under `~/.config/shivanshai-chatgpt/`, not in Chrome storage or the repository. The helper uses restricted file permissions where supported, PKCE, OAuth state, ID-token signature/claim checks, and token refresh/revocation.
-- The helper only accepts browser requests from the signed ShivanshAI extension origin. It sends ChatGPT-plan Responses API requests directly to `api.openai.com` with `store: false` and `stream: true`.
-- Never collect a user's ChatGPT password, copy their browser cookies, log OAuth tokens, or route one user's plan usage to another user's requests. Plan use is opt-in, per-user, and subject to OpenAI's Sign in with ChatGPT terms.
-
 ## Rotate a leaked secret
 
 ### Brevo SMTP key
