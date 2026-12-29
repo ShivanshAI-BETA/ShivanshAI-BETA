@@ -7,7 +7,7 @@
 window.SHIVANSHAI_LEGAL = {
   terms: `
     <h2>Terms of Service</h2>
-    <p class="legal-updated">Last updated: December 7, 2026</p>
+    <p class="legal-updated">Last updated: December 28, 2026</p>
 
     <p>These Terms of Service ("Terms") govern your use of ShivanshAI (the "Service"), including the landing page, the chat interface, and the sign-up and password-reset pages. By accessing or using the Service — including by signing in with Google or creating an email account — you agree to these Terms. If you do not agree, please do not use the Service.</p>
 
@@ -27,7 +27,7 @@ window.SHIVANSHAI_LEGAL = {
     </ul>
 
     <h3>4. Owner access</h3>
-    <p>ShivanshAI is operated by Shivansh Rai. The owner account can access account records and chat content, review guest sessions identified by a device id and IP address, reset passwords, and — only for support, safety, abuse investigation, or maintenance — sign in to a user's account using a one-time link. This access is limited to the owner. Passwords are stored as one-way hashes and cannot be viewed; the owner can only set a new one.</p>
+    <p>ShivanshAI is operated by Shivansh Rai. The owner console can access account records (such as name, email, sign-in times, and connected devices), review guest session metadata (a random device id, IP address, and browser user agent), manage bans, reset passwords, and — only for support, safety, abuse investigation, or maintenance — sign in to a user's account using a one-time link. The owner console does not include a chat viewer or display saved chat content. This access is limited to the owner. Passwords are stored as one-way hashes and cannot be viewed; the owner can only set a new one.</p>
 
     <h3>5. Acceptable use</h3>
     <p>You agree not to use the Service to:</p>
@@ -61,7 +61,7 @@ window.SHIVANSHAI_LEGAL = {
 
     <h3>12. Suspension and deletion</h3>
     <p>You may stop using the Service at any time. To delete your account and saved chats, email us using the address below and we will action the request within a reasonable period. We may suspend or terminate access if you abuse the Service, violate these Terms, or create a security or legal risk.</p>
-    <p>Moderation may issue a temporary or permanent ban. A ban takes effect immediately, including for sessions that are already signed in, and the person is shown a notice with the reason and, for a temporary ban, when it ends. Guest access may be banned by network address. Bans can be revoked at any time, which restores access immediately.</p>
+    <p>Moderation may issue a temporary or permanent ban. A ban takes effect immediately, including for sessions that are already signed in, and the person is shown a notice with the reason and, for a temporary ban, when it ends. Guest access may be banned by device or network address. Bans can be revoked at any time, which restores access immediately.</p>
 
     <h3>13. Changes to these Terms</h3>
     <p>We may update these Terms as the Service grows. The latest version will always be available in this popup, and the "Last updated" date will change. Continued use after a change means you accept the updated Terms.</p>
@@ -80,10 +80,10 @@ window.SHIVANSHAI_LEGAL = {
     <ul>
       <li><strong>Account data:</strong> if you sign in with Google, we receive your name, email address, profile picture, and Google's unique account identifier. We do not receive or store your Google password. If you create an email account, we receive your name, email address, and authentication data handled by Supabase. We never see your plain-text password; the owner can reset it but cannot view it.</li>
       <li><strong>Moderation records:</strong> if an account is banned, we store the account id, the reason, who issued the ban, when it was issued, when it ends (or that it is permanent), and when it was revoked, so the moderation team can review and reverse it. We can block requests by IP address or device ID. Device bans may also apply when you sign out.</li>
-      <li><strong>Chat content:</strong> when you are signed in, the messages you send and the replies you receive are saved to your account in Supabase. Other users cannot browse your history. The service owner can review it as described below.</li>
+      <li><strong>Chat content:</strong> when you are signed in, the messages you send and the replies you receive are saved to your account in Supabase. Other users cannot browse your history, and the owner console does not display chat content.</li>
       <li><strong>Shared links:</strong> if you create a share link, the conversation's title and messages are made readable to anyone who has that link. Share rows are tied to your account and can be revoked or given an expiry. We do not include your name, email, or profile in the shared page.</li>
       <li><strong>Voice input:</strong> when you tap the microphone, your browser records a short clip (up to about two minutes). The clip is sent to a speech-to-text provider and converted into text. We do not store the recording itself. The resulting transcript is placed in the composer and is only saved if you choose to send it.</li>
-      <li><strong>Guest mode:</strong> if you continue as a guest, your chats are kept in your browser's <code>localStorage</code> and a snapshot is also saved on our server, linked to a random device id and the request IP address. The owner console can review that snapshot for support, safety, and abuse cases. Your messages are still sent to the AI provider when you ask for a reply.</li>
+      <li><strong>Guest mode:</strong> if you continue as a guest, your chats are kept only in your browser's <code>localStorage</code>. We do not upload guest chat content to our servers. We record guest session metadata — a random device id, request IP address, browser user agent, and last-seen time — for moderation and ban enforcement. Your messages are still sent to the AI provider when you ask for a reply.</li>
       <li><strong>Password reset:</strong> if you ask to reset your password, Supabase (through its configured email provider) sends a one-time 8-digit code to your address. We do not store that code in our code or repository.</li>
       <li><strong>Preferences:</strong> your theme choice (light or dark) is saved in your browser's <code>localStorage</code> under a random device id. If you are signed in, it is also saved to your account so the same choice follows you across devices.</li>
       <li><strong>Images</strong> — Image prompts go to Cloudflare Workers AI, Vercel AI Gateway and its model provider, or Google Gemini. Generated pictures are stored separately in Supabase Storage. Anyone with the image URL can retrieve the picture. Deleting a chat or revoking a shared chat link does not delete a separately stored picture. If storage fails, the request returns an error and the picture is not added to the chat.</li>
@@ -98,7 +98,7 @@ window.SHIVANSHAI_LEGAL = {
       <li>sign you in and display your profile in the interface;</li>
       <li>generate AI replies, create images, process browser actions and transcribe voice input;</li>
       <li>save your chat history to your account so it is available when you sign back in;</li>
-      <li>provide support, investigate abuse, and keep guest sessions reviewable by the owner;</li>
+      <li>provide support, investigate abuse, and maintain guest session metadata for moderation;</li>
       <li>protect the Service from abuse and enforce usage limits;</li>
       <li>operate, secure, and improve the Service.</li>
     </ul>
@@ -110,7 +110,7 @@ window.SHIVANSHAI_LEGAL = {
 
     <h3>4. How information is stored and how long we keep it</h3>
     <p>Sign-in profile information and chat history for signed-in users are stored in Supabase, linked to your account. Database security rules limit access to your own rows. A local copy is also kept in your browser's <code>localStorage</code> so the interface works offline. Clearing site data removes only that local copy — your saved chats remain in the database and reappear when you sign back in.</p>
-    <p>We keep saved chats until you delete them or ask us to delete your account. Website guest chats are stored in your browser and in a server snapshot. Deleting a chat in the app updates the snapshot on successful sync. Clearing browser data alone leaves the server copy in place. Contact us to request removal. The extension keeps local chat data until it is deleted or extension storage is cleared. Residual copies may remain in service-provider backups for a limited period before they are overwritten. AI and speech providers handle requests under their own retention terms.</p>
+    <p>We keep saved chats until you delete them or ask us to delete your account. Guest chats stay only in your browser's <code>localStorage</code>; clearing browser data or deleting a chat removes them from that browser. We keep guest session metadata (random device id, IP address, browser user agent, and last-seen time) in Supabase for moderation and ban enforcement. The extension keeps local chat data until it is deleted or extension storage is cleared. Residual copies may remain in service-provider backups for a limited period before they are overwritten. AI and speech providers handle requests under their own retention terms.</p>
     <p>Shared snapshots remain readable until you revoke the link, its expiry passes, or the conversation is deleted. Deleting a conversation also removes its share rows.</p>
 
     <h3>5. Sharing</h3>
@@ -123,7 +123,7 @@ window.SHIVANSHAI_LEGAL = {
       <li>Google Fonts and jsDelivr serve fonts and software to your browser and receive technical information such as your IP address.</li>
       <li>Our email delivery provider transmits sign-in and password-reset emails.</li>
     </ul>
-    <p><strong>Owner access.</strong> The owner account can view account records, chat content, guest device and IP records, reset passwords, and sign in to a user's account with a one-time link for support, safety, abuse investigation, or maintenance. This access is limited to the owner. Passwords are stored as one-way hashes and cannot be viewed. The owner does not sell this data or share it for advertising.</p>
+    <p><strong>Owner access.</strong> The owner account can view account records (such as name, email, sign-in times, and connected devices), guest session metadata (device id, IP address, and browser user agent), reset passwords, manage bans, and sign in to a user's account with a one-time link for support, safety, abuse investigation, or maintenance. The owner console does not include a chat viewer and does not display saved chat content. This access is limited to the owner. Passwords are stored as one-way hashes and cannot be viewed. The owner does not sell this data or share it for advertising.</p>
     <p>We may also disclose information if required by law, or to protect the rights, safety, and security of ShivanshAI, our users, or the public.</p>
 
     <h3>6. Your choices and rights</h3>
@@ -133,7 +133,7 @@ window.SHIVANSHAI_LEGAL = {
     <p>The Service is not directed at children under 13. We do not knowingly collect personal information from children. If you believe a child has provided information, please contact us so we can address it.</p>
 
     <h3>8. Security</h3>
-    <p>We use reasonable measures to protect the Service, including server-side API keys, origin checks, rate limits, and database security rules that restrict chat and profile data to the signed-in owner. Owner-console actions are checked again on our server against the owner's signed-in session; hiding or changing browser code does not grant access. No system is completely secure, so keeping your account, email, and device secure is important. If you believe your account has been compromised, contact us.</p>
+    <p>We use reasonable measures to protect the Service, including server-side API keys, origin checks, rate limits, and database security rules that restrict chat and profile data to the signed-in account holder. The owner API does not read account chat or message content. Owner-console actions are checked again on our server against the owner's signed-in session; hiding or changing browser code does not grant access. No system is completely secure, so keeping your account, email, and device secure is important. If you believe your account has been compromised, contact us.</p>
 
     <h3>9. International processing</h3>
     <p>Our providers may process information in countries other than yours, including the United States. Where required, we rely on the providers' safeguards for international transfers.</p>

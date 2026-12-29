@@ -184,9 +184,9 @@ function persist(chat = currentChat()) {
   scheduleGuestSync();
 }
 
-/* Guest snapshots: guest chats stay in this browser, but a write-only copy is
-   saved to the server so the owner console can review abuse and support cases.
-   The endpoint never returns another guest's data. */
+/* Guest sessions: guest chats stay in this browser. A lightweight heartbeat
+   sends only the random device id so moderation can enforce guest bans.
+   No chat content is uploaded or stored on the server. */
 let guestSyncTimer = null;
 
 function guestModeActive() {
@@ -199,45 +199,14 @@ function guestModeActive() {
   }
 }
 
-function guestPayload() {
-  const deviceId = window.SHIVANSHAI_PREFS?.deviceId;
-  if (!deviceId) return null;
-
-  // Newest first, and bounded, so a very long history still syncs a
-  // reviewable snapshot instead of failing the request body limit.
-  const MAX_CHARS = 320_000;
-  const ordered = [...state.chats].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  const chats = [];
-  let size = 0;
-
-  for (const chat of ordered) {
-    if (chats.length >= 200 || size > MAX_CHARS) break;
-    const messages = [];
-    for (const message of chat.messages || []) {
-      if (messages.length >= 200) break;
-      const raw = String(message.content || "");
-      const content = raw.includes("](data:image/") ? "[Image available on the original device]" : raw.slice(0, 12_000);
-      size += content.length;
-      messages.push({ role: message.role, content });
-      if (size > MAX_CHARS) break;
-    }
-    chats.push({
-      id: chat.id,
-      title: chat.title,
-      model: chat.model,
-      updatedAt: chat.updatedAt,
-      messages,
-    });
-  }
-
-  return JSON.stringify({ deviceId, chats });
-}
-
 let guestWrites = Promise.resolve();
 function syncGuest() {
   clearTimeout(guestSyncTimer);
-  const body = guestModeActive() && guestPayload();
-  if (!body) return Promise.reject(new Error("Guest storage unavailable."));
+  const deviceId = window.SHIVANSHAI_PREFS?.deviceId;
+  if (!guestModeActive() || !deviceId) {
+    return Promise.reject(new Error("Guest storage unavailable."));
+  }
+  const body = JSON.stringify({ deviceId });
   const write = guestWrites.then(async () => {
     if (!guestModeActive()) return;
     const response = await fetch("/api/guest-sync", {
@@ -250,9 +219,9 @@ function syncGuest() {
       banRedirecting = true;
       window.location.replace("banned.html");
     }
-    if (!response.ok) throw new Error("Guest snapshot failed");
+    if (!response.ok) throw new Error("Guest session failed");
   });
-  guestWrites = write.catch(() => setSyncStatus("Guest snapshot could not sync"));
+  guestWrites = write.catch(() => setSyncStatus("Guest session could not sync"));
   return write;
 }
 
@@ -261,12 +230,12 @@ function scheduleGuestSync(delay = 1400) {
   clearTimeout(guestSyncTimer);
   guestSyncTimer = setTimeout(() => {
     guestSyncTimer = null;
-    syncGuest().catch(() => setSyncStatus("Guest snapshot could not sync"));
+    syncGuest().catch(() => setSyncStatus("Guest session could not sync"));
   }, delay);
 }
 
 function flushGuestSync() {
-  if (guestSyncTimer) syncGuest().catch(() => setSyncStatus("Guest snapshot could not sync"));
+  if (guestSyncTimer) syncGuest().catch(() => setSyncStatus("Guest session could not sync"));
 }
 
 async function syncFromDb() {
@@ -330,8 +299,8 @@ async function startHistory() {
     } catch { invalidateSession(); }
   });
   if (owner === "guest") {
-    // An empty or unreadable local cache must not erase the saved snapshot.
-    if (state.chats.length) scheduleGuestSync(700);
+    // Register guest session metadata for moderation even before the first chat.
+    scheduleGuestSync(700);
     return;
   }
   await syncFromDb();
@@ -1765,18 +1734,6 @@ els.chatList.addEventListener("click", async (e) => {
     state.chats = state.chats.filter(chat => chat.id !== id);
     if (state.currentId === id) state.currentId = null;
     saveChats();
-    if (guestModeActive()) {
-      try { await syncGuest(); }
-      catch {
-        if (!ownsSession() || owner !== userId) return;
-        state.chats.splice(index, 0, removed);
-        saveChats();
-        renderChatList();
-        renderMessages();
-        toast("Guest deletion could not sync. Chat restored. Please retry.");
-        return;
-      }
-    }
     if (!ownsSession() || owner !== userId) return;
     renderChatList();
     renderMessages();

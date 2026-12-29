@@ -11,11 +11,12 @@
 
 grant usage on schema public to service_role;
 
--- Read-only: the console counts and inspects these.
+-- Read-only: the console counts profiles and manages bans/devices.
 grant select on table public.profiles to service_role;
-grant select on table public.chats to service_role;
-grant select on table public.messages to service_role;
 
--- Read/write: guest sync upserts sessions and replaces snapshots.
-grant select, insert, update, delete on table public.guest_sessions to service_role;
-grant select, insert, update, delete on table public.guest_chats to service_role;
+-- The owner API must not read account chat or message content.
+revoke select on table public.chats from service_role;
+revoke select on table public.messages from service_role;
+
+-- Read/write: guest sync upserts session metadata only.
+grant select, insert, update on table public.guest_sessions to service_role;

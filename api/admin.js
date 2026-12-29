@@ -6,9 +6,9 @@
    Never trust the admin page's own checks; this file is the gate.
 
    Supported actions:
-     overview        users + guests + exact counts
-     user_detail     one account and all of its chats/messages
-     guest_detail    one guest device and its saved chats
+     overview        users + guests + exact counts (no chat content)
+     user_detail     one account and its devices
+     guest_detail    one guest device and its bans
      set_password    replace an account password
      generate_link   create a one-time sign-in link for an account
      ban_user        ban an account for a set time or permanently
@@ -92,33 +92,15 @@ async function listAllUsers() {
   return users;
 }
 
-async function loadChatsForUser(userId) {
-  const chatsRes = await supabaseFetch(
-    `/rest/v1/chats?select=*&user_id=eq.${encodeURIComponent(userId)}&order=updated_at.desc`,
-    { service: true }
-  );
-  if (!chatsRes.ok) throw new Error("Could not load account chats.");
-  const chats = Array.isArray(chatsRes.data) ? chatsRes.data.slice(0, 200) : [];
-  if (!chats.length) return [];
-
-  const ids = chats.map((chat) => chat.id).join(",");
-  const messagesRes = await supabaseFetch(
-    `/rest/v1/messages?select=*&chat_id=in.(${ids})&order=created_at.asc&limit=5000`,
-    { service: true }
-  );
-  if (!messagesRes.ok) throw new Error("Could not load account messages.");
-  const messages = Array.isArray(messagesRes.data) ? messagesRes.data : [];
-  const byChat = new Map();
-  for (const message of messages) {
-    const list = byChat.get(message.chat_id) || [];
-    list.push({
-      role: message.role,
-      content: message.content,
-      created_at: message.created_at,
-    });
-    byChat.set(message.chat_id, list);
-  }
-  return chats.map((chat) => ({ ...chat, messages: byChat.get(chat.id) || [] }));
+function safeGuest(guest) {
+  return {
+    id: guest.id,
+    device_id: guest.device_id,
+    ip: guest.ip || "",
+    user_agent: guest.user_agent || "",
+    first_seen: guest.first_seen || null,
+    last_seen: guest.last_seen || null,
+  };
 }
 
 // Stable pagination and one batch write per page keep large accounts
@@ -245,22 +227,15 @@ module.exports = async function handler(req, res) {
     if (action === "overview") {
       const [
         users,
-        chatsRes,
         guestsRes,
         bansRes,
         ipBansRes,
         deviceBansRes,
         accountDevicesRes,
         accountCount,
-        chatCount,
-        messageCount,
         guestCount,
       ] = await Promise.all([
         listAllUsers(),
-        supabaseFetch(
-          "/rest/v1/chats?select=id,user_id,title,model,created_at,updated_at&order=updated_at.desc&limit=500",
-          { service: true }
-        ),
         supabaseFetch(
           "/rest/v1/guest_sessions?select=*&order=last_seen.desc&limit=500",
           { service: true }
@@ -282,16 +257,13 @@ module.exports = async function handler(req, res) {
           { service: true }
         ),
         countRows("profiles"),
-        countRows("chats"),
-        countRows("messages"),
         countRows("guest_sessions"),
       ]);
 
-      if ([chatsRes, guestsRes, bansRes, ipBansRes, deviceBansRes, accountDevicesRes].some((result) => !result.ok || !Array.isArray(result.data))) {
+      if ([guestsRes, bansRes, ipBansRes, deviceBansRes, accountDevicesRes].some((result) => !result.ok || !Array.isArray(result.data))) {
         return json(res, 503, { error: "The owner overview could not load all of its data. Try again." });
       }
 
-      const chats = Array.isArray(chatsRes.data) ? chatsRes.data : [];
       const guests = Array.isArray(guestsRes.data) ? guestsRes.data : [];
       const banRows = Array.isArray(bansRes.data) ? bansRes.data : [];
       const ipBanRows = Array.isArray(ipBansRes.data) ? ipBansRes.data : [];
@@ -302,20 +274,6 @@ module.exports = async function handler(req, res) {
         ? accountDevicesRes.data
         : [];
       const devicesReady = Boolean(accountDevicesRes.ok);
-
-      const chatsByUser = new Map();
-      for (const chat of chats) {
-        const list = chatsByUser.get(chat.user_id) || [];
-        if (list.length < 8) {
-          list.push({
-            id: chat.id,
-            title: chat.title,
-            model: chat.model,
-            updated_at: chat.updated_at,
-          });
-        }
-        chatsByUser.set(chat.user_id, list);
-      }
 
       // One active ban per account; the newest row wins.
       const bansByUser = new Map();
@@ -386,8 +344,6 @@ module.exports = async function handler(req, res) {
         admin: admin.email,
         stats: {
           accounts: accountCount || users.length,
-          chats: chatCount,
-          messages: messageCount,
           guests: guestCount,
           banned: bansByUser.size + ipBans.size + extraDeviceBans,
           bannedAccounts: bansByUser.size,
@@ -397,12 +353,11 @@ module.exports = async function handler(req, res) {
         devicesReady,
         users: users.map((user) => ({
           ...safeUser(user),
-          chats: chatsByUser.get(user.id) || [],
           devices: devicesByUser.get(user.id) || [],
           ban: bansByUser.get(user.id) || null,
         })),
         guests: guests.map((guest) => ({
-          ...guest,
+          ...safeGuest(guest),
           ban: ipBans.get(normalizeIp(guest.ip)) || null,
           deviceBan: deviceBans.get(normalizeDeviceId(guest.device_id)) || null,
         })),
@@ -421,8 +376,7 @@ module.exports = async function handler(req, res) {
       );
       if (!userRes.ok) return json(res, 404, { error: "User not found." });
 
-      const [chats, ban, devicesRes] = await Promise.all([
-        loadChatsForUser(userId),
+      const [ban, devicesRes] = await Promise.all([
         banForUser(userRes.data),
         supabaseFetch(
           `/rest/v1/account_devices?select=*&user_id=eq.${encodeURIComponent(
@@ -460,7 +414,6 @@ module.exports = async function handler(req, res) {
         ok: true,
         user: safeUser(userRes.data),
         ban,
-        chats,
         devicesReady: Boolean(devicesRes.ok),
         devices: devices.map((device) => ({
           device_id: device.device_id,
@@ -487,19 +440,6 @@ module.exports = async function handler(req, res) {
       const guest = Array.isArray(guestRes.data) ? guestRes.data[0] : null;
       if (!guest) return json(res, 404, { error: "Guest not found." });
 
-      // Fetch ALL chats for this guest device (paged) so the owner can review the full history.
-      const chats = [];
-      for (let offset = 0; offset < 5000; offset += 500) {
-        const chatsRes = await supabaseFetch(
-          `/rest/v1/guest_chats?select=*&device_id=eq.${encodeURIComponent(guest.device_id)}&order=updated_at.desc&limit=500&offset=${offset}`,
-          { service: true }
-        );
-        if (!chatsRes.ok || !Array.isArray(chatsRes.data)) throw new Error("Incomplete admin data.");
-        const batch = Array.isArray(chatsRes.data) ? chatsRes.data : [];
-        chats.push(...batch);
-        if (batch.length < 500) break;
-      }
-
       const [ban, deviceBan] = await Promise.all([
         ipBanForIp(guest.ip),
         deviceBanForId(guest.device_id),
@@ -507,10 +447,9 @@ module.exports = async function handler(req, res) {
 
       return json(res, 200, {
         ok: true,
-        guest,
+        guest: safeGuest(guest),
         ban,
         deviceBan,
-        chats,
       });
     }
 

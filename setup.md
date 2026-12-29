@@ -77,7 +77,7 @@ If the SQL Editor shows any error, copy the error message and send it to me.
 
 **Already created the tables before sharing existed?** Run [`supabase-share.sql`](supabase-share.sql) once the same way. It is idempotent and adds only the `chat_shares` table, its owner-only policy, and the `get_shared_chat()` public read function. Running the full `supabase-schema.sql` again is also safe.
 
-After running the existing guest, ban, device, and share setup SQL files, also run [`supabase-hardening.sql`](supabase-hardening.sql). It creates shared API rate counters, atomic guest snapshot replacement, account-ban/device links, and a database lock for share creation.
+After running the existing guest, ban, device, and share setup SQL files, also run [`supabase-hardening.sql`](supabase-hardening.sql). It creates shared API rate counters, account-ban/device links, and a database lock for share creation. Older projects that still store guest chat snapshots should also run [`supabase-privacy.sql`](supabase-privacy.sql) once to drop `guest_chats` and revoke service-role access to chats and messages.
 
 **Account theme sync:** existing projects also need the `theme` column on `profiles`. Running the updated `supabase-schema.sql` adds it safely, or run just:
 

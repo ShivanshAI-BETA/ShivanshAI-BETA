@@ -196,8 +196,6 @@ function renderStats(stats) {
     if (node) node.textContent = Number(value || 0).toLocaleString();
   };
   set("statAccounts", stats?.accounts);
-  set("statChats", stats?.chats);
-  set("statMessages", stats?.messages);
   set("statGuests", stats?.guests);
   set("statBanned", stats?.banned);
 }
@@ -297,13 +295,13 @@ function renderList() {
       const provider = item.provider === "google" ? "Gmail" : item.provider || "Email";
       if (item.ban?.active) side.append(el("span", "admin-badge danger", "Banned"));
       side.append(el("span", "admin-badge", provider));
-      side.append(el("small", "", `${(item.chats || []).length} chats`));
     } else {
       copy.append(el("strong", "", `Guest ${shortId(item.device_id)}`));
       copy.append(el("span", "", item.ip ? `IP ${item.ip}` : "No IP recorded"));
-      if (item.ban?.active) side.append(el("span", "admin-badge danger", "Banned"));
+      if (item.ban?.active || item.deviceBan?.active) {
+        side.append(el("span", "admin-badge danger", "Banned"));
+      }
       side.append(el("span", "admin-badge", "Guest"));
-      side.append(el("small", "", `${Number(item.chat_count || 0)} chats`));
     }
 
     row.append(avatar, copy, side);
@@ -344,36 +342,6 @@ function metaLine(pairs) {
   return meta;
 }
 
-function chatBlock(chat) {
-  const block = el("div", "admin-chat");
-  const head = el("div", "admin-chat-head");
-  head.append(el("strong", "", chat.title || "Untitled conversation"));
-  head.append(el("span", "", fmtDate(chat.updated_at)));
-
-  const messages = Array.isArray(chat.messages) ? chat.messages : [];
-  const sub = el("p", "admin-chat-sub", `${chat.model || "ShivanshAI-1.1"} · ${messages.length} messages`);
-  block.append(head, sub);
-
-  if (!messages.length) {
-    block.append(el("p", "admin-chat-empty", "No messages in this conversation."));
-    return block;
-  }
-
-  messages.forEach((message) => {
-    const row = el("div", "admin-msg");
-    const label = message.role === "user" ? "User" : "Assistant";
-    row.append(el("span", "admin-msg-role", label));
-    row.append(el("p", "admin-msg-text", message.content || ""));
-    block.append(row);
-  });
-
-  return block;
-}
-
-function emptyChats(message) {
-  return el("p", "admin-chat-empty", message);
-}
-
 function selectUser(user) {
   state.selectedType = "user";
   state.selectedId = user.id;
@@ -386,7 +354,6 @@ function selectUser(user) {
       if (requestId !== state.detailRequest) return;
       renderUserDetail(
         data.user || user,
-        Array.isArray(data.chats) ? data.chats : [],
         data.ban || null,
         Array.isArray(data.devices) ? data.devices : []
       );
@@ -401,7 +368,7 @@ function selectUser(user) {
     });
 }
 
-function renderUserDetail(user, chats, ban, devices = []) {
+function renderUserDetail(user, ban, devices = []) {
   const detail = detailShell();
   const head = el("div", "admin-detail-head");
 
@@ -442,15 +409,8 @@ function renderUserDetail(user, chats, ban, devices = []) {
   const note = el(
     "p",
     "admin-detail-note",
-    "Passwords are stored by Supabase as one-way hashes and cannot be viewed. Use “Set password” to replace one. Every action here is checked again on the server."
+    "Chat content is private and is not shown in this console. Passwords are stored by Supabase as one-way hashes and cannot be viewed — use “Set password” to replace one. Every action here is checked again on the server."
   );
-
-  const body = el("div", "admin-detail-body");
-  if (!chats.length) {
-    body.append(emptyChats("This account has no saved chats."));
-  } else {
-    chats.forEach((chat) => body.append(chatBlock(chat)));
-  }
 
   const parts = [head];
   if (ban?.active) {
@@ -467,7 +427,6 @@ function renderUserDetail(user, chats, ban, devices = []) {
   }
   parts.push(meta, note);
   if (devices.length) parts.push(devicesSection(devices));
-  parts.push(body);
 
   detail.append(...parts);
 }
@@ -549,7 +508,6 @@ function selectGuest(guest) {
       if (requestId !== state.detailRequest) return;
       renderGuestDetail(
         data.guest || guest,
-        Array.isArray(data.chats) ? data.chats : [],
         data.ban || null,
         data.deviceBan || null
       );
@@ -564,7 +522,7 @@ function selectGuest(guest) {
     });
 }
 
-function renderGuestDetail(guest, chats, ban, deviceBan = null) {
+function renderGuestDetail(guest, ban, deviceBan = null) {
   const detail = detailShell();
   const head = el("div", "admin-detail-head");
 
@@ -582,40 +540,25 @@ function renderGuestDetail(guest, chats, ban, deviceBan = null) {
   if (guest.ip) {
     actions.append(button("Copy IP", "admin-small-btn", () => copyText(guest.ip, "IP copied")));
   }
-  if (guest.device_id) {
-    actions.append(
-      button("Open guest chats", "admin-small-btn primary", () => openGuestReview(guest))
-    );
-    const devTarget = {
-      type: "device",
-      id: guest.device_id,
-      ip: guest.ip || "",
-      label: `Guest device ${shortId(guest.device_id)}`,
-      backTo: { type: "guest", id: guest.id, requestId: 0 },
-    };
-    actions.append(
-      deviceBan?.active
-        ? button("Revoke device ban", "admin-small-btn", () => openRevoke(devTarget))
-        : button("Ban device", "admin-small-btn danger", () => openBan(devTarget))
-    );
-  }
   head.append(identity, actions);
 
   const meta = metaLine([
     ["IP", guest.ip || "—"],
     ["First seen", fmtDate(guest.first_seen)],
     ["Last seen", fmtDate(guest.last_seen)],
-    ["Chats", String(Number(guest.chat_count || 0))],
     ["Device", guest.device_id || "—"],
   ]);
 
   const note = el(
     "p",
     "admin-detail-note",
-    "Guest chats are saved with the request IP and a random device id. They are not linked to an account. Use \"Open guest chats\" to view the full guest session in a new tab. Device bans block that browser/device; IP bans (legacy/manual) block a network."
+    "Guest chats stay in the visitor's browser and are not shown in this console. This console keeps only the guest session metadata: a random device id, IP address, browser user agent, and timestamps. Device bans block that browser/device; IP bans (legacy/manual) block a network."
   );
 
   const parts = [head];
+  if (guest.user_agent) {
+    parts.push(el("p", "admin-detail-note", `Browser: ${guest.user_agent}`));
+  }
   if (deviceBan?.active) {
     const status = el("div", "admin-ban-note");
     status.append(el("strong", "", "Device banned"));
@@ -637,17 +580,7 @@ function renderGuestDetail(guest, chats, ban, deviceBan = null) {
     parts.push(status);
   }
 
-  const body = el("div", "admin-detail-body");
-  if (guest.user_agent) {
-    body.append(el("p", "admin-chat-sub", `Browser: ${guest.user_agent}`));
-  }
-  if (!chats.length) {
-    body.append(emptyChats("This guest has no saved chats."));
-  } else {
-    chats.forEach((chat) => body.append(chatBlock(chat)));
-  }
-
-  parts.push(meta, note, body);
+  parts.push(meta, note);
   if (guest.device_id) {
     parts.splice(
       1,
@@ -743,28 +676,6 @@ async function signInAs(user) {
     );
   } catch (err) {
     toast(err.message || "Could not create a sign-in link.");
-  }
-}
-
-// Only the selected record ID travels to the new tab. The server verifies
-// the owner session again. Never replace the account, device or chat cache.
-function openGuestReview(guest) {
-  const url = new URL("admin.html", location.href);
-  url.searchParams.set("guestReview", guest.id);
-  window.open(url.href, "_blank", "noopener,noreferrer");
-}
-
-async function reviewGuest(guestId) {
-  try {
-    const { guest, chats } = await api("guest_detail", { guestId });
-    show("review");
-    const review = el("section", "admin-detail-body");
-    review.append(el("h1", "", "Guest " + shortId(guest.device_id) + " · Read only"));
-    if (!chats.length) review.append(emptyChats("This guest has no saved chats."));
-    for (const chat of chats) review.append(chatBlock(chat));
-    document.querySelector(".admin-main").append(review);
-  } catch (err) {
-    setSetup("Could not load guest chats", err.message, "Guest review");
   }
 }
 
@@ -1261,8 +1172,6 @@ function bind() {
     if (event === "SIGNED_OUT" || !session) goToSignIn();
   });
 
-  const guestId = new URLSearchParams(location.search).get("guestReview");
-  if (guestId) return reviewGuest(guestId);
   await loadOverview();
 
   // Keep the overview fresh while the console is open.

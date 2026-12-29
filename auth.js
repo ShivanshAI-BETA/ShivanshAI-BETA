@@ -384,9 +384,10 @@ els.signOutBtn.addEventListener("click", async () => {
 });
 
 /* ------------------------- guest ------------------------- */
-/* Guest mode is a local session: chats live in this browser under a random
-   device id. A write-only snapshot is also saved on the server for owner
-   support/safety review. Guest chats stay separate from account chats. */
+/* Guest mode is a local session: chats live only in this browser under
+   a random device id. A lightweight session heartbeat records only that
+   device id, IP, and browser user agent for moderation and ban checks.
+   Guest chats stay separate from account chats. */
 function startGuest() {
   saveSession({
     provider: "guest",
